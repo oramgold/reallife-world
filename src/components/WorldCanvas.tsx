@@ -1,0 +1,200 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  WorldEventBridge,
+  type WorldTelemetry,
+} from "@/world/bridge/worldEvents";
+import { MAX_ACTIVE_PARTICLES } from "@/world/config/isoConstants";
+
+const INITIAL_TELEMETRY: WorldTelemetry = {
+  fps: 60,
+  frameTimeMs: 16.7,
+  visibleTiles: 0,
+  totalTiles: 256,
+  visibleProps: 0,
+  totalProps: 0,
+  activeParticles: 0,
+  playerTile: { gx: 7, gy: 7 },
+  playerDepth: 1000,
+  zoom: 1.25,
+  cameraFollow: true,
+  hoveredLabel: null,
+};
+
+export function WorldCanvas() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const bridgeRef = useRef<WorldEventBridge | null>(null);
+  const [telemetry, setTelemetry] = useState<WorldTelemetry>(INITIAL_TELEMETRY);
+  const [showPerfPanel, setShowPerfPanel] = useState(true);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let destroyed = false;
+    let gameInstance: import("phaser").Game | null = null;
+
+    const bridge = new WorldEventBridge();
+    bridgeRef.current = bridge;
+    const unsubscribe = bridge.onTelemetry((next) => {
+      setTelemetry(next);
+    });
+
+    async function boot() {
+      const [Phaser, { createPhaserConfig }] = await Promise.all([
+        import("phaser"),
+        import("@/world/config/phaserConfig"),
+      ]);
+
+      if (destroyed || !container) return;
+
+      const config = createPhaserConfig(container);
+      gameInstance = new Phaser.Game(config);
+      gameInstance.registry.set("bridge", bridge);
+    }
+
+    void boot();
+
+    return () => {
+      destroyed = true;
+      unsubscribe();
+      bridgeRef.current = null;
+      if (gameInstance) {
+        gameInstance.destroy(true);
+        gameInstance = null;
+      }
+    };
+  }, []);
+
+  const fpsColor =
+    telemetry.fps >= 55
+      ? "text-emerald-700 bg-emerald-100"
+      : telemetry.fps >= 40
+        ? "text-amber-700 bg-amber-100"
+        : "text-rose-700 bg-rose-100";
+
+  return (
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#f3ead8] select-none">
+      {/* Phaser 3 2.5D Isometric Canvas */}
+      <div
+        ref={containerRef}
+        className="h-full w-full touch-none"
+        aria-label="버거 골목 2.5D 아이소메트릭 월드"
+      />
+
+      {/* Top-Left: Village Title & Landmark Hover Badge */}
+      <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-2">
+        <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/92 px-3.5 py-2 shadow-sm backdrop-blur-xs">
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-[#e35d49] text-sm font-bold text-white shadow-xs">
+            B
+          </span>
+          <div>
+            <div className="text-sm font-bold leading-tight text-[#3f2818]">
+              버거 골목
+            </div>
+            <div className="text-[11px] font-medium text-[#8a6a4d]">
+              상업가 · 2.5D 아이소메트릭 MVP
+            </div>
+          </div>
+        </div>
+
+        {telemetry.hoveredLabel && (
+          <div className="w-fit rounded-xl border border-[#e3c89e] bg-[#3f2818]/90 px-3 py-1.5 text-xs font-medium text-[#fff6e5] shadow-sm">
+            {telemetry.hoveredLabel}
+          </div>
+        )}
+      </div>
+
+      {/* Top-Right: 60fps & Culling Telemetry HUD */}
+      <div className="absolute top-3 right-3 flex flex-col items-end gap-1.5">
+        <button
+          type="button"
+          onClick={() => setShowPerfPanel((v) => !v)}
+          className="flex items-center gap-2 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-3 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
+        >
+          <span className={`rounded-full px-2 py-0.5 font-mono text-[11px] ${fpsColor}`}>
+            {telemetry.fps} FPS
+          </span>
+          <span>{showPerfPanel ? "성능 숨기기" : "성능 보기"}</span>
+        </button>
+
+        {showPerfPanel && (
+          <div className="w-56 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/92 p-3 text-[11px] text-[#593e2a] shadow-sm backdrop-blur-xs">
+            <div className="mb-1.5 flex items-center justify-between border-b border-[#ead9be] pb-1 font-semibold text-[#3f2818]">
+              <span>2.5D 렌더 계측</span>
+              <span className="font-mono text-[#8a6a4d]">
+                {telemetry.frameTimeMs}ms
+              </span>
+            </div>
+            <dl className="grid grid-cols-2 gap-y-1 font-mono text-[11px]">
+              <dt className="font-sans text-[#7a5d43]">타일 컬링</dt>
+              <dd className="text-right">
+                {telemetry.visibleTiles}/{telemetry.totalTiles}
+              </dd>
+              <dt className="font-sans text-[#7a5d43]">오브젝트</dt>
+              <dd className="text-right">
+                {telemetry.visibleProps}/{telemetry.totalProps}
+              </dd>
+              <dt className="font-sans text-[#7a5d43]">파티클 상한</dt>
+              <dd className="text-right">
+                {telemetry.activeParticles}/{MAX_ACTIVE_PARTICLES}
+              </dd>
+              <dt className="font-sans text-[#7a5d43]">캐릭터 타일</dt>
+              <dd className="text-right">
+                ({telemetry.playerTile.gx}, {telemetry.playerTile.gy})
+              </dd>
+              <dt className="font-sans text-[#7a5d43]">Y-Sort 깊이</dt>
+              <dd className="text-right">{telemetry.playerDepth}</dd>
+              <dt className="font-sans text-[#7a5d43]">줌 배율</dt>
+              <dd className="text-right">{telemetry.zoom.toFixed(2)}x</dd>
+            </dl>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom-Left: Minimal Controls Guide */}
+      <div className="pointer-events-none absolute bottom-3 left-3 hidden rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/88 px-3 py-1.5 text-[11px] text-[#6d5038] shadow-xs sm:block">
+        타일 클릭/탭 이동 · WASD/방향키 · 드래그 카메라 이동 · 휠 줌
+      </div>
+
+      {/* Bottom-Right: Camera Controls */}
+      <div className="absolute right-3 bottom-3 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => bridgeRef.current?.sendCommand({ type: "zoom", delta: 0.2 })}
+          className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/92 text-base font-bold text-[#3f2818] shadow-sm transition hover:bg-[#fff0d4]"
+          aria-label="확대"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={() => bridgeRef.current?.sendCommand({ type: "zoom", delta: -0.2 })}
+          className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/92 text-base font-bold text-[#3f2818] shadow-sm transition hover:bg-[#fff0d4]"
+          aria-label="축소"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          onClick={() => bridgeRef.current?.sendCommand({ type: "toggleFollow" })}
+          className={`h-9 rounded-xl border px-3 text-xs font-semibold shadow-sm transition ${
+            telemetry.cameraFollow
+              ? "border-[#489b86] bg-[#4f9d8f] text-white"
+              : "border-[#d9c3a3] bg-[#fffaf0]/92 text-[#3f2818] hover:bg-[#fff0d4]"
+          }`}
+        >
+          {telemetry.cameraFollow ? "추적 ON" : "추적 OFF"}
+        </button>
+        <button
+          type="button"
+          onClick={() => bridgeRef.current?.sendCommand({ type: "resetCamera" })}
+          className="h-9 rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/92 px-3 text-xs font-semibold text-[#3f2818] shadow-sm transition hover:bg-[#fff0d4]"
+        >
+          중앙
+        </button>
+      </div>
+    </div>
+  );
+}

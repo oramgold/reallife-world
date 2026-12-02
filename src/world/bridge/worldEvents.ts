@@ -1,0 +1,49 @@
+export interface WorldTelemetry {
+  fps: number;
+  frameTimeMs: number;
+  visibleTiles: number;
+  totalTiles: number;
+  visibleProps: number;
+  totalProps: number;
+  activeParticles: number;
+  playerTile: { gx: number; gy: number };
+  playerDepth: number;
+  zoom: number;
+  cameraFollow: boolean;
+  hoveredLabel: string | null;
+}
+
+export type WorldCommand =
+  | { type: "zoom"; delta: number }
+  | { type: "resetCamera" }
+  | { type: "toggleFollow" };
+
+type TelemetryListener = (telemetry: WorldTelemetry) => void;
+type CommandListener = (command: WorldCommand) => void;
+
+export class WorldEventBridge {
+  private telemetryListeners = new Set<TelemetryListener>();
+  private commandListeners = new Set<CommandListener>();
+
+  onTelemetry(listener: TelemetryListener): () => void {
+    this.telemetryListeners.add(listener);
+    return () => this.telemetryListeners.delete(listener);
+  }
+
+  emitTelemetry(telemetry: WorldTelemetry): void {
+    for (const listener of this.telemetryListeners) {
+      listener(telemetry);
+    }
+  }
+
+  onCommand(listener: CommandListener): () => void {
+    this.commandListeners.add(listener);
+    return () => this.commandListeners.delete(listener);
+  }
+
+  sendCommand(command: WorldCommand): void {
+    for (const listener of this.commandListeners) {
+      listener(command);
+    }
+  }
+}
