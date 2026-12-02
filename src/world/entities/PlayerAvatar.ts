@@ -46,6 +46,15 @@ export class PlayerAvatar {
     this.path.length = 0;
   }
 
+  setTilePosition(gx: number, gy: number): void {
+    this.clearPath();
+    this.gx = gx;
+    this.gy = gy;
+    this.animTimerMs = 0;
+    this.sprite.setFrame("player_idle");
+    this.syncTransform();
+  }
+
   getTile(): GridPoint {
     return { gx: Math.round(this.gx), gy: Math.round(this.gy) };
   }

@@ -21,6 +21,9 @@ export const ATLAS_FRAME_META: Record<string, AtlasFrameMeta> = {
   tile_grass: { key: "tile_grass", originX: 0.5, originY: 0.5, width: 64, height: 32 },
   tile_crosswalk: { key: "tile_crosswalk", originX: 0.5, originY: 0.5, width: 64, height: 32 },
   tile_portal: { key: "tile_portal", originX: 0.5, originY: 0.5, width: 64, height: 32 },
+  tile_dirt_path: { key: "tile_dirt_path", originX: 0.5, originY: 0.5, width: 64, height: 32 },
+  tile_water: { key: "tile_water", originX: 0.5, originY: 0.5, width: 64, height: 32 },
+  tile_garden_soil: { key: "tile_garden_soil", originX: 0.5, originY: 0.5, width: 64, height: 32 },
   ui_tile_cursor: { key: "ui_tile_cursor", originX: 0.5, originY: 0.5, width: 64, height: 32 },
   fx_sparkle: { key: "fx_sparkle", originX: 0.5, originY: 0.5, width: 16, height: 16 },
 
@@ -29,6 +32,10 @@ export const ATLAS_FRAME_META: Record<string, AtlasFrameMeta> = {
   bldg_cafe: { key: "bldg_cafe", originX: 0.5, originY: 108 / 148, width: 144, height: 148 },
   bldg_bakery: { key: "bldg_bakery", originX: 0.5, originY: 108 / 148, width: 144, height: 148 },
   bldg_studio: { key: "bldg_studio", originX: 0.5, originY: 108 / 148, width: 144, height: 148 },
+  bldg_my_home: { key: "bldg_my_home", originX: 0.5, originY: 108 / 148, width: 144, height: 148 },
+  bldg_workshop: { key: "bldg_workshop", originX: 0.5, originY: 108 / 148, width: 144, height: 148 },
+  bldg_community_kitchen: { key: "bldg_community_kitchen", originX: 0.5, originY: 108 / 148, width: 144, height: 148 },
+  bldg_neighbor_house: { key: "bldg_neighbor_house", originX: 0.5, originY: 108 / 148, width: 144, height: 148 },
 
   // 1x1 Props (72x96, ground contact center at y=80)
   prop_billboard_burger: { key: "prop_billboard_burger", originX: 0.5, originY: 80 / 96, width: 72, height: 96 },
@@ -39,6 +46,11 @@ export const ATLAS_FRAME_META: Record<string, AtlasFrameMeta> = {
   prop_tree: { key: "prop_tree", originX: 0.5, originY: 80 / 96, width: 72, height: 96 },
   prop_bench: { key: "prop_bench", originX: 0.5, originY: 80 / 96, width: 72, height: 96 },
   prop_portal_arch: { key: "prop_portal_arch", originX: 0.5, originY: 86 / 104, width: 96, height: 104 },
+  prop_portal_arch_burger: { key: "prop_portal_arch_burger", originX: 0.5, originY: 86 / 104, width: 96, height: 104 },
+  prop_quest_board: { key: "prop_quest_board", originX: 0.5, originY: 80 / 96, width: 72, height: 96 },
+  prop_garden_bed: { key: "prop_garden_bed", originX: 0.5, originY: 80 / 96, width: 72, height: 96 },
+  prop_dining_table: { key: "prop_dining_table", originX: 0.5, originY: 80 / 96, width: 72, height: 96 },
+  prop_mailbox: { key: "prop_mailbox", originX: 0.5, originY: 80 / 96, width: 72, height: 96 },
 
   // Player avatar frames (48x64, feet at y=54)
   player_idle: { key: "player_idle", originX: 0.5, originY: 54 / 64, width: 48, height: 64 },
@@ -204,6 +216,51 @@ function drawTile(
     ctx.fill();
     ctx.strokeStyle = "#48b692";
     ctx.stroke();
+  } else if (kind === "tile_dirt_path") {
+    ctx.fillStyle = "#dfc39c";
+    ctx.fill();
+    ctx.strokeStyle = "#caa97e";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Warm stepping stones accent
+    ctx.fillStyle = "rgba(255, 245, 226, 0.52)";
+    ctx.beginPath();
+    ctx.ellipse(cx - 7, cy - 2, 5.5, 2.8, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(cx + 8, cy + 3, 4.5, 2.3, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "tile_water") {
+    ctx.fillStyle = "#76c4d8";
+    ctx.fill();
+    ctx.strokeStyle = "#5aaec4";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Soft shimmering pond ripples (pre-baked, zero runtime shader)
+    ctx.strokeStyle = "rgba(235, 252, 255, 0.72)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, cy - 2);
+    ctx.quadraticCurveTo(cx - 4, cy - 5, cx + 2, cy - 2);
+    ctx.moveTo(cx - 2, cy + 4);
+    ctx.quadraticCurveTo(cx + 5, cy + 1, cx + 11, cy + 4);
+    ctx.stroke();
+  } else if (kind === "tile_garden_soil") {
+    ctx.fillStyle = "#9c704c";
+    ctx.fill();
+    ctx.strokeStyle = "#825b3b";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Furrow lines for garden plot
+    ctx.strokeStyle = "rgba(74, 48, 28, 0.45)";
+    ctx.lineWidth = 1.3;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 12 + i * 5, cy + 1 + i * 2.5);
+      ctx.lineTo(cx + 4 + i * 5, cy - 7 + i * 2.5);
+      ctx.stroke();
+    }
   } else if (kind === "ui_tile_cursor") {
     ctx.fillStyle = "rgba(255, 215, 102, 0.24)";
     ctx.fill();
@@ -215,11 +272,21 @@ function drawTile(
   ctx.restore();
 }
 
+type BuildingKind =
+  | "bldg_burger_shop"
+  | "bldg_cafe"
+  | "bldg_bakery"
+  | "bldg_studio"
+  | "bldg_my_home"
+  | "bldg_workshop"
+  | "bldg_community_kitchen"
+  | "bldg_neighbor_house";
+
 function drawBuilding(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  kind: "bldg_burger_shop" | "bldg_cafe" | "bldg_bakery" | "bldg_studio"
+  kind: BuildingKind
 ) {
   const cx = x + 72;
   const baseY = y + 136;
@@ -231,7 +298,21 @@ function drawBuilding(
   ctx.fillStyle = "rgba(45, 32, 24, 0.16)";
   ctx.fill();
 
-  const palettes = {
+  const palettes: Record<
+    BuildingKind,
+    {
+      top: string;
+      left: string;
+      right: string;
+      roofTop: string;
+      roofLeft: string;
+      roofRight: string;
+      awningA: string;
+      awningB: string;
+      badgeBg: string;
+      badgeText: string;
+    }
+  > = {
     bldg_burger_shop: {
       top: "#f6c9a5",
       left: "#fff1dc",
@@ -279,6 +360,54 @@ function drawBuilding(
       awningB: "#ffffff",
       badgeBg: "#74b9e6",
       badgeText: "STUDIO",
+    },
+    bldg_my_home: {
+      top: "#fce7cc",
+      left: "#fff7eb",
+      right: "#f3e2c8",
+      roofTop: "#e07a5f",
+      roofLeft: "#c96248",
+      roofRight: "#b04f38",
+      awningA: "#f2b880",
+      awningB: "#fff9ef",
+      badgeBg: "#ffd166",
+      badgeText: "MY HOME",
+    },
+    bldg_workshop: {
+      top: "#e6d8c3",
+      left: "#f4eadc",
+      right: "#e0d0b8",
+      roofTop: "#7f5539",
+      roofLeft: "#68432b",
+      roofRight: "#543420",
+      awningA: "#9c6644",
+      awningB: "#f7efe3",
+      badgeBg: "#ddb892",
+      badgeText: "CRAFT",
+    },
+    bldg_community_kitchen: {
+      top: "#f9e3c6",
+      left: "#fff4e2",
+      right: "#f0d9b8",
+      roofTop: "#529b79",
+      roofLeft: "#3f8263",
+      roofRight: "#326b51",
+      awningA: "#529b79",
+      awningB: "#fff6e5",
+      badgeBg: "#f4a261",
+      badgeText: "KITCHEN",
+    },
+    bldg_neighbor_house: {
+      top: "#e2e8f0",
+      left: "#f5f8fc",
+      right: "#dce4ee",
+      roofTop: "#6d8fb3",
+      roofLeft: "#567699",
+      roofRight: "#456180",
+      awningA: "#8aa8c7",
+      awningB: "#ffffff",
+      badgeBg: "#a8dadc",
+      badgeText: "HOUSE",
     },
   };
 
@@ -428,9 +557,61 @@ function drawBuilding(
     ctx.moveTo(bx + 4, by - 7);
     ctx.lineTo(bx + 6, by + 7);
     ctx.stroke();
-  } else {
+  } else if (kind === "bldg_studio") {
     // Architect studio pitched drafting skylight
     drawIsoBox(ctx, cx, baseY - 72, 20, 10, 14, "#a8dcf8", "#8ecae6", "#6faec9");
+  } else if (kind === "bldg_my_home") {
+    // Cozy chimney + warm roof gable
+    drawIsoBox(ctx, cx + 14, baseY - 72, 8, 4, 18, "#d6ccc2", "#b08968", "#9c6644");
+    ctx.fillStyle = "rgba(255, 250, 240, 0.85)";
+    ctx.beginPath();
+    ctx.arc(cx + 15, baseY - 96, 5, 0, Math.PI * 2);
+    ctx.arc(cx + 20, baseY - 103, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "bldg_workshop") {
+    // Crafting workbench anvil / wooden gear emblem on roof
+    const bx = cx;
+    const by = baseY - 94;
+    ctx.fillStyle = "#8d99ae";
+    ctx.strokeStyle = "#3d405b";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(bx - 13, by - 4, 26, 8, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#5c677d";
+    ctx.fillRect(bx - 6, by + 4, 12, 6);
+    // Warm hammer handle accent
+    ctx.strokeStyle = "#b07d4f";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(bx - 8, by - 14);
+    ctx.lineTo(bx + 8, by - 6);
+    ctx.stroke();
+  } else if (kind === "bldg_community_kitchen") {
+    // Steaming shared soup pot on roof
+    const bx = cx;
+    const by = baseY - 92;
+    ctx.fillStyle = "#e76f51";
+    ctx.strokeStyle = "#6e2c1b";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(bx - 13, by - 8, 26, 15, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#f4a261";
+    ctx.fillRect(bx - 15, by - 10, 30, 4);
+    ctx.strokeStyle = "rgba(255,255,255,0.88)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(bx - 5, by - 14);
+    ctx.quadraticCurveTo(bx - 8, by - 20, bx - 4, by - 24);
+    ctx.moveTo(bx + 5, by - 14);
+    ctx.quadraticCurveTo(bx + 8, by - 20, bx + 4, by - 24);
+    ctx.stroke();
+  } else {
+    // Neighbor house dormer skylight + roof planter
+    drawIsoBox(ctx, cx, baseY - 72, 16, 8, 12, "#dbeafe", "#bfdbfe", "#93c5fd");
   }
 
   // Cute front signboard badge
@@ -623,15 +804,16 @@ function drawProp(
     ctx.fill();
     drawIsoBox(ctx, cx, footY + 2, 16, 8, 7, "#c98b54", "#9e6640", "#825232");
     drawIsoBox(ctx, cx - 5, footY - 6, 14, 5, 8, "#d99d66", "#b37644", "#8f5b32");
-  } else if (kind === "prop_portal_arch") {
+  } else if (kind === "prop_portal_arch" || kind === "prop_portal_arch_burger") {
     const acx = x + 48;
     const afy = y + 86;
+    const isToBurger = kind === "prop_portal_arch_burger";
     // Two wooden pillars
     ctx.fillStyle = "#8f5a38";
     ctx.fillRect(acx - 32, afy - 62, 8, 62);
     ctx.fillRect(acx + 24, afy - 62, 8, 62);
     // Arch crossbeam
-    ctx.fillStyle = "#c95b42";
+    ctx.fillStyle = isToBurger ? "#e35d49" : "#4f9d8f";
     ctx.beginPath();
     ctx.roundRect(acx - 40, afy - 72, 80, 14, 5);
     ctx.fill();
@@ -645,7 +827,110 @@ function drawProp(
     ctx.fillStyle = "#fff7e6";
     ctx.font = "bold 8.5px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("해든 마을 →", acx, afy - 62.5);
+    ctx.fillText(isToBurger ? "버거 골목 ↑" : "해든 마을 ↓", acx, afy - 62.5);
+  } else if (kind === "prop_quest_board") {
+    // Ground shadow
+    ctx.fillStyle = "rgba(45, 32, 24, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 1, 18, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Wooden posts
+    ctx.fillStyle = "#7f5539";
+    ctx.fillRect(cx - 16, footY - 46, 4, 46);
+    ctx.fillRect(cx + 12, footY - 46, 4, 46);
+    // Cork bulletin board
+    ctx.fillStyle = "#6b4423";
+    ctx.beginPath();
+    ctx.roundRect(cx - 24, footY - 58, 48, 32, 4);
+    ctx.fill();
+    ctx.fillStyle = "#d9a973";
+    ctx.beginPath();
+    ctx.roundRect(cx - 21, footY - 55, 42, 26, 2);
+    ctx.fill();
+    // Small roof canopy over board
+    ctx.fillStyle = "#c95b42";
+    ctx.beginPath();
+    ctx.roundRect(cx - 26, footY - 63, 52, 7, 3);
+    ctx.fill();
+    // Pinned quest papers
+    ctx.fillStyle = "#fff9eb";
+    ctx.fillRect(cx - 17, footY - 51, 11, 13);
+    ctx.fillRect(cx - 3, footY - 50, 11, 11);
+    ctx.fillStyle = "#ffe59e";
+    ctx.fillRect(cx + 10, footY - 52, 8, 12);
+    // Red pushpins
+    ctx.fillStyle = "#e35d49";
+    ctx.beginPath();
+    ctx.arc(cx - 11.5, footY - 50, 1.5, 0, Math.PI * 2);
+    ctx.arc(cx + 2.5, footY - 49, 1.5, 0, Math.PI * 2);
+    ctx.arc(cx + 14, footY - 51, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "prop_garden_bed") {
+    ctx.fillStyle = "rgba(45, 32, 24, 0.16)";
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 2, 22, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Wooden raised bed box
+    drawIsoBox(ctx, cx, footY + 4, 20, 10, 8, "#7f5539", "#a9714b", "#8a5a3a");
+    // Leafy herb & tomato sprouts
+    const spots = [
+      { ox: -7, oy: -10, berry: "#e63946" },
+      { ox: 4, oy: -13, berry: "#f4a261" },
+      { ox: 8, oy: -7, berry: "#e63946" },
+      { ox: -2, oy: -6, berry: "#ffd166" },
+    ];
+    for (const s of spots) {
+      ctx.fillStyle = "#5fa85a";
+      ctx.beginPath();
+      ctx.arc(cx + s.ox, footY + s.oy, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = s.berry;
+      ctx.beginPath();
+      ctx.arc(cx + s.ox + 1.5, footY + s.oy - 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (kind === "prop_dining_table") {
+    ctx.fillStyle = "rgba(45, 32, 24, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 2, 24, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Wooden table legs
+    ctx.fillStyle = "#7f5539";
+    ctx.fillRect(cx - 14, footY - 12, 3, 13);
+    ctx.fillRect(cx + 11, footY - 12, 3, 13);
+    // Warm wooden tabletop + tablecloth runner
+    drawIsoBox(ctx, cx, footY - 6, 22, 11, 5, "#e9c496", "#c98b54", "#a86e3e");
+    // Cute plates & soup bowl in center ("함께 식사")
+    ctx.fillStyle = "#fffaf0";
+    ctx.beginPath();
+    ctx.ellipse(cx - 8, footY - 16, 4.5, 2.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 8, footY - 16, 4.5, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e76f51";
+    ctx.beginPath();
+    ctx.ellipse(cx, footY - 18, 5.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "prop_mailbox") {
+    ctx.fillStyle = "rgba(45, 32, 24, 0.16)";
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 1, 9, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Wooden post
+    ctx.fillStyle = "#8f5a38";
+    ctx.fillRect(cx - 2.5, footY - 30, 5, 30);
+    // Rounded red mailbox
+    ctx.fillStyle = "#d9534f";
+    ctx.strokeStyle = "#6e2523";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 10, footY - 40, 20, 12, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Little flag & letter slot
+    ctx.fillStyle = "#fff4e0";
+    ctx.fillRect(cx - 6, footY - 35, 7, 2.5);
+    ctx.fillStyle = "#ffd166";
+    ctx.fillRect(cx + 9, footY - 44, 2.5, 8);
   }
 
   ctx.restore();
@@ -726,8 +1011,9 @@ function drawPlayer(
 }
 
 /**
- * Generates a single 1024x512 procedural texture atlas containing every ground tile,
- * building, billboard, street prop, cursor, sparkle, and character frame.
+ * Generates a single 1024x1024 power-of-two procedural texture atlas containing
+ * every ground tile, commercial & residential building, prop, portal arch,
+ * cursor, sparkle, and character frame across Burger Alley and Haedeun Village.
  * Sharing a single texture allows Phaser WebGL to batch the entire isometric world
  * into minimal draw calls for stable 60fps on mobile browsers.
  */
@@ -738,7 +1024,7 @@ export function ensureWorldAtlas(scene: Phaser.Scene): void {
 
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 512;
+  canvas.height = 1024;
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     throw new Error("Unable to initialize 2D canvas context for procedural atlas.");
@@ -746,7 +1032,7 @@ export function ensureWorldAtlas(scene: Phaser.Scene): void {
 
   const frames: Array<{ name: string; x: number; y: number; w: number; h: number }> = [];
 
-  // Row 0: Ground tiles & cursor
+  // Row 0: Ground tiles & cursor (y=4)
   const tileKeys = [
     "tile_road",
     "tile_sidewalk",
@@ -755,6 +1041,9 @@ export function ensureWorldAtlas(scene: Phaser.Scene): void {
     "tile_crosswalk",
     "tile_portal",
     "ui_tile_cursor",
+    "tile_dirt_path",
+    "tile_water",
+    "tile_garden_soil",
   ];
   tileKeys.forEach((key, idx) => {
     const fx = 4 + idx * 72;
@@ -765,7 +1054,7 @@ export function ensureWorldAtlas(scene: Phaser.Scene): void {
 
   // Sparkle particle (16x16)
   {
-    const fx = 512;
+    const fx = 732;
     const fy = 4;
     const grad = ctx.createRadialGradient(fx + 8, fy + 8, 1, fx + 8, fy + 8, 7);
     grad.addColorStop(0, "rgba(255, 245, 190, 1)");
@@ -777,21 +1066,35 @@ export function ensureWorldAtlas(scene: Phaser.Scene): void {
     frames.push({ name: "fx_sparkle", x: fx, y: fy, w: 16, h: 16 });
   }
 
-  // Row 1: 2x2 Buildings
-  const bldgKeys = [
+  // Row 1: Commercial 2x2 Buildings (y=56)
+  const commercialBldgKeys = [
     "bldg_burger_shop",
     "bldg_cafe",
     "bldg_bakery",
     "bldg_studio",
   ] as const;
-  bldgKeys.forEach((key, idx) => {
+  commercialBldgKeys.forEach((key, idx) => {
     const fx = 4 + idx * 152;
     const fy = 56;
     drawBuilding(ctx, fx, fy, key);
     frames.push({ name: key, x: fx, y: fy, w: 144, h: 148 });
   });
 
-  // Row 2: 1x1 Props & Portal Arch
+  // Row 2: Residential 2x2 Buildings for Haedeun Village (y=216)
+  const residentialBldgKeys = [
+    "bldg_my_home",
+    "bldg_workshop",
+    "bldg_community_kitchen",
+    "bldg_neighbor_house",
+  ] as const;
+  residentialBldgKeys.forEach((key, idx) => {
+    const fx = 4 + idx * 152;
+    const fy = 216;
+    drawBuilding(ctx, fx, fy, key);
+    frames.push({ name: key, x: fx, y: fy, w: 144, h: 148 });
+  });
+
+  // Row 3: Commercial 1x1 Props & Portal Arches (y=380)
   const propKeys = [
     "prop_billboard_burger",
     "prop_billboard_coupon",
@@ -803,18 +1106,38 @@ export function ensureWorldAtlas(scene: Phaser.Scene): void {
   ];
   propKeys.forEach((key, idx) => {
     const fx = 4 + idx * 80;
-    const fy = 220;
+    const fy = 380;
     drawProp(ctx, fx, fy, key);
     frames.push({ name: key, x: fx, y: fy, w: 72, h: 96 });
   });
   {
     const fx = 564;
-    const fy = 220;
+    const fy = 380;
     drawProp(ctx, fx, fy, "prop_portal_arch");
     frames.push({ name: "prop_portal_arch", x: fx, y: fy, w: 96, h: 104 });
   }
+  {
+    const fx = 668;
+    const fy = 380;
+    drawProp(ctx, fx, fy, "prop_portal_arch_burger");
+    frames.push({ name: "prop_portal_arch_burger", x: fx, y: fy, w: 96, h: 104 });
+  }
 
-  // Row 3: Player frames
+  // Row 4: Residential 1x1 Props for Haedeun Village (y=500)
+  const villagePropKeys = [
+    "prop_quest_board",
+    "prop_garden_bed",
+    "prop_dining_table",
+    "prop_mailbox",
+  ];
+  villagePropKeys.forEach((key, idx) => {
+    const fx = 4 + idx * 80;
+    const fy = 500;
+    drawProp(ctx, fx, fy, key);
+    frames.push({ name: key, x: fx, y: fy, w: 72, h: 96 });
+  });
+
+  // Row 5: Player frames (y=612)
   const poses: Array<{ name: string; pose: "idle" | "walk1" | "walk2" }> = [
     { name: "player_idle", pose: "idle" },
     { name: "player_walk_1", pose: "walk1" },
@@ -822,7 +1145,7 @@ export function ensureWorldAtlas(scene: Phaser.Scene): void {
   ];
   poses.forEach(({ name, pose }, idx) => {
     const fx = 4 + idx * 56;
-    const fy = 340;
+    const fy = 612;
     drawPlayer(ctx, fx, fy, pose);
     frames.push({ name, x: fx, y: fy, w: 48, h: 64 });
   });

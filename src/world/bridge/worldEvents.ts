@@ -1,4 +1,10 @@
+import type { MapId } from "../maps/types";
+
 export interface WorldTelemetry {
+  mapId: MapId;
+  mapName: string;
+  mapSubtitle: string;
+  isTransitioning: boolean;
   fps: number;
   frameTimeMs: number;
   visibleTiles: number;
@@ -16,7 +22,8 @@ export interface WorldTelemetry {
 export type WorldCommand =
   | { type: "zoom"; delta: number }
   | { type: "resetCamera" }
-  | { type: "toggleFollow" };
+  | { type: "toggleFollow" }
+  | { type: "travelToMap"; mapId: MapId };
 
 type TelemetryListener = (telemetry: WorldTelemetry) => void;
 type CommandListener = (command: WorldCommand) => void;

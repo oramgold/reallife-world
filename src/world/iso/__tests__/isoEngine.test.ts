@@ -1,9 +1,41 @@
 import { describe, expect, it } from "vitest";
+import { ATLAS_FRAME_META } from "../../assets/proceduralAtlas";
+import {
+  canTriggerPortal,
+  findPortalAtTile,
+  getWorldMap,
+  PORTAL_COOLDOWN_MS,
+  WORLD_MAP_LIST,
+} from "../../maps";
 import { BURGER_ALLEY_MAP } from "../../maps/burgerAlley";
+import { HAEDEUN_VILLAGE_MAP } from "../../maps/haedeunVillage";
+import { isTileKindWalkable, type IsoMapDefinition } from "../../maps/types";
 import { gridToScreen, screenToGrid, screenToTile } from "../isoMath";
 import { findGridPath } from "../pathfinding";
 import { createPaddedViewport, isWithinViewport } from "../viewportCuller";
 import { computeEntityDepth, computeGroundDepth } from "../ySort";
+
+function buildWalkabilityChecker(map: IsoMapDefinition) {
+  const blocked = new Set<string>();
+  for (const prop of map.props) {
+    if (prop.solid === false) continue;
+    for (let dy = 0; dy < prop.footprintY; dy++) {
+      for (let dx = 0; dx < prop.footprintX; dx++) {
+        blocked.add(`${prop.gx + dx},${prop.gy + dy}`);
+      }
+    }
+  }
+
+  return (gx: number, gy: number): boolean => {
+    if (gx < 0 || gy < 0 || gx >= map.width || gy >= map.height) {
+      return false;
+    }
+    if (!isTileKindWalkable(map.tiles[gy][gx])) {
+      return false;
+    }
+    return !blocked.has(`${gx},${gy}`);
+  };
+}
 
 describe("2.5D Isometric Math & Y-Sorting", () => {
   it("round-trips grid <-> screen coordinates accurately", () => {
@@ -68,17 +100,7 @@ describe("2.5D Isometric Math & Y-Sorting", () => {
   });
 
   it("routes player around solid buildings on Burger Alley map", () => {
-    const blocked = new Set<string>();
-    for (const prop of BURGER_ALLEY_MAP.props) {
-      if (prop.solid === false) continue;
-      for (let dy = 0; dy < prop.footprintY; dy++) {
-        for (let dx = 0; dx < prop.footprintX; dx++) {
-          blocked.add(`${prop.gx + dx},${prop.gy + dy}`);
-        }
-      }
-    }
-
-    const isWalkable = (gx: number, gy: number) => !blocked.has(`${gx},${gy}`);
+    const isWalkable = buildWalkabilityChecker(BURGER_ALLEY_MAP);
     // Route from spawn (7,7) to behind Burger Flagship at (3,2)
     const path = findGridPath(
       BURGER_ALLEY_MAP.spawn,
@@ -93,5 +115,94 @@ describe("2.5D Isometric Math & Y-Sorting", () => {
     for (const step of path) {
       expect(isWalkable(step.gx, step.gy)).toBe(true);
     }
+  });
+});
+
+describe("Haedeun Village Map & Bidirectional Portals", () => {
+  it("contains all required life-loop landmarks and single-atlas frame metadata", () => {
+    expect(HAEDEUN_VILLAGE_MAP.width).toBe(16);
+    expect(HAEDEUN_VILLAGE_MAP.height).toBe(16);
+    expect(HAEDEUN_VILLAGE_MAP.tiles.length).toBe(16);
+
+    const kinds = new Set(HAEDEUN_VILLAGE_MAP.props.map((p) => p.kind));
+    expect(kinds.has("bldg_my_home")).toBe(true);
+    expect(kinds.has("bldg_workshop")).toBe(true);
+    expect(kinds.has("bldg_community_kitchen")).toBe(true);
+    expect(kinds.has("prop_quest_board")).toBe(true);
+    expect(kinds.has("prop_garden_bed")).toBe(true);
+    expect(kinds.has("prop_dining_table")).toBe(true);
+    expect(kinds.has("prop_portal_arch_burger")).toBe(true);
+
+    // Verify every prop and tile across all maps maps to an existing single-atlas frame
+    for (const map of WORLD_MAP_LIST) {
+      for (const prop of map.props) {
+        expect(ATLAS_FRAME_META[prop.kind]).toBeDefined();
+      }
+      for (const row of map.tiles) {
+        for (const tile of row) {
+          expect(ATLAS_FRAME_META[`tile_${tile}`]).toBeDefined();
+        }
+      }
+    }
+  });
+
+  it("routes around buildings and non-walkable water pond on Haedeun Village", () => {
+    const isWalkable = buildWalkabilityChecker(HAEDEUN_VILLAGE_MAP);
+
+    // Pond water tile must not be walkable
+    expect(isWalkable(13, 13)).toBe(false);
+
+    // Route from village spawn (7,7) to north Burger Alley portal (7,0)
+    const toPortal = findGridPath(
+      HAEDEUN_VILLAGE_MAP.spawn,
+      { gx: 7, gy: 0 },
+      HAEDEUN_VILLAGE_MAP.width,
+      HAEDEUN_VILLAGE_MAP.height,
+      isWalkable
+    );
+    expect(toPortal.length).toBeGreaterThan(0);
+    expect(toPortal[toPortal.length - 1]).toEqual({ gx: 7, gy: 0 });
+
+    // Route from spawn (7,7) to behind My Home at (2,2) for Y-sorting test
+    const behindHome = findGridPath(
+      HAEDEUN_VILLAGE_MAP.spawn,
+      { gx: 2, gy: 2 },
+      HAEDEUN_VILLAGE_MAP.width,
+      HAEDEUN_VILLAGE_MAP.height,
+      isWalkable
+    );
+    expect(behindHome.length).toBeGreaterThan(0);
+    for (const step of behindHome) {
+      expect(isWalkable(step.gx, step.gy)).toBe(true);
+    }
+  });
+
+  it("connects Burger Alley <-> Haedeun Village portals with safe non-looping arrival spawns", () => {
+    const toHaedeun = findPortalAtTile(BURGER_ALLEY_MAP, 7, 15);
+    expect(toHaedeun).not.toBeNull();
+    expect(toHaedeun?.targetMapId).toBe("haedeun-village");
+
+    const toBurger = findPortalAtTile(HAEDEUN_VILLAGE_MAP, 7, 0);
+    expect(toBurger).not.toBeNull();
+    expect(toBurger?.targetMapId).toBe("burger-alley");
+
+    // Every portal destination spawn must be walkable and NOT itself a portal tile
+    for (const map of WORLD_MAP_LIST) {
+      for (const portal of map.portals) {
+        const destMap = getWorldMap(portal.targetMapId);
+        const destWalkable = buildWalkabilityChecker(destMap);
+        expect(destWalkable(portal.targetSpawn.gx, portal.targetSpawn.gy)).toBe(
+          true
+        );
+        expect(
+          findPortalAtTile(destMap, portal.targetSpawn.gx, portal.targetSpawn.gy)
+        ).toBeNull();
+      }
+    }
+
+    // Cooldown & transition guard prevents double-triggering
+    expect(canTriggerPortal(true, 0)).toBe(false);
+    expect(canTriggerPortal(false, PORTAL_COOLDOWN_MS)).toBe(false);
+    expect(canTriggerPortal(false, 0)).toBe(true);
   });
 });
