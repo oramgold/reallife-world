@@ -1,0 +1,861 @@
+openapi: 3.1.0
+info:
+  title: Reallife World API
+  version: 1.0.0
+  summary: Official v1 contract (decided by Vica, 2026-12-03)
+  description: |
+    Official contract between the Next.js client (Gemini) and the TypeScript API / Supabase Edge Functions (ChatGPT).
+    Money-like state (coins, items, coupons, escrow) is settled ONLY by SQL functions in Postgres (immutable double-entry ledger).
+    The API never accepts an actor id, a coin quantity or a redeemable flag from the client; the server derives them from the session and action definitions.
+    Defaults for prototype tests live in economy_config and may be changed without a contract change:
+    test coupon = 2000 redeemable coins, cost cap 700 KRW, face value 1000 KRW; order fee 2000 bps (20%); daily cap 300 per action/asset; meal.burger = 120 coins.
+    Realtime (not HTTP): private channels town:{town_id} (public events) and user:{user_id} (own order/claim/settlement ids only). Payloads carry ids; clients re-read state via HTTP.
+servers:
+  - url: https://{project}.supabase.co/functions/v1/api
+    variables:
+      project:
+        default: local
+security:
+  - bearerAuth: []
+tags:
+  - name: wallet
+  - name: claims
+  - name: orders
+  - name: actions
+  - name: world
+  - name: redemptions
+  - name: internal
+paths:
+  /v1/wallet:
+    get:
+      tags: [wallet]
+      operationId: getWallet
+      summary: Dual wallet (total vs redeemable vs escrowed)
+      responses:
+        "200":
+          description: Balances per asset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wallet" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/wallet/entries:
+    get:
+      tags: [wallet]
+      operationId: listWalletEntries
+      summary: Own ledger lines, newest first
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Page of ledger entries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LedgerEntryPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/evidence/uploads:
+    post:
+      tags: [claims]
+      operationId: createEvidenceUpload
+      summary: Reserve a private upload slot and get a server-issued evidence_ref
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content_type]
+              properties:
+                content_type: { type: string, enum: [image/jpeg, image/png, image/webp] }
+      responses:
+        "201":
+          description: Slot created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evidence_ref, upload_url, expires_at]
+                properties:
+                  evidence_ref: { type: string }
+                  upload_url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/claims:
+    post:
+      tags: [claims]
+      operationId: createClaim
+      summary: Submit a real-world action for a reward
+      description: Quantity and actor are decided by the server. Verification may be asynchronous (202).
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateClaim" }
+      responses:
+        "200":
+          description: Idempotent replay of an existing claim
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Claim" }
+        "202":
+          description: Accepted, verification pending
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Claim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    get:
+      tags: [claims]
+      operationId: listClaims
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Own claims
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Claim" } }
+                  next_cursor: { type: [string, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/claims/{claimId}:
+    get:
+      tags: [claims]
+      operationId: getClaim
+      summary: Own claim only; another account's claim is 404
+      parameters:
+        - { name: claimId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Claim
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Claim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/orders:
+    post:
+      tags: [orders]
+      operationId: createOrder
+      summary: Create an order and escrow the reward in the same transaction
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateOrder" }
+      responses:
+        "201":
+          description: Order opened, reward escrowed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [orders]
+      operationId: listOrders
+      summary: Order board for a town, plus own orders
+      parameters:
+        - { name: town_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/OrderStatus" } }
+        - { name: mine, in: query, schema: { type: boolean, default: false } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Order" } }
+                  next_cursor: { type: [string, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/orders/{orderId}:
+    get:
+      tags: [orders]
+      operationId: getOrder
+      parameters:
+        - { $ref: "#/components/parameters/OrderId" }
+      responses:
+        "200":
+          description: Order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/orders/{orderId}/accept:
+    post:
+      tags: [orders]
+      operationId: acceptOrder
+      summary: Only one worker can win (conditional update); others get 409
+      parameters:
+        - { $ref: "#/components/parameters/OrderId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/orders/{orderId}/deliver:
+    post:
+      tags: [orders]
+      operationId: deliverOrder
+      summary: Deliver the crafted item and settle escrow
+      description: The server checks that the referenced action run belongs to the worker, matches the order target, and was not used for another order. Item moves to the requester; escrow splits worker payout and fee atomically.
+      parameters:
+        - { $ref: "#/components/parameters/OrderId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action_run_id]
+              properties:
+                action_run_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Fulfilled and settled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Delivery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/orders/{orderId}/cancel:
+    post:
+      tags: [orders]
+      operationId: cancelOrder
+      summary: Requester cancels an opened order; escrow returns to the original lots
+      parameters:
+        - { $ref: "#/components/parameters/OrderId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/action-defs:
+    get:
+      tags: [actions]
+      operationId: listActionDefs
+      summary: Server-owned action definitions the client may offer
+      parameters:
+        - { name: space_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Definitions allowed here for this character
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/ActionDef" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/actions:
+    post:
+      tags: [actions]
+      operationId: runAction
+      summary: Run a server-defined action (gather, cook, craft.table, meal.eat, ...)
+      description: Consumption, creation, XP, effect use and any order or gathering link are settled in one transaction. The same Idempotency-Key returns the first result.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunAction" }
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRun" }
+        "201":
+          description: Action completed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRun" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/inventory:
+    get:
+      tags: [world]
+      operationId: getInventory
+      responses:
+        "200":
+          description: Items held by the character (placed items are excluded)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Quantity" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/effects:
+    get:
+      tags: [world]
+      operationId: listEffects
+      summary: Active growth effects (for example a booster with remaining uses)
+      responses:
+        "200":
+          description: Effects in queue order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Effect" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/spaces/{spaceId}:
+    get:
+      tags: [world]
+      operationId: getSpace
+      summary: Space, caller permissions and placed facilities/furniture (isometric coordinates)
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Space
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Space" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/spaces/{spaceId}/placements:
+    post:
+      tags: [world]
+      operationId: placeItem
+      summary: Move an owned item from inventory into a space (needs placement permission)
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset, tile]
+              properties:
+                asset: { type: string }
+                tile: { $ref: "#/components/schemas/Tile" }
+      responses:
+        "201":
+          description: Placed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Placement" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/gatherings:
+    post:
+      tags: [world]
+      operationId: createGathering
+      summary: Host a shared meal or event in a space
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [space_id, title, starts_at, capacity]
+              properties:
+                space_id: { type: string, format: uuid }
+                title: { type: string, maxLength: 60 }
+                starts_at: { type: string, format: date-time }
+                capacity: { type: integer, minimum: 2, maximum: 12 }
+                invitee_character_ids: { type: array, items: { type: string, format: uuid } }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Gathering" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/gatherings/{gatheringId}/join:
+    post:
+      tags: [world]
+      operationId: joinGathering
+      summary: Join an invited gathering; capacity is enforced with a row lock
+      parameters:
+        - { name: gatheringId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: Joined
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Gathering" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/coupon-offers:
+    get:
+      tags: [redemptions]
+      operationId: listCouponOffers
+      summary: Test coupons with price version and how many the caller can redeem now
+      responses:
+        "200":
+          description: Offers (cost data is never exposed)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/CouponOffer" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/redemptions:
+    post:
+      tags: [redemptions]
+      operationId: createRedemption
+      summary: Reserve a coupon with redeemable coins only
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offer_id, price_version]
+              properties:
+                offer_id: { type: string, format: uuid }
+                price_version: { type: integer }
+      responses:
+        "201":
+          description: Reserved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Redemption" }
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Redemption" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/redemptions/{redemptionId}:
+    get:
+      tags: [redemptions]
+      operationId: getRedemption
+      parameters:
+        - { name: redemptionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Redemption state; the code is delivered only to the owner
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Redemption" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/internal/simulated-claims:
+    post:
+      tags: [internal]
+      operationId: createSimulatedClaim
+      summary: Developer-only manual simulator (never shipped to clients)
+      description: Maps a simulated purchase to the same internal result as a verified receipt. Requires the service key; the SIM_COIN asset is not redeemable.
+      security:
+        - serviceKey: []
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, merchant_id, transaction_id, purchased_at]
+              properties:
+                user_id: { type: string, format: uuid }
+                merchant_id: { type: string }
+                transaction_id: { type: string }
+                purchased_at: { type: string, format: date-time }
+      responses:
+        "201":
+          description: Claim created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Claim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/internal/partner-events:
+    post:
+      tags: [internal]
+      operationId: receivePartnerEvent
+      summary: Signed partner event (purchase, cancellation, coupon use). Phase 3 and later.
+      security:
+        - partnerSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, type, occurred_at, reference]
+              properties:
+                event_id: { type: string }
+                type: { type: string, enum: [purchase.completed, purchase.cancelled, coupon.used] }
+                occurred_at: { type: string, format: date-time }
+                reference: { type: string }
+      responses:
+        "200":
+          description: Processed or duplicate (same result)
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Supabase JWT
+    serviceKey:
+      type: apiKey
+      in: header
+      name: X-Service-Key
+      description: Server secret. Never in a client bundle.
+    partnerSignature:
+      type: apiKey
+      in: header
+      name: X-Partner-Signature
+      description: HMAC over timestamp + body; headers X-Partner-Id and X-Partner-Timestamp are required.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique per account and command. Same key with a different body is 409.
+      schema: { type: string, format: uuid }
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+  responses:
+    Unauthorized:
+      description: Missing or invalid session
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Missing skill, space permission or ownership
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Not found, or not visible to this account
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Idempotency payload mismatch, evidence already used, order already accepted, double sale, insufficient stock or full gathering
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unprocessable:
+      description: Invalid evidence, expired or future time, insufficient balance, bad inputs
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable machine code such as request_payload_conflict, evidence_already_used, invalid_evidence_time, order_already_accepted, insufficient_balance, missing_skill, not_permitted, rate_limited
+        message: { type: string }
+        retry_after_seconds: { type: integer }
+    Quantity:
+      type: object
+      required: [asset, quantity]
+      properties:
+        asset: { type: string, description: "Asset code, for example COIN, SIM_COIN, ITEM_WOOD, ITEM_TABLE, ITEM_MEAL_BURGER" }
+        quantity: { type: integer, format: int64, minimum: 1 }
+    Balance:
+      type: object
+      required: [asset, kind, total, redeemable, escrowed]
+      properties:
+        asset: { type: string }
+        kind: { type: string, enum: [coin, item, coupon] }
+        total: { type: integer, format: int64, description: Spendable quantity }
+        redeemable: { type: integer, format: int64, description: Part of total that may be exchanged for real coupons. Invariant redeemable <= total. }
+        escrowed: { type: integer, format: int64 }
+    Wallet:
+      type: object
+      required: [balances, cursor]
+      properties:
+        balances: { type: array, items: { $ref: "#/components/schemas/Balance" } }
+        cursor: { type: string, description: Last processed ledger cursor }
+    LedgerEntry:
+      type: object
+      required: [id, journal_id, kind, asset, quantity, direction, created_at]
+      properties:
+        id: { type: string }
+        journal_id: { type: string, format: uuid }
+        kind: { type: string, enum: [reward, transfer, consumption, exchange, reversal, escrow, settlement] }
+        asset: { type: string }
+        quantity: { type: integer, format: int64 }
+        direction: { type: string, enum: [in, out] }
+        redeemable_part: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+    LedgerEntryPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LedgerEntry" } }
+        next_cursor: { type: [string, "null"] }
+    CreateClaim:
+      type: object
+      required: [action, evidence_ref]
+      properties:
+        action: { type: string, enum: [meal.burger, meal.cafe, walk.steps] }
+        evidence_ref: { type: string, description: Issued by POST /v1/evidence/uploads }
+    Claim:
+      type: object
+      required: [id, status, action, accepted_at]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending_verification, pending_review, approved, rejected, cancelled] }
+        action: { type: string }
+        accepted_at: { type: string, format: date-time }
+        awarded: { type: array, items: { $ref: "#/components/schemas/Quantity" } }
+        effect_ids: { type: array, items: { type: string, format: uuid } }
+        zero_reason: { type: [string, "null"], enum: [daily_cap, expired, null] }
+        rules_version: { type: integer }
+    OrderStatus:
+      type: string
+      enum: [opened, accepted, fulfilled, cancelled, expired]
+    CreateOrder:
+      type: object
+      required: [space_id, action_key, target, reward, expires_at]
+      properties:
+        space_id: { type: string, format: uuid }
+        action_key: { type: string, description: Server action definition, for example craft.table }
+        target: { $ref: "#/components/schemas/Quantity" }
+        reward: { $ref: "#/components/schemas/Quantity" }
+        expires_at: { type: string, format: date-time }
+        note: { type: string, maxLength: 140 }
+    Order:
+      type: object
+      required: [id, status, requester_character_id, space_id, action_key, target, reward, fee_bps, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        requester_character_id: { type: string, format: uuid }
+        worker_character_id: { type: [string, "null"], format: uuid }
+        space_id: { type: string, format: uuid }
+        action_key: { type: string }
+        target: { $ref: "#/components/schemas/Quantity" }
+        reward: { $ref: "#/components/schemas/Quantity" }
+        escrowed: { type: integer, format: int64 }
+        fee_bps: { type: integer, description: Fee share of the reward in basis points (config, default 2000) }
+        expires_at: { type: string, format: date-time }
+        note: { type: string }
+    Delivery:
+      type: object
+      required: [order, settlement]
+      properties:
+        order: { $ref: "#/components/schemas/Order" }
+        settlement:
+          type: object
+          required: [journal_id, worker_payout, fee, item_delivered]
+          properties:
+            journal_id: { type: string, format: uuid }
+            worker_payout: { $ref: "#/components/schemas/Quantity" }
+            fee: { $ref: "#/components/schemas/Quantity" }
+            item_delivered: { $ref: "#/components/schemas/Quantity" }
+    ActionDef:
+      type: object
+      required: [id, key, requires, consumes, produces]
+      properties:
+        id: { type: string }
+        key: { type: string, description: Stable key such as gather.fish, cook.meal, craft.table, meal.eat }
+        version: { type: integer }
+        requires:
+          type: object
+          properties:
+            skill: { type: [string, "null"] }
+            facility: { type: [string, "null"], description: "Facility kind, for example stove or workbench" }
+        consumes: { type: array, items: { $ref: "#/components/schemas/Quantity" } }
+        produces: { type: array, items: { $ref: "#/components/schemas/Quantity" } }
+        base_xp: { type: integer }
+        grants_effect: { type: boolean, description: Eating this item may create a growth effect }
+        duration_seconds: { type: integer }
+    RunAction:
+      type: object
+      required: [action_key, space_id]
+      properties:
+        action_key: { type: string }
+        space_id: { type: string, format: uuid }
+        placement_id: { type: [string, "null"], format: uuid, description: Facility used (stove, workbench, table) }
+        order_id: { type: [string, "null"], format: uuid }
+        gathering_id: { type: [string, "null"], format: uuid, description: Shared meal context }
+        inputs: { type: array, items: { $ref: "#/components/schemas/Quantity" }, description: Chosen consumables when the definition allows options }
+    Effect:
+      type: object
+      required: [id, kind, multiplier, remaining_uses, source_asset]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [xp_boost] }
+        multiplier: { type: number }
+        remaining_uses: { type: integer }
+        source_asset: { type: string }
+        queued_position: { type: integer }
+    ActionRun:
+      type: object
+      required: [id, status, action_key, consumed, produced]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [completed, rejected] }
+        action_key: { type: string }
+        consumed: { type: array, items: { $ref: "#/components/schemas/Quantity" } }
+        produced: { type: array, items: { $ref: "#/components/schemas/Quantity" } }
+        xp:
+          type: array
+          items:
+            type: object
+            required: [skill, amount, multiplier]
+            properties:
+              skill: { type: string }
+              amount: { type: integer }
+              multiplier: { type: number }
+        effects_created: { type: array, items: { $ref: "#/components/schemas/Effect" } }
+        effects_used: { type: array, items: { type: string, format: uuid } }
+        journal_id: { type: [string, "null"], format: uuid }
+    Tile:
+      type: object
+      required: [x, y]
+      description: Isometric diamond grid coordinates (integers); Y-sorting is a client concern.
+      properties:
+        x: { type: integer }
+        y: { type: integer }
+        rotation: { type: integer, enum: [0, 90, 180, 270], default: 0 }
+    Placement:
+      type: object
+      required: [id, asset, tile]
+      properties:
+        id: { type: string, format: uuid }
+        asset: { type: string }
+        facility_kind: { type: [string, "null"] }
+        tile: { $ref: "#/components/schemas/Tile" }
+        owner_character_id: { type: string, format: uuid }
+    Space:
+      type: object
+      required: [id, town_id, kind, name, permissions, placements]
+      properties:
+        id: { type: string, format: uuid }
+        town_id: { type: string, format: uuid }
+        kind: { type: string, enum: [kitchen, field_stream, market, workshop, clinic, home, shop] }
+        name: { type: string }
+        permissions:
+          type: array
+          items: { type: string, enum: [enter, act, place, host, lease] }
+        placements: { type: array, items: { $ref: "#/components/schemas/Placement" } }
+    Gathering:
+      type: object
+      required: [id, space_id, host_character_id, title, starts_at, capacity, participants]
+      properties:
+        id: { type: string, format: uuid }
+        space_id: { type: string, format: uuid }
+        host_character_id: { type: string, format: uuid }
+        title: { type: string }
+        starts_at: { type: string, format: date-time }
+        capacity: { type: integer }
+        participants:
+          type: array
+          items:
+            type: object
+            required: [character_id, state]
+            properties:
+              character_id: { type: string, format: uuid }
+              state: { type: string, enum: [invited, joined, declined] }
+    CouponOffer:
+      type: object
+      required: [id, title, price, price_version, available_now]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        face_value_krw: { type: integer }
+        price: { $ref: "#/components/schemas/Quantity" }
+        price_version: { type: integer }
+        available_now: { type: integer, description: min(stock, budget / unit cost, redeemable coins / price) }
+        expires_at: { type: [string, "null"], format: date-time }
+    Redemption:
+      type: object
+      required: [id, status, offer_id]
+      properties:
+        id: { type: string, format: uuid }
+        offer_id: { type: string, format: uuid }
+        status: { type: string, enum: [reserved, issuing, issued, failed, used, expired] }
+        code: { type: [string, "null"], description: Delivered only to the owner after issue }
+        expires_at: { type: [string, "null"], format: date-time }

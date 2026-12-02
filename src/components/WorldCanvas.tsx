@@ -1,12 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  getApiClient,
+  type ActionRun,
+  type Effect,
+  type Gathering,
+  type Quantity,
+  type Wallet,
+} from "@/lib/api";
 import {
   WorldEventBridge,
+  type WorldInteractionEvent,
   type WorldTelemetry,
 } from "@/world/bridge/worldEvents";
 import { MAX_ACTIVE_PARTICLES } from "@/world/config/isoConstants";
 import type { MapId } from "@/world/maps/types";
+import { KitchenDiningModal } from "./KitchenDiningModal";
+import { OrderBoardModal } from "./OrderBoardModal";
+import { ReceiptSimulatorPanel } from "./ReceiptSimulatorPanel";
+import { WalletHud, type ActiveModalKind } from "./WalletHud";
+import { WorkshopModal } from "./WorkshopModal";
 
 const INITIAL_TELEMETRY: WorldTelemetry = {
   mapId: "burger-alley",
@@ -32,11 +46,52 @@ const QUICK_TRAVEL_OPTIONS: Array<{ id: MapId; label: string }> = [
   { id: "haedeun-village", label: "해든 마을" },
 ];
 
+function mapInteractionToModal(event: WorldInteractionEvent): ActiveModalKind {
+  if (event.propKind === "prop_quest_board") return "order-board";
+  if (event.propKind === "bldg_workshop") return "workshop";
+  if (
+    event.propKind === "bldg_community_kitchen" ||
+    event.propKind === "prop_dining_table"
+  ) {
+    return "kitchen-dining";
+  }
+  return null;
+}
+
 export function WorldCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const bridgeRef = useRef<WorldEventBridge | null>(null);
+  const api = useMemo(() => getApiClient(), []);
+
   const [telemetry, setTelemetry] = useState<WorldTelemetry>(INITIAL_TELEMETRY);
-  const [showPerfPanel, setShowPerfPanel] = useState(true);
+  const [showPerfPanel, setShowPerfPanel] = useState(false);
+
+  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [inventory, setInventory] = useState<Quantity[]>([]);
+  const [effects, setEffects] = useState<Effect[]>([]);
+  const [activeModal, setActiveModal] = useState<ActiveModalKind>(null);
+  const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
+  const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
+  const [gatherings, setGatherings] = useState<Gathering[]>([]);
+
+  const refreshPlayerState = useCallback(async () => {
+    try {
+      const [nextWallet, nextInv, nextEffects] = await Promise.all([
+        api.getWallet(),
+        api.getInventory(),
+        api.listEffects(),
+      ]);
+      setWallet(nextWallet);
+      setInventory(nextInv.items);
+      setEffects(nextEffects.items);
+    } catch {
+      // Errors are surfaced inline inside action modals
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void refreshPlayerState();
+  }, [refreshPlayerState]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -47,8 +102,14 @@ export function WorldCanvas() {
 
     const bridge = new WorldEventBridge();
     bridgeRef.current = bridge;
-    const unsubscribe = bridge.onTelemetry((next) => {
+    const unsubscribeTelemetry = bridge.onTelemetry((next) => {
       setTelemetry(next);
+    });
+    const unsubscribeInteraction = bridge.onInteraction((event) => {
+      const targetModal = mapInteractionToModal(event);
+      if (targetModal) {
+        setActiveModal(targetModal);
+      }
     });
 
     async function boot() {
@@ -68,7 +129,8 @@ export function WorldCanvas() {
 
     return () => {
       destroyed = true;
-      unsubscribe();
+      unsubscribeTelemetry();
+      unsubscribeInteraction();
       bridgeRef.current = null;
       if (gameInstance) {
         gameInstance.destroy(true);
@@ -95,8 +157,8 @@ export function WorldCanvas() {
         aria-label={`${telemetry.mapName} 2.5D 아이소메트릭 월드`}
       />
 
-      {/* Top-Left: Village Title, Quick Travel Toggle & Landmark Hover Badge */}
-      <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-2">
+      {/* Top-Left: Village Title, Quick Travel Toggle, Wallet HUD & Landmark Hover Badge */}
+      <div className="pointer-events-none absolute top-3 left-3 flex max-w-[300px] flex-col gap-2">
         <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/92 px-3.5 py-2 shadow-sm backdrop-blur-xs">
           <span
             className={`inline-flex h-7 w-7 items-center justify-center rounded-xl text-sm font-bold text-white shadow-xs transition-colors ${
@@ -147,6 +209,14 @@ export function WorldCanvas() {
             );
           })}
         </div>
+
+        <WalletHud
+          wallet={wallet}
+          inventory={inventory}
+          effects={effects}
+          apiMode={api.mode}
+          onOpenModal={(modal) => setActiveModal(modal)}
+        />
 
         {telemetry.hoveredLabel && (
           <div className="w-fit rounded-xl border border-[#e3c89e] bg-[#3f2818]/90 px-3 py-1.5 text-xs font-medium text-[#fff6e5] shadow-sm">
@@ -204,7 +274,7 @@ export function WorldCanvas() {
 
       {/* Bottom-Left: Minimal Controls Guide */}
       <div className="pointer-events-none absolute bottom-3 left-3 hidden rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/88 px-3 py-1.5 text-[11px] text-[#6d5038] shadow-xs sm:block">
-        타일 클릭/탭 이동 · WASD/방향키 · 드래그 카메라 이동 · 휠 줌
+        타일 클릭/탭 이동 · 건물 클릭 인터랙션 · WASD/방향키 · 드래그 카메라 · 휠 줌
       </div>
 
       {/* Bottom-Right: Camera Controls */}
@@ -244,6 +314,61 @@ export function WorldCanvas() {
           중앙
         </button>
       </div>
+
+      {/* Life-Loop Modals */}
+      {activeModal === "order-board" && (
+        <OrderBoardModal
+          api={api}
+          craftRuns={craftRuns}
+          usedRunIds={usedRunIds}
+          onMarkRunUsed={(runId) =>
+            setUsedRunIds((prev) => new Set(prev).add(runId))
+          }
+          onStateChanged={refreshPlayerState}
+          onOpenWorkshop={() => setActiveModal("workshop")}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "workshop" && (
+        <WorkshopModal
+          api={api}
+          inventory={inventory}
+          effects={effects}
+          craftRuns={craftRuns}
+          usedRunIds={usedRunIds}
+          onCraftCompleted={(run) => setCraftRuns((prev) => [run, ...prev])}
+          onStateChanged={refreshPlayerState}
+          onOpenOrderBoard={() => setActiveModal("order-board")}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "kitchen-dining" && (
+        <KitchenDiningModal
+          api={api}
+          inventory={inventory}
+          gatherings={gatherings}
+          onGatheringUpserted={(g) =>
+            setGatherings((prev) => {
+              const exists = prev.some((item) => item.id === g.id);
+              return exists
+                ? prev.map((item) => (item.id === g.id ? g : item))
+                : [g, ...prev];
+            })
+          }
+          onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "receipt-sim" && (
+        <ReceiptSimulatorPanel
+          api={api}
+          onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
     </div>
   );
 }
