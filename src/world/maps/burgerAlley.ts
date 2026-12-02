@@ -172,7 +172,7 @@ export const BURGER_ALLEY_MAP: IsoMapDefinition = {
     { id: "tree-plaza-w", kind: "prop_tree", gx: 5, gy: 1, footprintX: 1, footprintY: 1, solid: true },
     { id: "tree-plaza-e", kind: "prop_tree", gx: 10, gy: 1, footprintX: 1, footprintY: 1, solid: true },
 
-    // South portal arch preview (non-solid so player can walk right through it)
+    // South portal arch (non-solid so player can walk right through it onto portal tiles)
     {
       id: "portal-haedeun",
       kind: "prop_portal_arch",
@@ -180,8 +180,20 @@ export const BURGER_ALLEY_MAP: IsoMapDefinition = {
       gy: 14,
       footprintX: 1,
       footprintY: 1,
-      label: "해든 마을 포털 (다음 PR 연동 예정)",
+      label: "해든 마을 포털 (밟으면 이동)",
       solid: false,
+    },
+  ],
+  portals: [
+    {
+      id: "burger-to-haedeun",
+      label: "해든 마을로 이동",
+      tiles: [
+        { gx: 7, gy: 15 },
+        { gx: 8, gy: 15 },
+      ],
+      targetMapId: "haedeun-village",
+      targetSpawn: { gx: 7, gy: 2 },
     },
   ],
 };

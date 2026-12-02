@@ -18,8 +18,19 @@ import {
   type CullableBounds,
 } from "../iso/viewportCuller";
 import { computeGroundDepth } from "../iso/ySort";
-import { BURGER_ALLEY_MAP } from "../maps/burgerAlley";
-import type { IsoMapDefinition, TileKind } from "../maps/types";
+import {
+  canTriggerPortal,
+  DEFAULT_MAP_ID,
+  findPortalAtTile,
+  getWorldMap,
+  PORTAL_COOLDOWN_MS,
+} from "../maps";
+import {
+  isTileKindWalkable,
+  type IsoMapDefinition,
+  type MapId,
+  type TileKind,
+} from "../maps/types";
 
 interface TileInstance {
   sprite: Phaser.GameObjects.Image;
@@ -33,14 +44,20 @@ const TILE_FRAME_MAP: Record<TileKind, string> = {
   grass: "tile_grass",
   crosswalk: "tile_crosswalk",
   portal: "tile_portal",
+  dirt_path: "tile_dirt_path",
+  water: "tile_water",
+  garden_soil: "tile_garden_soil",
 };
 
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 2.0;
 const DRAG_THRESHOLD_PX = 8;
+const FADE_OUT_MS = 150;
+const FADE_IN_MS = 180;
+const FADE_COLOR_RGB = { r: 243, g: 234, b: 216 };
 
 export class WorldScene extends Phaser.Scene {
-  private readonly mapDef: IsoMapDefinition = BURGER_ALLEY_MAP;
+  private mapDef: IsoMapDefinition = getWorldMap(DEFAULT_MAP_ID);
   private readonly originX = 0;
   private readonly originY = 0;
 
@@ -70,6 +87,9 @@ export class WorldScene extends Phaser.Scene {
   private pointerDownPos = { x: 0, y: 0 };
   private cameraDragStart = { x: 0, y: 0 };
   private hoveredLabel: string | null = null;
+
+  private isTransitioning = false;
+  private portalCooldownMs = 0;
 
   private visibleTiles = 0;
   private visibleProps = 0;
@@ -112,8 +132,25 @@ export class WorldScene extends Phaser.Scene {
     if (gx < 0 || gy < 0 || gx >= this.mapDef.width || gy >= this.mapDef.height) {
       return false;
     }
+    if (!isTileKindWalkable(this.mapDef.tiles[gy][gx])) {
+      return false;
+    }
     return !this.blockedTiles.has(this.tileKey(gx, gy));
   };
+
+  private clearMapSprites(): void {
+    for (let i = 0; i < this.tiles.length; i++) {
+      this.tiles[i].sprite.destroy();
+    }
+    this.tiles = [];
+
+    for (let i = 0; i < this.props.length; i++) {
+      this.props[i].sprite.destroy();
+    }
+    this.props = [];
+    this.blockedTiles.clear();
+    this.propLabelsByTile.clear();
+  }
 
   private buildTilemap(): void {
     this.tiles = [];
@@ -161,6 +198,15 @@ export class WorldScene extends Phaser.Scene {
           if (placement.label) {
             this.propLabelsByTile.set(key, placement.label);
           }
+        }
+      }
+    }
+
+    for (const portal of this.mapDef.portals) {
+      for (const tile of portal.tiles) {
+        const key = this.tileKey(tile.gx, tile.gy);
+        if (!this.propLabelsByTile.has(key)) {
+          this.propLabelsByTile.set(key, portal.label);
         }
       }
     }
@@ -270,6 +316,11 @@ export class WorldScene extends Phaser.Scene {
     });
 
     this.input.on("pointerup", (pointer: Phaser.Input.Pointer) => {
+      if (this.isTransitioning) {
+        this.isDragging = false;
+        return;
+      }
+
       if (this.isDragging) {
         this.isDragging = false;
         return;
@@ -314,6 +365,59 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  private transitionToMap(
+    targetMapId: MapId,
+    spawnOverride?: { gx: number; gy: number }
+  ): void {
+    if (this.isTransitioning) return;
+
+    const nextMap = getWorldMap(targetMapId);
+    const arrival = spawnOverride ?? nextMap.spawn;
+
+    this.isTransitioning = true;
+    this.player.clearPath();
+    this.targetCursor.setVisible(false);
+    this.hoverCursor.setVisible(false);
+    this.hoveredLabel = null;
+    this.emitTelemetry(16.67);
+
+    const cam = this.cameras.main;
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      this.clearMapSprites();
+      this.mapDef = nextMap;
+      this.buildTilemap();
+      this.buildProps();
+      this.player.setTilePosition(arrival.gx, arrival.gy);
+
+      // Snap camera onto player immediately so there is no jarring pan after fade-in
+      cam.centerOn(this.player.sprite.x, this.player.sprite.y);
+      this.setCameraFollow(true);
+      this.runViewportCulling();
+
+      // Anti-retrigger cooldown after arrival
+      this.portalCooldownMs = PORTAL_COOLDOWN_MS;
+      this.emitTelemetry(16.67);
+
+      cam.once(Phaser.Cameras.Scene2D.Events.FADE_IN_COMPLETE, () => {
+        this.isTransitioning = false;
+        this.emitTelemetry(16.67);
+      });
+      cam.fadeIn(
+        FADE_IN_MS,
+        FADE_COLOR_RGB.r,
+        FADE_COLOR_RGB.g,
+        FADE_COLOR_RGB.b
+      );
+    });
+
+    cam.fadeOut(
+      FADE_OUT_MS,
+      FADE_COLOR_RGB.r,
+      FADE_COLOR_RGB.g,
+      FADE_COLOR_RGB.b
+    );
+  }
+
   private setCameraFollow(enabled: boolean): void {
     this.cameraFollow = enabled;
     const cam = this.cameras.main;
@@ -338,6 +442,10 @@ export class WorldScene extends Phaser.Scene {
       this.setCameraFollow(true);
     } else if (cmd.type === "toggleFollow") {
       this.setCameraFollow(!this.cameraFollow);
+    } else if (cmd.type === "travelToMap") {
+      if (cmd.mapId !== this.mapDef.id) {
+        this.transitionToMap(cmd.mapId);
+      }
     }
   }
 
@@ -382,6 +490,10 @@ export class WorldScene extends Phaser.Scene {
   private emitTelemetry(deltaMs: number): void {
     if (!this.bridge) return;
     this.bridge.emitTelemetry({
+      mapId: this.mapDef.id,
+      mapName: this.mapDef.name,
+      mapSubtitle: this.mapDef.subtitle,
+      isTransitioning: this.isTransitioning,
       fps: Math.round(this.game.loop.actualFps),
       frameTimeMs: Number(deltaMs.toFixed(1)),
       visibleTiles: this.visibleTiles,
@@ -398,17 +510,35 @@ export class WorldScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    const dir = this.readKeyboardDir();
-    this.player.update(delta, dir, this.isWalkable);
+    if (this.portalCooldownMs > 0) {
+      this.portalCooldownMs = Math.max(0, this.portalCooldownMs - delta);
+    }
 
-    if (
-      this.targetCursor.visible &&
-      Math.hypot(
-        this.player.sprite.x - this.targetCursor.x,
-        this.player.sprite.y - this.targetCursor.y
-      ) < 4
-    ) {
-      this.targetCursor.setVisible(false);
+    if (!this.isTransitioning) {
+      const dir = this.readKeyboardDir();
+      this.player.update(delta, dir, this.isWalkable);
+
+      if (
+        this.targetCursor.visible &&
+        Math.hypot(
+          this.player.sprite.x - this.targetCursor.x,
+          this.player.sprite.y - this.targetCursor.y
+        ) < 4
+      ) {
+        this.targetCursor.setVisible(false);
+      }
+
+      if (canTriggerPortal(this.isTransitioning, this.portalCooldownMs)) {
+        const currentTile = this.player.getTile();
+        const portal = findPortalAtTile(
+          this.mapDef,
+          currentTile.gx,
+          currentTile.gy
+        );
+        if (portal) {
+          this.transitionToMap(portal.targetMapId, portal.targetSpawn);
+        }
+      }
     }
 
     this.runViewportCulling();

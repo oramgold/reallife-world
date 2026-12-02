@@ -6,8 +6,13 @@ import {
   type WorldTelemetry,
 } from "@/world/bridge/worldEvents";
 import { MAX_ACTIVE_PARTICLES } from "@/world/config/isoConstants";
+import type { MapId } from "@/world/maps/types";
 
 const INITIAL_TELEMETRY: WorldTelemetry = {
+  mapId: "burger-alley",
+  mapName: "버거 골목",
+  mapSubtitle: "상업가 · Burger Alley",
+  isTransitioning: false,
   fps: 60,
   frameTimeMs: 16.7,
   visibleTiles: 0,
@@ -21,6 +26,11 @@ const INITIAL_TELEMETRY: WorldTelemetry = {
   cameraFollow: true,
   hoveredLabel: null,
 };
+
+const QUICK_TRAVEL_OPTIONS: Array<{ id: MapId; label: string }> = [
+  { id: "burger-alley", label: "버거 골목" },
+  { id: "haedeun-village", label: "해든 마을" },
+];
 
 export function WorldCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -74,29 +84,68 @@ export function WorldCanvas() {
         ? "text-amber-700 bg-amber-100"
         : "text-rose-700 bg-rose-100";
 
+  const isHaedeun = telemetry.mapId === "haedeun-village";
+
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-[#f3ead8] select-none">
       {/* Phaser 3 2.5D Isometric Canvas */}
       <div
         ref={containerRef}
         className="h-full w-full touch-none"
-        aria-label="버거 골목 2.5D 아이소메트릭 월드"
+        aria-label={`${telemetry.mapName} 2.5D 아이소메트릭 월드`}
       />
 
-      {/* Top-Left: Village Title & Landmark Hover Badge */}
+      {/* Top-Left: Village Title, Quick Travel Toggle & Landmark Hover Badge */}
       <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-2">
         <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/92 px-3.5 py-2 shadow-sm backdrop-blur-xs">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-[#e35d49] text-sm font-bold text-white shadow-xs">
-            B
+          <span
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-xl text-sm font-bold text-white shadow-xs transition-colors ${
+              isHaedeun ? "bg-[#529b79]" : "bg-[#e35d49]"
+            }`}
+          >
+            {isHaedeun ? "H" : "B"}
           </span>
           <div>
             <div className="text-sm font-bold leading-tight text-[#3f2818]">
-              버거 골목
+              {telemetry.mapName}
             </div>
             <div className="text-[11px] font-medium text-[#8a6a4d]">
-              상업가 · 2.5D 아이소메트릭 MVP
+              {telemetry.mapSubtitle}
             </div>
           </div>
+        </div>
+
+        {/* Quick-Travel Toggle (Dev/Test & Convenience) */}
+        <div
+          className="pointer-events-auto flex w-fit items-center gap-1 rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/92 p-1 shadow-sm backdrop-blur-xs"
+          role="group"
+          aria-label="지역 빠른 이동"
+        >
+          {QUICK_TRAVEL_OPTIONS.map((option) => {
+            const active = telemetry.mapId === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                disabled={active || telemetry.isTransitioning}
+                onClick={() =>
+                  bridgeRef.current?.sendCommand({
+                    type: "travelToMap",
+                    mapId: option.id,
+                  })
+                }
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  active
+                    ? option.id === "haedeun-village"
+                      ? "bg-[#529b79] text-white shadow-xs"
+                      : "bg-[#e35d49] text-white shadow-xs"
+                    : "text-[#5c4028] hover:bg-[#f5e7cf] disabled:opacity-50"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
         </div>
 
         {telemetry.hoveredLabel && (
