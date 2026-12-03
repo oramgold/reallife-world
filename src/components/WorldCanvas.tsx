@@ -26,6 +26,7 @@ import { BASE_ZOOM, MAX_ACTIVE_PARTICLES } from "@/world/config/worldConstants";
 import type { RoomId } from "@/world/maps/interiors";
 import { ActivityModal, type ActivityTab } from "./ActivityModal";
 import { AuthLoginModal } from "./AuthLoginModal";
+import { CouponModal } from "./CouponModal";
 import { GatherWoodModal } from "./GatherWoodModal";
 import { KitchenDiningModal } from "./KitchenDiningModal";
 import { OrderBoardModal } from "./OrderBoardModal";
@@ -85,6 +86,7 @@ export function WorldCanvas() {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [inventory, setInventory] = useState<Quantity[]>([]);
   const [effects, setEffects] = useState<Effect[]>([]);
+  const [myHomeSpaceId, setMyHomeSpaceId] = useState<string | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModalKind>(null);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
@@ -93,6 +95,8 @@ export function WorldCanvas() {
   const [todayGatherCoins, setTodayGatherCoins] = useState(0);
   const [gatherDailyCapReached, setGatherDailyCapReached] = useState(false);
   const [fishCooldownUntilMs, setFishCooldownUntilMs] = useState(0);
+  const [farmHarvestReadyAtMs, setFarmHarvestReadyAtMs] = useState(0);
+  const [errandDeliverReadyAtMs, setErrandDeliverReadyAtMs] = useState(0);
 
   // My Home Decorate Mode UI state
   const [selectedFurniture, setSelectedFurniture] = useState<string>("ITEM_TABLE");
@@ -104,14 +108,18 @@ export function WorldCanvas() {
 
   const refreshPlayerState = useCallback(async () => {
     try {
-      const [nextWallet, nextInv, nextEffects] = await Promise.all([
+      const [nextWallet, nextInv, nextEffects, resolvedHomeId] = await Promise.all([
         api.getWallet(),
         api.getInventory(),
         api.listEffects(),
+        api.resolveMyHomeSpaceId().catch(() => null),
       ]);
       setWallet(nextWallet);
       setInventory(nextInv.items);
       setEffects(nextEffects.items);
+      if (resolvedHomeId) {
+        setMyHomeSpaceId(resolvedHomeId);
+      }
     } catch {
       // Errors are surfaced inline inside action modals
     }
@@ -139,6 +147,31 @@ export function WorldCanvas() {
     const unsubscribeInteraction = bridge.onInteraction((event) => {
       if (event.kind === "activity") {
         setActiveModal(event.activity);
+      } else if (event.kind === "roomEntered") {
+        void (async () => {
+          try {
+            const targetSpaceId =
+              event.spaceId ?? (await api.resolveMyHomeSpaceId());
+            if (!event.spaceId) {
+              setMyHomeSpaceId(targetSpaceId);
+            }
+            const space = await api.getSpace(targetSpaceId);
+            if (destroyed) return;
+            bridge.sendCommand({
+              type: "syncRoomPlacements",
+              roomId: event.roomId,
+              spaceId: targetSpaceId,
+              placements: space.placements.map((p) => ({
+                id: p.id,
+                asset: p.asset,
+                tx: p.tile.x,
+                ty: p.tile.y,
+              })),
+            });
+          } catch {
+            // Room keeps its default seed layout if getSpace fails (e.g. unauthenticated live mode)
+          }
+        })();
       } else if (event.kind === "placeFurniture") {
         void (async () => {
           setDecorateNotice(null);
@@ -551,8 +584,26 @@ export function WorldCanvas() {
           api={api}
           initialTab={activeModal}
           inventory={inventory}
+          myHomeSpaceId={myHomeSpaceId}
           fishCooldownUntilMs={fishCooldownUntilMs}
+          farmHarvestReadyAtMs={farmHarvestReadyAtMs}
+          errandDeliverReadyAtMs={errandDeliverReadyAtMs}
           onFishCooldownUpdated={(untilMs) => setFishCooldownUntilMs(untilMs)}
+          onFarmHarvestReadyUpdated={(readyAtMs) =>
+            setFarmHarvestReadyAtMs(readyAtMs)
+          }
+          onErrandDeliverReadyUpdated={(readyAtMs) =>
+            setErrandDeliverReadyAtMs(readyAtMs)
+          }
+          onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "coupons" && (
+        <CouponModal
+          api={api}
+          wallet={wallet}
           onStateChanged={refreshPlayerState}
           onClose={() => setActiveModal(null)}
         />

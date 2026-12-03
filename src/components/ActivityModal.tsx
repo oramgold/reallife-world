@@ -6,12 +6,14 @@ import {
   BAKERY_SPACE_ID,
   BURGER_SHOP_SPACE_ID,
   createIdempotencyKey,
-  DELIVERY_HUB_SPACE_ID,
+  ERRAND_DELIVER_WAIT_SECONDS,
+  FARM_HARVEST_WAIT_SECONDS,
   FARM_SPACE_ID,
   FISH_CAST_COOLDOWN_SECONDS,
   FISHING_PIER_SPACE_ID,
   formatAssetLabel,
   MARKET_STALL_SPACE_ID,
+  NEIGHBOR_HOUSE_SPACE_ID,
   type ActionRun,
   type Quantity,
   type ReallifeApiClient,
@@ -23,8 +25,13 @@ interface ActivityModalProps {
   api: ReallifeApiClient;
   initialTab: ActivityTab;
   inventory: Quantity[];
+  myHomeSpaceId: string | null;
   fishCooldownUntilMs: number;
+  farmHarvestReadyAtMs: number;
+  errandDeliverReadyAtMs: number;
   onFishCooldownUpdated: (untilMs: number) => void;
+  onFarmHarvestReadyUpdated: (readyAtMs: number) => void;
+  onErrandDeliverReadyUpdated: (readyAtMs: number) => void;
   onStateChanged: () => Promise<void>;
   onClose: () => void;
 }
@@ -41,14 +48,22 @@ export function ActivityModal({
   api,
   initialTab,
   inventory,
+  myHomeSpaceId,
   fishCooldownUntilMs,
+  farmHarvestReadyAtMs,
+  errandDeliverReadyAtMs,
   onFishCooldownUpdated,
+  onFarmHarvestReadyUpdated,
+  onErrandDeliverReadyUpdated,
   onStateChanged,
   onClose,
 }: ActivityModalProps) {
   const [tab, setTab] = useState<ActivityTab>(initialTab);
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [deliverTarget, setDeliverTarget] = useState<"neighbor" | "my_home">(
+    "neighbor"
+  );
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -59,12 +74,21 @@ export function ActivityModal({
     0,
     Math.ceil((fishCooldownUntilMs - nowMs) / 1000)
   );
+  const farmWaitSec = Math.max(
+    0,
+    Math.ceil((farmHarvestReadyAtMs - nowMs) / 1000)
+  );
+  const errandWaitSec = Math.max(
+    0,
+    Math.ceil((errandDeliverReadyAtMs - nowMs) / 1000)
+  );
+  const hasAnyTimer = fishCooldownSec > 0 || farmWaitSec > 0 || errandWaitSec > 0;
 
   useEffect(() => {
-    if (fishCooldownSec <= 0) return;
+    if (!hasAnyTimer) return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 500);
     return () => window.clearInterval(timer);
-  }, [fishCooldownSec]);
+  }, [hasAnyTimer]);
 
   async function executeAction(
     actionKey: string,
@@ -79,10 +103,16 @@ export function ActivityModal({
         { action_key: actionKey, space_id: spaceId, inputs },
         { idempotencyKey: createIdempotencyKey() }
       );
+      const now = Date.now();
+      setNowMs(now);
       if (actionKey === "fish.cast") {
-        setNowMs(Date.now());
-        onFishCooldownUpdated(Date.now() + FISH_CAST_COOLDOWN_SECONDS * 1000);
+        onFishCooldownUpdated(now + FISH_CAST_COOLDOWN_SECONDS * 1000);
+      } else if (actionKey === "farm.plant") {
+        onFarmHarvestReadyUpdated(now + FARM_HARVEST_WAIT_SECONDS * 1000);
+      } else if (actionKey === "errand.pickup") {
+        onErrandDeliverReadyUpdated(now + ERRAND_DELIVER_WAIT_SECONDS * 1000);
       }
+
       const producedText = run.produced
         .map((p) => `${formatAssetLabel(p.asset)} +${p.quantity}`)
         .join(", ");
@@ -98,10 +128,16 @@ export function ActivityModal({
       await onStateChanged();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        if (err.status === 429 && actionKey === "fish.cast") {
-          const sec = err.retryAfterSeconds ?? FISH_CAST_COOLDOWN_SECONDS;
-          setNowMs(Date.now());
-          onFishCooldownUpdated(Date.now() + sec * 1000);
+        const now = Date.now();
+        if (err.status === 429 && err.retryAfterSeconds) {
+          setNowMs(now);
+          if (actionKey === "fish.cast") {
+            onFishCooldownUpdated(now + err.retryAfterSeconds * 1000);
+          } else if (actionKey === "farm.harvest") {
+            onFarmHarvestReadyUpdated(now + err.retryAfterSeconds * 1000);
+          } else if (actionKey === "errand.deliver") {
+            onErrandDeliverReadyUpdated(now + err.retryAfterSeconds * 1000);
+          }
         }
         setErrorMsg(`[${err.status} ${err.code}] ${err.message}`);
       } else {
@@ -111,6 +147,11 @@ export function ActivityModal({
       setBusy(false);
     }
   }
+
+  const deliverSpaceId =
+    deliverTarget === "my_home" && myHomeSpaceId
+      ? myHomeSpaceId
+      : NEIGHBOR_HOUSE_SPACE_ID;
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#2c1d12]/45 p-3 backdrop-blur-[1px]">
@@ -168,19 +209,35 @@ export function ActivityModal({
 
           {tab === "farm" && (
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-2.5">
-                  <div className="text-[10px] text-[#7a5d43]">보유 작물 씨앗</div>
+                  <div className="text-[10px] text-[#7a5d43]">당근 씨앗</div>
                   <div className="font-mono text-sm font-bold">
-                    {getQty("ITEM_SEED")}개
+                    {getQty("ITEM_SEED_CARROT")}개
                   </div>
                 </div>
                 <div className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-2.5">
-                  <div className="text-[10px] text-[#7a5d43]">보유 제철 농산물</div>
+                  <div className="text-[10px] text-[#7a5d43]">자라는 새싹</div>
                   <div className="font-mono text-sm font-bold">
-                    {getQty("ITEM_CROP")}개
+                    {getQty("ITEM_SEEDLING")}개
                   </div>
                 </div>
+                <div className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-2.5">
+                  <div className="text-[10px] text-[#7a5d43]">수확 당근</div>
+                  <div className="font-mono text-sm font-bold">
+                    {getQty("ITEM_CARROT")}개
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-2.5 text-[11px] text-[#6d5038]">
+                파종(`farm.plant`, +5 COIN, XP +3) 후{" "}
+                <strong>{FARM_HARVEST_WAIT_SECONDS}초</strong> 뒤에 수확(
+                `farm.harvest`, 당근 1 + 씨앗 1 + 20 COIN, XP +6)할 수 있습니다.
+                {farmWaitSec > 0 && (
+                  <div className="mt-1.5 font-mono font-semibold text-amber-800">
+                    수확 가능까지 {farmWaitSec}초 남음
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -189,15 +246,17 @@ export function ActivityModal({
                   onClick={() => void executeAction("farm.plant", FARM_SPACE_ID)}
                   className="rounded-xl bg-[#7f5539] py-2.5 font-bold text-white hover:bg-[#68432b] disabled:opacity-50"
                 >
-                  씨앗 심기 (farm.plant)
+                  당근 씨앗 심기 (+5C)
                 </button>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || farmWaitSec > 0}
                   onClick={() => void executeAction("farm.harvest", FARM_SPACE_ID)}
                   className="rounded-xl bg-[#529b79] py-2.5 font-bold text-white hover:bg-[#418464] disabled:opacity-50"
                 >
-                  작물 수확 (farm.harvest)
+                  {farmWaitSec > 0
+                    ? `성장 대기 (${farmWaitSec}초)`
+                    : "당근 수확 (+20C)"}
                 </button>
               </div>
             </div>
@@ -213,8 +272,8 @@ export function ActivityModal({
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] text-[#6d5038]">
-                  낚싯대를 던져 강변 생선을 낚습니다. ({FISH_CAST_COOLDOWN_SECONDS}초
-                  쿨다운 · fishing XP +10)
+                  낚싯대를 던져 강변 생선 1마리와 <strong>+15 COIN</strong>을
+                  얻습니다. ({FISH_CAST_COOLDOWN_SECONDS}초 쿨다운 · fishing XP +5)
                 </p>
                 {fishCooldownSec > 0 && (
                   <div className="mt-2">
@@ -248,7 +307,7 @@ export function ActivityModal({
               >
                 {fishCooldownSec > 0
                   ? `낚시 쿨다운 대기 (${fishCooldownSec}초)`
-                  : "낚시하기 (fish.cast)"}
+                  : "낚시하기 (fish.cast · +15 COIN)"}
               </button>
             </div>
           )}
@@ -257,7 +316,10 @@ export function ActivityModal({
             <div className="space-y-2.5">
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 <span className="rounded-full bg-[#f5e9d4] px-2.5 py-0.5 font-mono">
-                  농산물 {getQty("ITEM_CROP")}
+                  밀가루 {getQty("ITEM_FLOUR")}
+                </span>
+                <span className="rounded-full bg-[#f5e9d4] px-2.5 py-0.5 font-mono">
+                  당근 {getQty("ITEM_CARROT")}
                 </span>
                 <span className="rounded-full bg-[#f5e9d4] px-2.5 py-0.5 font-mono">
                   생선 {getQty("ITEM_FISH")}
@@ -274,7 +336,7 @@ export function ActivityModal({
                 <div className="flex items-center justify-between">
                   <span className="font-bold">빵 굽기 (bake.bread)</span>
                   <span className="text-[11px] text-[#7a5d43]">
-                    농산물 1 → 갓 구운 빵 1 · baking XP +12
+                    밀가루 1 → 빵 1 + 15C · baking XP +6
                   </span>
                 </div>
                 <button
@@ -293,7 +355,7 @@ export function ActivityModal({
                 <div className="flex items-center justify-between">
                   <span className="font-bold">생선 스튜 요리 (cook.fish_stew)</span>
                   <span className="text-[11px] text-[#7a5d43]">
-                    생선 1 + 농산물 1 → 스튜 1 · cooking XP +15
+                    생선 1 + 당근 1 → 스튜 1 + 20C · cooking XP +8
                   </span>
                 </div>
                 <button
@@ -316,34 +378,72 @@ export function ActivityModal({
                 <div className="flex items-center justify-between">
                   <span className="font-bold">동네 자전거 배달</span>
                   <span className="font-mono font-semibold text-amber-800">
-                    보유 꾸러미: {getQty("ITEM_DELIVERY_PARCEL")}개
+                    보유 꾸러미: {getQty("ITEM_PARCEL")}개
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] text-[#6d5038]">
-                  광장 배달 자전거에서 꾸러미를 픽업하고 배달을 완료하면{" "}
-                  <strong>+40 COIN</strong>과 배달 XP를 받습니다.
+                  노점상에서 꾸러미를 수령(`errand.pickup`, +5 COIN)하고{" "}
+                  <strong>{ERRAND_DELIVER_WAIT_SECONDS}초</strong> 뒤 이웃집 또는
+                  마이홈에 배달(`errand.deliver`)하면{" "}
+                  <strong>당근 씨앗 1 + 밀가루 1 + 20 COIN</strong>을 받습니다.
                 </p>
+                {errandWaitSec > 0 && (
+                  <div className="mt-1.5 font-mono text-[11px] font-semibold text-amber-800">
+                    배달 이동 대기: {errandWaitSec}초 남음
+                  </div>
+                )}
               </div>
+
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <span className="text-[#7a5d43]">배달 목적지:</span>
+                <button
+                  type="button"
+                  onClick={() => setDeliverTarget("neighbor")}
+                  className={`rounded-lg border px-2 py-0.5 font-semibold ${
+                    deliverTarget === "neighbor"
+                      ? "border-[#529b79] bg-emerald-100 text-emerald-900"
+                      : "border-[#e5d2b5] bg-white text-[#5c4028]"
+                  }`}
+                >
+                  이웃집 (...0209)
+                </button>
+                {myHomeSpaceId && (
+                  <button
+                    type="button"
+                    onClick={() => setDeliverTarget("my_home")}
+                    className={`rounded-lg border px-2 py-0.5 font-semibold ${
+                      deliverTarget === "my_home"
+                        ? "border-[#529b79] bg-emerald-100 text-emerald-900"
+                        : "border-[#e5d2b5] bg-white text-[#5c4028]"
+                    }`}
+                  >
+                    내 마이홈
+                  </button>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    void executeAction("errand.pickup", DELIVERY_HUB_SPACE_ID)
+                    void executeAction("errand.pickup", MARKET_STALL_SPACE_ID)
                   }
                   className="rounded-xl bg-[#5c7ea3] py-2.5 font-bold text-white hover:bg-[#496787] disabled:opacity-50"
                 >
-                  배달 수락 (errand.pickup)
+                  노점상 픽업 (+5C)
                 </button>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || errandWaitSec > 0}
                   onClick={() =>
-                    void executeAction("errand.deliver", DELIVERY_HUB_SPACE_ID)
+                    void executeAction("errand.deliver", deliverSpaceId)
                   }
                   className="rounded-xl bg-[#529b79] py-2.5 font-bold text-white hover:bg-[#418464] disabled:opacity-50"
                 >
-                  배달 완료 (+40 COIN)
+                  {errandWaitSec > 0
+                    ? `이동 중 (${errandWaitSec}초)`
+                    : "배달 완료 (+20C)"}
                 </button>
               </div>
             </div>
@@ -354,41 +454,30 @@ export function ActivityModal({
               <div className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-3">
                 <div className="font-bold">광장 노점상 (market.sell_produce)</div>
                 <p className="mt-0.5 text-[11px] text-[#6d5038]">
-                  텃밭에서 수확한 제철 농산물과 강변에서 낚은 생선을 코인으로 판매합니다.
+                  텃밭에서 수확한 당근을 노점상에 판매해 코인과 거래 XP를 얻습니다.
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void executeAction(
-                      "market.sell_produce",
-                      MARKET_STALL_SPACE_ID,
-                      [{ asset: "ITEM_CROP", quantity: 1 }]
-                    )
-                  }
-                  className="rounded-xl border border-[#d9c3a3] bg-white p-3 text-left hover:bg-[#fcf4e6] disabled:opacity-50"
-                >
-                  <div className="font-bold">농산물 판매 (보유 {getQty("ITEM_CROP")})</div>
-                  <div className="mt-0.5 font-mono text-emerald-700">+35 COIN</div>
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void executeAction(
-                      "market.sell_produce",
-                      MARKET_STALL_SPACE_ID,
-                      [{ asset: "ITEM_FISH", quantity: 1 }]
-                    )
-                  }
-                  className="rounded-xl border border-[#d9c3a3] bg-white p-3 text-left hover:bg-[#fcf4e6] disabled:opacity-50"
-                >
-                  <div className="font-bold">생선 판매 (보유 {getQty("ITEM_FISH")})</div>
-                  <div className="mt-0.5 font-mono text-emerald-700">+50 COIN</div>
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void executeAction(
+                    "market.sell_produce",
+                    MARKET_STALL_SPACE_ID,
+                    [{ asset: "ITEM_CARROT", quantity: 1 }]
+                  )
+                }
+                className="w-full rounded-xl border border-[#d9c3a3] bg-white p-3 text-left transition hover:bg-[#fcf4e6] disabled:opacity-50"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-bold">
+                    당근 1개 판매 (보유 {getQty("ITEM_CARROT")}개)
+                  </span>
+                  <span className="font-mono font-bold text-emerald-700">
+                    +20 COIN · trading XP +4
+                  </span>
+                </div>
+              </button>
             </div>
           )}
         </div>

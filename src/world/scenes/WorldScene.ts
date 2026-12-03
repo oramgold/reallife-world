@@ -160,6 +160,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubscribeCommand?.();
+      this.scale.off("resize", this.handleScaleResize);
     });
 
     this.runViewportCulling();
@@ -317,6 +318,12 @@ export class WorldScene extends Phaser.Scene {
     this.sparkleEmitter.setDepth(99999);
   }
 
+  private handleScaleResize = (): void => {
+    if (!this.scene.isActive("WorldScene")) return;
+    this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
+    this.runViewportCulling();
+  };
+
   private setupCamera(): void {
     const cam = this.cameras.main;
     const worldW = this.mapDef.width * TILE_SIZE;
@@ -327,11 +334,7 @@ export class WorldScene extends Phaser.Scene {
     cam.setZoom(this.logicalZoom * this.getDpr());
     cam.startFollow(this.player.sprite, false, 0.12, 0.12);
 
-    this.scale.on("resize", () => {
-      if (!this.scene.isActive("WorldScene")) return;
-      this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
-      this.runViewportCulling();
-    });
+    this.scale.on("resize", this.handleScaleResize);
   }
 
   private setupInput(): void {

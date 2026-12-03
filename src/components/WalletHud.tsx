@@ -13,6 +13,7 @@ export type ActiveModalKind =
   | "cook"
   | "errand"
   | "market"
+  | "coupons"
   | "receipt-sim"
   | "auth-login"
   | null;
@@ -75,12 +76,17 @@ export function WalletHud({
               {coin?.total ?? 0}
             </div>
           </div>
-          <div className="rounded-xl bg-emerald-50 px-2 py-1">
-            <div className="text-[10px] text-emerald-800">교환 가능</div>
+          <button
+            type="button"
+            onClick={() => onOpenModal("coupons")}
+            className="rounded-xl bg-emerald-50 px-2 py-1 text-center transition hover:bg-emerald-100"
+            title="클릭하여 현실 쿠폰 교환소 열기"
+          >
+            <div className="text-[10px] text-emerald-800">교환 가능 ↗</div>
             <div className="font-mono text-xs font-bold text-emerald-700">
               {coin?.redeemable ?? 0}
             </div>
-          </div>
+          </button>
           <div className="rounded-xl bg-amber-50 px-2 py-1">
             <div className="text-[10px] text-amber-800">에스크로 예치</div>
             <div className="font-mono text-xs font-bold text-amber-700">
@@ -121,6 +127,13 @@ export function WalletHud({
 
       {/* Life-Loop Quick Open Buttons (also accessible by clicking buildings in Haedeun Village) */}
       <div className="flex flex-wrap items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onOpenModal("coupons")}
+          className="rounded-xl border border-emerald-400 bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition hover:bg-emerald-700"
+        >
+          쿠폰 교환
+        </button>
         <button
           type="button"
           onClick={() => onOpenModal("farm")}

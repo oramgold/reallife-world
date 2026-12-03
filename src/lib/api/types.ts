@@ -365,6 +365,9 @@ export interface ReallifeApiClient {
   ): Promise<Redemption>;
   getRedemption(redemptionId: string): Promise<Redemption>;
 
+  /** Resolves the signed-in character's dynamic My Home space UUID (kind = 'home'). */
+  resolveMyHomeSpaceId(): Promise<string>;
+
   /** Developer-only manual simulator endpoint (/v1/internal/simulated-claims). */
   createSimulatedClaim(
     body: CreateSimulatedClaimRequest,

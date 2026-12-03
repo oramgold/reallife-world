@@ -1,25 +1,28 @@
 import {
   BAKERY_SPACE_ID,
+  BURGER_ALLEY_SPACE_ID,
   BURGER_SHOP_SPACE_ID,
   CAFE_SPACE_ID,
-  DELIVERY_HUB_SPACE_ID,
   DEMO_CHARACTER_ID,
   DEMO_USER_ID,
+  ERRAND_DELIVER_WAIT_SECONDS,
+  FARM_HARVEST_WAIT_SECONDS,
   FARM_SPACE_ID,
   FISH_CAST_COOLDOWN_SECONDS,
   FISHING_PIER_SPACE_ID,
   GATHER_WOOD_COIN_REWARD,
   GATHER_WOOD_COOLDOWN_SECONDS,
   GATHER_WOOD_DAILY_CAP_COINS,
+  getFacilityFootprint,
   HAEDEUN_KITCHEN_SPACE_ID,
   HAEDEUN_MARKET_SPACE_ID,
   HAEDEUN_SHOP_SPACE_ID,
   HAEDEUN_TOWN_ID,
   HAEDEUN_WORKSHOP_SPACE_ID,
   MARKET_STALL_SPACE_ID,
-  MY_HOME_SPACE_ID,
   NEIGHBOR_CHARACTER_ID,
   NEIGHBOR_HOUSE_SPACE_ID,
+  WORKSHOP_INTERIOR_SPACE_ID,
 } from "./constants";
 import { createIdempotencyKey } from "./idempotency";
 import {
@@ -71,8 +74,7 @@ export interface MockAdapterOptions {
 
 /**
  * In-memory mock adapter implementing the exact /v1 ReallifeApiClient contract
- * from docs/api-contract.yaml and synchronized with backend 0003_world_loop.sql /
- * 0004_review_limits.sql + PR #10 extended spaces & activities.
+ * from docs/api-contract.yaml and synchronized 1:1 with backend 0003..0006 SQL.
  */
 export class InMemoryMockApiAdapter implements ReallifeApiClient {
   readonly mode = "mock" as const;
@@ -80,6 +82,7 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
   readonly currentUserId = DEMO_USER_ID;
 
   private readonly now: () => number;
+  private readonly myHomeSpaceId: string;
   private cursorSeq = 1;
   private idempotencyStore = new Map<string, IdempotencyRecord>();
 
@@ -101,16 +104,22 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
   private lastGatherWoodAtMs: number | null = null;
   private gatherWoodCoinsByKstDay = new Map<string, number>();
 
-  /** Extended activity state (fishing cooldown & planted crops) */
+  /** 0006 action_timers tracking: fish.cast (30s), farm.harvest (60s after plant), errand.deliver (15s after pickup) */
   private lastFishCastAtMs: number | null = null;
-  private plantedCrops = 0;
+  private farmPlantTimestamps: number[] = [];
+  private errandPickupTimestamps: number[] = [];
 
   /** Pre-seeded neighbor gathering id so join flow can be tested immediately. */
   readonly seedNeighborGatheringId = "50000000-0000-4000-8000-000000000001";
 
   constructor(options?: MockAdapterOptions) {
     this.now = options?.now ?? (() => Date.now());
+    this.myHomeSpaceId = createIdempotencyKey();
     this.seedInitialState();
+  }
+
+  async resolveMyHomeSpaceId(): Promise<string> {
+    return this.myHomeSpaceId;
   }
 
   private getKstDayKey(epochMs: number): string {
@@ -227,12 +236,12 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
   }
 
   private seedInitialState(): void {
-    // Starter dual wallet & inventory for immediate end-to-end life-loop testing
+    // Starter dual wallet & inventory for immediate end-to-end life-loop + coupon redemption testing
     this.balances.set("COIN", {
       asset: "COIN",
       kind: "coin",
-      total: 600,
-      redeemable: 400,
+      total: 2600,
+      redeemable: 2400,
       escrowed: 0,
     });
     this.balances.set("SIM_COIN", {
@@ -263,10 +272,17 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       redeemable: 0,
       escrowed: 0,
     });
-    this.balances.set("ITEM_SEED", {
-      asset: "ITEM_SEED",
+    this.balances.set("ITEM_SEED_CARROT", {
+      asset: "ITEM_SEED_CARROT",
       kind: "item",
-      total: 5,
+      total: 4,
+      redeemable: 0,
+      escrowed: 0,
+    });
+    this.balances.set("ITEM_FLOUR", {
+      asset: "ITEM_FLOUR",
+      kind: "item",
+      total: 3,
       redeemable: 0,
       escrowed: 0,
     });
@@ -299,7 +315,7 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       escrowed: 0,
     });
 
-    // Server-owned action definitions synchronized with 0003_world_loop.sql + PR #10 activities
+    // Server-owned action definitions synchronized 1:1 with 0003 & 0006_expanded_life_activities.sql
     this.actionDefs = [
       {
         id: "00000000-0000-4000-8000-000000000201",
@@ -352,10 +368,13 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         id: "00000000-0000-4000-8000-000000000210",
         key: "farm.plant",
         version: 1,
-        requires: { skill: null, facility: null },
-        consumes: [{ asset: "ITEM_SEED", quantity: 1 }],
-        produces: [],
-        base_xp: 5,
+        requires: { skill: null, facility: "farm_plot" },
+        consumes: [{ asset: "ITEM_SEED_CARROT", quantity: 1 }],
+        produces: [
+          { asset: "ITEM_SEEDLING", quantity: 1 },
+          { asset: "COIN", quantity: 5 },
+        ],
+        base_xp: 3,
         grants_effect: false,
         duration_seconds: 2,
       },
@@ -363,21 +382,28 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         id: "00000000-0000-4000-8000-000000000211",
         key: "farm.harvest",
         version: 1,
-        requires: { skill: null, facility: null },
-        consumes: [],
-        produces: [{ asset: "ITEM_CROP", quantity: 2 }],
-        base_xp: 10,
+        requires: { skill: null, facility: "farm_plot" },
+        consumes: [{ asset: "ITEM_SEEDLING", quantity: 1 }],
+        produces: [
+          { asset: "ITEM_CARROT", quantity: 1 },
+          { asset: "ITEM_SEED_CARROT", quantity: 1 },
+          { asset: "COIN", quantity: 20 },
+        ],
+        base_xp: 6,
         grants_effect: false,
-        duration_seconds: 2,
+        duration_seconds: FARM_HARVEST_WAIT_SECONDS,
       },
       {
         id: "00000000-0000-4000-8000-000000000212",
         key: "fish.cast",
         version: 1,
-        requires: { skill: null, facility: null },
+        requires: { skill: null, facility: "pier" },
         consumes: [],
-        produces: [{ asset: "ITEM_FISH", quantity: 1 }],
-        base_xp: 10,
+        produces: [
+          { asset: "ITEM_FISH", quantity: 1 },
+          { asset: "COIN", quantity: 15 },
+        ],
+        base_xp: 5,
         grants_effect: false,
         duration_seconds: FISH_CAST_COOLDOWN_SECONDS,
       },
@@ -385,10 +411,13 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         id: "00000000-0000-4000-8000-000000000213",
         key: "bake.bread",
         version: 1,
-        requires: { skill: null, facility: "stove" },
-        consumes: [{ asset: "ITEM_CROP", quantity: 1 }],
-        produces: [{ asset: "ITEM_BREAD", quantity: 1 }],
-        base_xp: 12,
+        requires: { skill: null, facility: "oven" },
+        consumes: [{ asset: "ITEM_FLOUR", quantity: 1 }],
+        produces: [
+          { asset: "ITEM_BREAD", quantity: 1 },
+          { asset: "COIN", quantity: 15 },
+        ],
+        base_xp: 6,
         grants_effect: false,
         duration_seconds: 4,
       },
@@ -399,10 +428,13 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         requires: { skill: null, facility: "stove" },
         consumes: [
           { asset: "ITEM_FISH", quantity: 1 },
-          { asset: "ITEM_CROP", quantity: 1 },
+          { asset: "ITEM_CARROT", quantity: 1 },
         ],
-        produces: [{ asset: "ITEM_FISH_STEW", quantity: 1 }],
-        base_xp: 15,
+        produces: [
+          { asset: "ITEM_FISH_STEW", quantity: 1 },
+          { asset: "COIN", quantity: 20 },
+        ],
+        base_xp: 8,
         grants_effect: false,
         duration_seconds: 4,
       },
@@ -412,8 +444,11 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         version: 1,
         requires: { skill: null, facility: "workbench" },
         consumes: [{ asset: "ITEM_WOOD", quantity: 1 }],
-        produces: [{ asset: "ITEM_CHAIR", quantity: 1 }],
-        base_xp: 8,
+        produces: [
+          { asset: "ITEM_CHAIR", quantity: 1 },
+          { asset: "COIN", quantity: 10 },
+        ],
+        base_xp: 5,
         grants_effect: false,
         duration_seconds: 3,
       },
@@ -423,8 +458,11 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         version: 1,
         requires: { skill: null, facility: "workbench" },
         consumes: [{ asset: "ITEM_WOOD", quantity: 3 }],
-        produces: [{ asset: "ITEM_BED", quantity: 1 }],
-        base_xp: 18,
+        produces: [
+          { asset: "ITEM_BED", quantity: 1 },
+          { asset: "COIN", quantity: 20 },
+        ],
+        base_xp: 10,
         grants_effect: false,
         duration_seconds: 5,
       },
@@ -433,9 +471,12 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         key: "woodwork.bookshelf",
         version: 1,
         requires: { skill: null, facility: "workbench" },
-        consumes: [{ asset: "ITEM_WOOD", quantity: 2 }],
-        produces: [{ asset: "ITEM_BOOKSHELF", quantity: 1 }],
-        base_xp: 14,
+        consumes: [{ asset: "ITEM_WOOD", quantity: 3 }],
+        produces: [
+          { asset: "ITEM_BOOKSHELF", quantity: 1 },
+          { asset: "COIN", quantity: 20 },
+        ],
+        base_xp: 10,
         grants_effect: false,
         duration_seconds: 4,
       },
@@ -444,9 +485,12 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         key: "woodwork.sofa",
         version: 1,
         requires: { skill: null, facility: "workbench" },
-        consumes: [{ asset: "ITEM_WOOD", quantity: 3 }],
-        produces: [{ asset: "ITEM_SOFA", quantity: 1 }],
-        base_xp: 18,
+        consumes: [{ asset: "ITEM_WOOD", quantity: 4 }],
+        produces: [
+          { asset: "ITEM_SOFA", quantity: 1 },
+          { asset: "COIN", quantity: 25 },
+        ],
+        base_xp: 12,
         grants_effect: false,
         duration_seconds: 5,
       },
@@ -454,10 +498,13 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         id: "00000000-0000-4000-8000-000000000219",
         key: "errand.pickup",
         version: 1,
-        requires: { skill: null, facility: null },
+        requires: { skill: null, facility: "market_stall" },
         consumes: [],
-        produces: [{ asset: "ITEM_DELIVERY_PARCEL", quantity: 1 }],
-        base_xp: 5,
+        produces: [
+          { asset: "ITEM_PARCEL", quantity: 1 },
+          { asset: "COIN", quantity: 5 },
+        ],
+        base_xp: 2,
         grants_effect: false,
         duration_seconds: 2,
       },
@@ -465,21 +512,25 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         id: "00000000-0000-4000-8000-000000000220",
         key: "errand.deliver",
         version: 1,
-        requires: { skill: null, facility: null },
-        consumes: [{ asset: "ITEM_DELIVERY_PARCEL", quantity: 1 }],
-        produces: [{ asset: "COIN", quantity: 40 }],
-        base_xp: 15,
+        requires: { skill: null, facility: "decor" },
+        consumes: [{ asset: "ITEM_PARCEL", quantity: 1 }],
+        produces: [
+          { asset: "ITEM_SEED_CARROT", quantity: 1 },
+          { asset: "ITEM_FLOUR", quantity: 1 },
+          { asset: "COIN", quantity: 20 },
+        ],
+        base_xp: 5,
         grants_effect: false,
-        duration_seconds: 3,
+        duration_seconds: ERRAND_DELIVER_WAIT_SECONDS,
       },
       {
         id: "00000000-0000-4000-8000-000000000221",
         key: "market.sell_produce",
         version: 1,
-        requires: { skill: null, facility: null },
-        consumes: [{ asset: "ITEM_CROP", quantity: 1 }],
-        produces: [{ asset: "COIN", quantity: 35 }],
-        base_xp: 8,
+        requires: { skill: null, facility: "market_stall" },
+        consumes: [{ asset: "ITEM_CARROT", quantity: 1 }],
+        produces: [{ asset: "COIN", quantity: 20 }],
+        base_xp: 4,
         grants_effect: false,
         duration_seconds: 2,
       },
@@ -545,51 +596,61 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       placements: [],
     });
 
-    // Extended spaces synchronized for backend PR #10 (0201 ~ 0209)
-    this.spaces.set(MY_HOME_SPACE_ID, {
-      id: MY_HOME_SPACE_ID,
+    // Seeded spaces synchronized 1:1 with backend 0006_expanded_life_activities.sql (0201~0209)
+    this.spaces.set(FARM_SPACE_ID, {
+      id: FARM_SPACE_ID,
       town_id: HAEDEUN_TOWN_ID,
-      kind: "home",
-      name: "마이홈 실내",
-      permissions: ["enter", "act", "place", "host"],
+      kind: "field_stream",
+      name: "텃밭",
+      permissions: ["enter", "act", "host"],
       placements: [
         {
           id: "60000000-0000-4000-8000-000000000201",
-          asset: "ITEM_BED",
-          facility_kind: "bed",
-          tile: { x: 1, y: 1, rotation: 0 },
-          owner_character_id: DEMO_CHARACTER_ID,
-        },
-        {
-          id: "60000000-0000-4000-8000-000000000202",
-          asset: "ITEM_BOOKSHELF",
-          facility_kind: "bookshelf",
-          tile: { x: 4, y: 1, rotation: 0 },
-          owner_character_id: DEMO_CHARACTER_ID,
-        },
-        {
-          id: "60000000-0000-4000-8000-000000000203",
-          asset: "ITEM_SOFA",
-          facility_kind: "sofa",
-          tile: { x: 6, y: 3, rotation: 0 },
-          owner_character_id: DEMO_CHARACTER_ID,
-        },
-        {
-          id: "60000000-0000-4000-8000-000000000204",
-          asset: "ITEM_RUG",
-          facility_kind: "rug",
-          tile: { x: 4, y: 5, rotation: 0 },
-          owner_character_id: DEMO_CHARACTER_ID,
+          asset: "ITEM_FARM_PLOT",
+          facility_kind: "farm_plot",
+          tile: { x: 2, y: 2, rotation: 0 },
         },
       ],
     });
 
-    this.spaces.set(NEIGHBOR_HOUSE_SPACE_ID, {
-      id: NEIGHBOR_HOUSE_SPACE_ID,
+    this.spaces.set(FISHING_PIER_SPACE_ID, {
+      id: FISHING_PIER_SPACE_ID,
       town_id: HAEDEUN_TOWN_ID,
-      kind: "home",
-      name: "이웃 주민의 집",
-      permissions: ["enter", "act"],
+      kind: "field_stream",
+      name: "강변 낚시터",
+      permissions: ["enter", "act", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000202",
+          asset: "ITEM_PIER",
+          facility_kind: "pier",
+          tile: { x: 2, y: 2, rotation: 0 },
+        },
+      ],
+    });
+
+    this.spaces.set(MARKET_STALL_SPACE_ID, {
+      id: MARKET_STALL_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "market",
+      name: "플리마켓 노점",
+      permissions: ["enter", "act", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000203",
+          asset: "ITEM_MARKET_STALL",
+          facility_kind: "market_stall",
+          tile: { x: 2, y: 2, rotation: 0 },
+        },
+      ],
+    });
+
+    this.spaces.set(BURGER_ALLEY_SPACE_ID, {
+      id: BURGER_ALLEY_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "market",
+      name: "버거 골목",
+      permissions: ["enter", "act", "host"],
       placements: [],
     });
 
@@ -597,22 +658,14 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       id: BURGER_SHOP_SPACE_ID,
       town_id: HAEDEUN_TOWN_ID,
       kind: "kitchen",
-      name: "버거 골목 본점 실내",
+      name: "버거집 내부",
       permissions: ["enter", "act", "host"],
       placements: [
         {
           id: "60000000-0000-4000-8000-000000000205",
           asset: "ITEM_STOVE",
           facility_kind: "stove",
-          tile: { x: 1, y: 1, rotation: 0 },
-          owner_character_id: NEIGHBOR_CHARACTER_ID,
-        },
-        {
-          id: "60000000-0000-4000-8000-000000000206",
-          asset: "ITEM_TABLE",
-          facility_kind: "table",
-          tile: { x: 5, y: 4, rotation: 0 },
-          owner_character_id: NEIGHBOR_CHARACTER_ID,
+          tile: { x: 2, y: 2, rotation: 0 },
         },
       ],
     });
@@ -621,15 +674,14 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       id: BAKERY_SPACE_ID,
       town_id: HAEDEUN_TOWN_ID,
       kind: "kitchen",
-      name: "써니 번 베이커리 실내",
-      permissions: ["enter", "act"],
+      name: "베이커리",
+      permissions: ["enter", "act", "host"],
       placements: [
         {
-          id: "60000000-0000-4000-8000-000000000207",
-          asset: "ITEM_STOVE",
-          facility_kind: "stove",
-          tile: { x: 2, y: 1, rotation: 0 },
-          owner_character_id: NEIGHBOR_CHARACTER_ID,
+          id: "60000000-0000-4000-8000-000000000206",
+          asset: "ITEM_OVEN",
+          facility_kind: "oven",
+          tile: { x: 2, y: 2, rotation: 0 },
         },
       ],
     });
@@ -637,61 +689,88 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
     this.spaces.set(CAFE_SPACE_ID, {
       id: CAFE_SPACE_ID,
       town_id: HAEDEUN_TOWN_ID,
-      kind: "shop",
-      name: "로스트 & 워크 카페 실내",
+      kind: "kitchen",
+      name: "카페",
       permissions: ["enter", "act", "host"],
       placements: [
         {
-          id: "60000000-0000-4000-8000-000000000208",
-          asset: "ITEM_STOVE",
-          facility_kind: "stove",
-          tile: { x: 1, y: 1, rotation: 0 },
-          owner_character_id: NEIGHBOR_CHARACTER_ID,
-        },
-        {
-          id: "60000000-0000-4000-8000-000000000209",
+          id: "60000000-0000-4000-8000-000000000207",
           asset: "ITEM_TABLE",
           facility_kind: "table",
-          tile: { x: 5, y: 4, rotation: 0 },
-          owner_character_id: NEIGHBOR_CHARACTER_ID,
+          tile: { x: 2, y: 2, rotation: 0 },
         },
       ],
     });
 
-    this.spaces.set(FARM_SPACE_ID, {
-      id: FARM_SPACE_ID,
+    this.spaces.set(WORKSHOP_INTERIOR_SPACE_ID, {
+      id: WORKSHOP_INTERIOR_SPACE_ID,
       town_id: HAEDEUN_TOWN_ID,
-      kind: "field_stream",
-      name: "해든 텃밭",
-      permissions: ["enter", "act"],
-      placements: [],
+      kind: "workshop",
+      name: "공방 내부",
+      permissions: ["enter", "act", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000208",
+          asset: "ITEM_BENCH",
+          facility_kind: "workbench",
+          tile: { x: 2, y: 2, rotation: 0 },
+        },
+      ],
     });
 
-    this.spaces.set(FISHING_PIER_SPACE_ID, {
-      id: FISHING_PIER_SPACE_ID,
+    this.spaces.set(NEIGHBOR_HOUSE_SPACE_ID, {
+      id: NEIGHBOR_HOUSE_SPACE_ID,
       town_id: HAEDEUN_TOWN_ID,
-      kind: "field_stream",
-      name: "강변 낚시터",
-      permissions: ["enter", "act"],
-      placements: [],
+      kind: "home",
+      name: "이웃집",
+      permissions: ["enter", "act", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000209",
+          asset: "ITEM_RUG",
+          facility_kind: "decor",
+          tile: { x: 2, y: 2, rotation: 0 },
+        },
+      ],
     });
 
-    this.spaces.set(DELIVERY_HUB_SPACE_ID, {
-      id: DELIVERY_HUB_SPACE_ID,
+    // Dynamic per-character My Home space (matching create_character_home in 0006)
+    this.spaces.set(this.myHomeSpaceId, {
+      id: this.myHomeSpaceId,
       town_id: HAEDEUN_TOWN_ID,
-      kind: "market",
-      name: "배달 자전거 거점",
-      permissions: ["enter", "act"],
-      placements: [],
-    });
-
-    this.spaces.set(MARKET_STALL_SPACE_ID, {
-      id: MARKET_STALL_SPACE_ID,
-      town_id: HAEDEUN_TOWN_ID,
-      kind: "market",
-      name: "광장 농산물·생선 노점상",
-      permissions: ["enter", "act"],
-      placements: [],
+      kind: "home",
+      name: "마이홈",
+      permissions: ["enter", "act", "place", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000301",
+          asset: "ITEM_BED",
+          facility_kind: "decor",
+          tile: { x: 1, y: 1, rotation: 0 },
+          owner_character_id: DEMO_CHARACTER_ID,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000302",
+          asset: "ITEM_BOOKSHELF",
+          facility_kind: "decor",
+          tile: { x: 4, y: 1, rotation: 0 },
+          owner_character_id: DEMO_CHARACTER_ID,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000303",
+          asset: "ITEM_SOFA",
+          facility_kind: "decor",
+          tile: { x: 6, y: 3, rotation: 0 },
+          owner_character_id: DEMO_CHARACTER_ID,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000304",
+          asset: "ITEM_RUG",
+          facility_kind: "decor",
+          tile: { x: 4, y: 5, rotation: 0 },
+          owner_character_id: DEMO_CHARACTER_ID,
+        },
+      ],
     });
 
     // Pre-seeded neighbor table order on the Haedeun Village board
@@ -1148,7 +1227,7 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         }
       }
 
-      // Enforce fish.cast 20s cooldown
+      // Enforce 0006 action_timers: fish.cast (30s), farm.harvest (60s after plant), errand.deliver (15s after pickup)
       if (body.action_key === "fish.cast" && this.lastFishCastAtMs !== null) {
         const elapsedMs = nowMs - this.lastFishCastAtMs;
         const cooldownMs = FISH_CAST_COOLDOWN_SECONDS * 1000;
@@ -1165,19 +1244,46 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         }
       }
 
-      if (body.action_key === "farm.harvest" && this.plantedCrops <= 0) {
-        throw new ApiClientError(409, {
-          code: "nothing_to_harvest",
-          message: "수확할 작물이 없습니다. 먼저 씨앗 심기(farm.plant)를 실행해 주세요.",
-        });
+      if (body.action_key === "farm.harvest") {
+        if (this.farmPlantTimestamps.length === 0) {
+          throw new ApiClientError(422, {
+            code: "invalid_inputs",
+            message: "수확할 당근 모종이 없습니다. 먼저 씨앗 심기(farm.plant)를 실행해 주세요.",
+          });
+        }
+        const oldestPlant = this.farmPlantTimestamps[0];
+        const waitMs = FARM_HARVEST_WAIT_SECONDS * 1000;
+        if (nowMs - oldestPlant < waitMs) {
+          const remainingSec = Math.max(
+            1,
+            Math.ceil((waitMs - (nowMs - oldestPlant)) / 1000)
+          );
+          throw new ApiClientError(429, {
+            code: "rate_limited",
+            message: `작물이 자라는 중입니다. ${remainingSec}초 후 수확할 수 있습니다.`,
+            retry_after_seconds: remainingSec,
+          });
+        }
       }
 
-      if (body.action_key === "errand.pickup") {
-        const parcelBal = this.getOrCreateBalance("ITEM_DELIVERY_PARCEL", "item");
-        if (parcelBal.total > 0) {
-          throw new ApiClientError(409, {
-            code: "errand_already_active",
-            message: "이미 진행 중인 배달 꾸러미가 있습니다. 먼저 배달 완료를 눌러 주세요.",
+      if (body.action_key === "errand.deliver") {
+        if (this.errandPickupTimestamps.length === 0) {
+          throw new ApiClientError(422, {
+            code: "invalid_inputs",
+            message: "배달할 꾸러미가 없습니다. 먼저 노점(stall)에서 배달 수령(errand.pickup)을 해 주세요.",
+          });
+        }
+        const oldestPickup = this.errandPickupTimestamps[0];
+        const waitMs = ERRAND_DELIVER_WAIT_SECONDS * 1000;
+        if (nowMs - oldestPickup < waitMs) {
+          const remainingSec = Math.max(
+            1,
+            Math.ceil((waitMs - (nowMs - oldestPickup)) / 1000)
+          );
+          throw new ApiClientError(429, {
+            code: "rate_limited",
+            message: `배달 이동 중입니다. ${remainingSec}초 후 배달 완료할 수 있습니다.`,
+            retry_after_seconds: remainingSec,
           });
         }
       }
@@ -1201,10 +1307,7 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
 
       const journalId = createIdempotencyKey();
       const effectiveConsumes =
-        (body.action_key === "meal.eat" ||
-          body.action_key === "market.sell_produce") &&
-        body.inputs &&
-        body.inputs.length > 0
+        body.action_key === "meal.eat" && body.inputs && body.inputs.length > 0
           ? body.inputs
           : def.consumes;
 
@@ -1245,27 +1348,17 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
           );
         }
         this.lastGatherWoodAtMs = nowMs;
-      } else if (body.action_key === "market.sell_produce") {
-        const soldAsset = effectiveConsumes[0]?.asset ?? "ITEM_CROP";
-        const unitPrice = soldAsset === "ITEM_FISH" ? 50 : 35;
-        const totalCoins = unitPrice * (effectiveConsumes[0]?.quantity ?? 1);
-        const coin = this.getOrCreateBalance("COIN", "coin");
-        coin.total += totalCoins;
-        this.addLedger({
-          journal_id: journalId,
-          kind: "reward",
-          asset: "COIN",
-          quantity: totalCoins,
-          direction: "in",
-        });
-        produced.push({ asset: "COIN", quantity: totalCoins });
       } else {
         if (body.action_key === "farm.plant") {
-          this.plantedCrops += 1;
+          this.farmPlantTimestamps.push(nowMs);
         } else if (body.action_key === "farm.harvest") {
-          this.plantedCrops = Math.max(0, this.plantedCrops - 1);
+          this.farmPlantTimestamps.shift();
         } else if (body.action_key === "fish.cast") {
           this.lastFishCastAtMs = nowMs;
+        } else if (body.action_key === "errand.pickup") {
+          this.errandPickupTimestamps.push(nowMs);
+        } else if (body.action_key === "errand.deliver") {
+          this.errandPickupTimestamps.shift();
         }
 
         for (const prod of def.produces) {
@@ -1305,15 +1398,21 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         }
       }
 
-      // Eating a meal grants an xp_boost growth effect per 0003_world_loop.sql food_rules
+      // Eating a meal grants an xp_boost growth effect per 0003 & 0006 food_rules
       if (def.grants_effect) {
         const eatenAsset = effectiveConsumes[0]?.asset ?? "ITEM_MEAL_BURGER";
-        if (eatenAsset === "ITEM_MEAL_BURGER") {
+        const foodRuleMap: Record<string, { multiplier: number; uses: number }> = {
+          ITEM_MEAL_BURGER: { multiplier: 2, uses: 3 },
+          ITEM_BREAD: { multiplier: 2, uses: 1 },
+          ITEM_FISH_STEW: { multiplier: 2, uses: 2 },
+        };
+        const rule = foodRuleMap[eatenAsset];
+        if (rule) {
           const newEffect: Effect = {
             id: createIdempotencyKey(),
             kind: "xp_boost",
-            multiplier: 2,
-            remaining_uses: 3,
+            multiplier: rule.multiplier,
+            remaining_uses: rule.uses,
             source_asset: eatenAsset,
             queued_position: this.effects.length,
           };
@@ -1335,9 +1434,9 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         "woodwork.bed": "woodwork",
         "woodwork.bookshelf": "woodwork",
         "woodwork.sofa": "woodwork",
-        "errand.pickup": "errand",
-        "errand.deliver": "errand",
-        "market.sell_produce": "commerce",
+        "errand.pickup": "delivery",
+        "errand.deliver": "delivery",
+        "market.sell_produce": "trading",
       };
       const xpEntries =
         baseXp > 0 && skillByAction[body.action_key]
@@ -1414,13 +1513,27 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
             message: "이 공간에 가구를 배치할 권한이 없습니다.",
           });
         }
-        const occupied = space.placements.some(
-          (p) => p.tile.x === body.tile.x && p.tile.y === body.tile.y
-        );
+        const newFp = getFacilityFootprint(body.asset);
+        const rot = body.tile.rotation ?? 0;
+        const newW = rot === 90 || rot === 270 ? newFp.h : newFp.w;
+        const newH = rot === 90 || rot === 270 ? newFp.w : newFp.h;
+
+        const occupied = space.placements.some((p) => {
+          const fp = getFacilityFootprint(p.asset);
+          const pRot = p.tile.rotation ?? 0;
+          const pW = pRot === 90 || pRot === 270 ? fp.h : fp.w;
+          const pH = pRot === 90 || pRot === 270 ? fp.w : fp.h;
+          return (
+            p.tile.x < body.tile.x + newW &&
+            p.tile.y < body.tile.y + newH &&
+            body.tile.x < p.tile.x + pW &&
+            body.tile.y < p.tile.y + pH
+          );
+        });
         if (occupied) {
           throw new ApiClientError(409, {
             code: "tile_occupied",
-            message: `타일 (${body.tile.x}, ${body.tile.y})에는 이미 가구가 배치되어 있습니다.`,
+            message: `타일 (${body.tile.x}, ${body.tile.y}) 영역(${newW}×${newH})에 이미 가구가 배치되어 있습니다.`,
           });
         }
 
@@ -1429,18 +1542,20 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
 
         const facilityByAsset: Record<string, string> = {
           ITEM_TABLE: "table",
-          ITEM_BED: "bed",
-          ITEM_SOFA: "sofa",
-          ITEM_BOOKSHELF: "bookshelf",
-          ITEM_RUG: "rug",
+          ITEM_BED: "decor",
+          ITEM_SOFA: "decor",
+          ITEM_BOOKSHELF: "decor",
+          ITEM_RUG: "decor",
+          ITEM_CHAIR: "decor",
           ITEM_BENCH: "workbench",
           ITEM_STOVE: "stove",
+          ITEM_OVEN: "oven",
         };
         const placement: Placement = {
           id: createIdempotencyKey(),
           asset: body.asset,
           facility_kind: facilityByAsset[body.asset] ?? null,
-          tile: { ...body.tile, rotation: body.tile.rotation ?? 0 },
+          tile: { ...body.tile, rotation: rot },
           owner_character_id: this.currentCharacterId,
         };
         space.placements.push(placement);

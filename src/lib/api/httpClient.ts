@@ -1,4 +1,9 @@
-import { DEMO_CHARACTER_ID, DEMO_USER_ID } from "./constants";
+import { resolveSupabaseUrl } from "./auth";
+import {
+  DEMO_CHARACTER_ID,
+  DEMO_USER_ID,
+  NEIGHBOR_HOUSE_SPACE_ID,
+} from "./constants";
 import { createIdempotencyKey } from "./idempotency";
 import {
   ApiClientError,
@@ -320,6 +325,51 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
 
   getRedemption(redemptionId: string): Promise<Redemption> {
     return this.request<Redemption>("GET", `/v1/redemptions/${redemptionId}`);
+  }
+
+  private cachedMyHomeSpaceId: string | null = null;
+
+  async resolveMyHomeSpaceId(): Promise<string> {
+    if (this.cachedMyHomeSpaceId) {
+      return this.cachedMyHomeSpaceId;
+    }
+
+    const supabaseUrl = resolveSupabaseUrl();
+    const token = this.getAccessToken?.();
+    if (supabaseUrl && token) {
+      try {
+        const headers: Record<string, string> = {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        };
+        if (this.anonKey) {
+          headers.apikey = this.anonKey;
+        }
+        const res = await fetch(
+          `${supabaseUrl}/rest/v1/spaces?kind=eq.home&select=id,zone,home_character_id`,
+          { headers }
+        );
+        if (res.ok) {
+          const rows = (await res.json()) as Array<{
+            id: string;
+            zone?: string | null;
+            home_character_id?: string | null;
+          }>;
+          const ownHome =
+            rows.find((r) => Boolean(r.home_character_id)) ??
+            rows.find((r) => r.zone === "home") ??
+            rows.find((r) => r.id !== NEIGHBOR_HOUSE_SPACE_ID);
+          if (ownHome?.id) {
+            this.cachedMyHomeSpaceId = ownHome.id;
+            return ownHome.id;
+          }
+        }
+      } catch {
+        // Fallback below if PostgREST spaces query is unavailable
+      }
+    }
+
+    return NEIGHBOR_HOUSE_SPACE_ID;
   }
 
   createSimulatedClaim(

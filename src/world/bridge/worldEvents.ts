@@ -40,10 +40,16 @@ export type WorldInteractionEvent =
     }
   | {
       kind: "placeFurniture";
+      roomId: RoomId;
       spaceId: string;
       asset: string;
       tx: number;
       ty: number;
+    }
+  | {
+      kind: "roomEntered";
+      roomId: RoomId;
+      spaceId: string | null;
     };
 
 export type WorldCommand =
@@ -53,6 +59,12 @@ export type WorldCommand =
   | { type: "enterRoom"; roomId: RoomId }
   | { type: "exitRoom" }
   | { type: "setDecorateMode"; enabled: boolean; asset?: string }
+  | {
+      type: "syncRoomPlacements";
+      roomId: RoomId;
+      spaceId: string;
+      placements: Array<{ id: string; asset: string; tx: number; ty: number }>;
+    }
   | {
       type: "furniturePlaced";
       spaceId: string;
