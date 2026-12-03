@@ -14,6 +14,9 @@ export type ActiveModalKind =
   | "errand"
   | "market"
   | "coupons"
+  | "quests"
+  | "profile"
+  | "pet"
   | "receipt-sim"
   | "auth-login"
   | null;
@@ -24,6 +27,8 @@ interface WalletHudProps {
   effects: Effect[];
   apiMode: "http" | "mock";
   authSession: AuthSession | null;
+  petAdopted?: boolean;
+  petHearts?: number;
   onOpenModal: (modal: Exclude<ActiveModalKind, null>) => void;
 }
 
@@ -33,6 +38,8 @@ export function WalletHud({
   effects,
   apiMode,
   authSession,
+  petAdopted,
+  petHearts = 0,
   onOpenModal,
 }: WalletHudProps) {
   const coin = wallet?.balances.find((b) => b.asset === "COIN");
@@ -133,6 +140,27 @@ export function WalletHud({
           className="rounded-xl border border-emerald-400 bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition hover:bg-emerald-700"
         >
           쿠폰 교환
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenModal("profile")}
+          className="rounded-xl border border-[#c8a97e] bg-[#f7ecda] px-2.5 py-1 text-[11px] font-semibold text-[#3f2818] shadow-xs transition hover:bg-[#efe0c6]"
+        >
+          성장 프로필
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenModal("quests")}
+          className="rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 shadow-xs transition hover:bg-amber-100"
+        >
+          퀘스트
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenModal("pet")}
+          className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800 shadow-xs transition hover:bg-rose-100"
+        >
+          🐶 {petAdopted ? `반려견 ♥${petHearts}` : "강아지 입양"}
         </button>
         <button
           type="button"

@@ -1,5 +1,10 @@
 import * as Phaser from "phaser";
-import { FURNITURE_ASSET_TO_FRAME, getFacilityFootprint } from "@/lib/api";
+import {
+  FURNITURE_ASSET_TO_FRAME,
+  getFacilityFootprint,
+  HOME_TIER_SPECS,
+  type HomeTier,
+} from "@/lib/api";
 import { TILE_INDEX, WORLD2D_FRAMES } from "../assets/worldAtlas2d";
 import type {
   ActivityModalTarget,
@@ -53,7 +58,8 @@ const EXIT_COOLDOWN_MS = 550;
 /**
  * Single data-driven InteriorScene for all 6 enterable buildings.
  * Supports door mat return to WorldScene, interior facility clicks,
- * persisted placement sync on room re-entry, and My Home decorate mode.
+ * persisted placement sync on room re-entry, dynamic My Home tier expansion,
+ * and My Home decorate mode.
  */
 export class InteriorScene extends Phaser.Scene {
   private room!: RoomDefinition;
@@ -104,7 +110,20 @@ export class InteriorScene extends Phaser.Scene {
   }
 
   init(data: InteriorSceneInitData): void {
-    this.room = ROOMS[data.roomId];
+    const baseRoom = ROOMS[data.roomId];
+    if (baseRoom.id === "interior_my_home") {
+      const tier = ((this.registry.get("homeTier") as HomeTier | undefined) ?? 1);
+      const spec = HOME_TIER_SPECS[tier];
+      this.room = {
+        ...baseRoom,
+        width: spec.width,
+        height: spec.height,
+        door: { tx: Math.floor(spec.width / 2), ty: spec.height - 1 },
+        subtitle: `${spec.name} (${spec.width}×${spec.height}) · 꾸미기 & 확장`,
+      };
+    } else {
+      this.room = baseRoom;
+    }
     this.returnTo = data.returnTo;
     this.resolvedSpaceId = this.room.spaceId;
     this.isTransitioning = false;
@@ -606,6 +625,17 @@ export class InteriorScene extends Phaser.Scene {
       });
 
       this.emitTelemetry(16.67);
+    } else if (cmd.type === "setHomeTier") {
+      this.registry.set("homeTier", cmd.tier);
+      if (this.room.id === "interior_my_home" && !this.isTransitioning) {
+        this.scene.restart({
+          roomId: this.room.id,
+          returnTo: this.returnTo,
+        });
+      }
+    } else if (cmd.type === "playCelebration") {
+      const p = this.player.getPosition();
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
     } else if (cmd.type === "furniturePlaced") {
       if (!this.resolvedSpaceId || cmd.spaceId !== this.resolvedSpaceId) return;
       if (this.placedItems.some((item) => item.id === cmd.placement.id)) return;

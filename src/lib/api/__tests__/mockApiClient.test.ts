@@ -576,4 +576,86 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
       )
     ).rejects.toMatchObject({ status: 422, code: "insufficient_balance" });
   });
+
+  it("supports PR #13 quests claiming, 5-skill level-ups, pet companion care, and My Home 3-tier expansion", async () => {
+    let fakeNow = Date.parse("2026-12-03T05:00:00.000Z");
+    const api = new InMemoryMockApiAdapter({ now: () => fakeNow });
+
+    // 1. Quests: gather.wood completes daily forage quest -> claim rewards coins + XP + level-up
+    const initialQuests = (await api.listQuests()).items;
+    expect(initialQuests.length).toBeGreaterThanOrEqual(6);
+
+    await api.runAction(
+      { action_key: "gather.wood", space_id: HAEDEUN_MARKET_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    const afterGatherQuests = (await api.listQuests()).items;
+    const forageQuest = afterGatherQuests.find((q) => q.id === "quest-daily-forage")!;
+    expect(forageQuest.status).toBe("completed");
+
+    const claimed = await api.claimQuest(forageQuest.id, {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(claimed.quest.status).toBe("claimed");
+    expect(claimed.reward_coins).toBe(60);
+
+    // Double-claiming throws 409 quest_already_claimed
+    await expect(
+      api.claimQuest(forageQuest.id, { idempotencyKey: createIdempotencyKey() })
+    ).rejects.toMatchObject({ status: 409, code: "quest_already_claimed" });
+
+    // 2. Skills: foraging started at 10 XP + 5 (gather) + 15 (quest) = 30 XP -> Lv.2!
+    const skills = (await api.listSkills()).items;
+    expect(skills.length).toBe(5);
+    const foraging = skills.find((s) => s.skill === "foraging")!;
+    expect(foraging.xp).toBe(30);
+    expect(foraging.level).toBe(2);
+
+    // 3. Pet companion: adopt + 3 care interactions -> affinity & achievement complete
+    const adopted = await api.adoptPet("해든이", {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(adopted.adopted).toBe(true);
+    expect(adopted.hearts).toBeGreaterThanOrEqual(1);
+
+    await api.interactPet("feed", { idempotencyKey: createIdempotencyKey() });
+    await api.interactPet("pet", { idempotencyKey: createIdempotencyKey() });
+    const walkRes = await api.interactPet("walk", {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(walkRes.pet.affinity).toBe(70);
+    expect(walkRes.pet.hearts).toBe(3);
+
+    const petQuest = (await api.listQuests()).items.find(
+      (q) => q.id === "quest-ach-pet-bond"
+    )!;
+    expect(petQuest.status).toBe("completed");
+
+    // 4. My Home expansion: Tier 1 (10x8) -> Tier 2 (12x10, 14 slots) -> Tier 3 (14x12, 22 slots)
+    const tier1 = await api.getHomeExpansion();
+    expect(tier1).toEqual({ tier: 1, width: 10, height: 8, max_slots: 8 });
+
+    // Skipping directly to tier 3 throws 422 invalid_tier_step
+    await expect(
+      api.upgradeHome(3, { idempotencyKey: createIdempotencyKey() })
+    ).rejects.toMatchObject({ status: 422, code: "invalid_tier_step" });
+
+    const tier2 = await api.upgradeHome(2, {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(tier2).toEqual({ tier: 2, width: 12, height: 10, max_slots: 14 });
+
+    // Gather extra wood for tier 3 (needs 6 wood)
+    for (let i = 0; i < 4; i++) {
+      fakeNow += (GATHER_WOOD_COOLDOWN_SECONDS + 1) * 1000;
+      await api.runAction(
+        { action_key: "gather.wood", space_id: HAEDEUN_MARKET_SPACE_ID },
+        { idempotencyKey: createIdempotencyKey() }
+      );
+    }
+    const tier3 = await api.upgradeHome(3, {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(tier3).toEqual({ tier: 3, width: 14, height: 12, max_slots: 22 });
+  });
 });

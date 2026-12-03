@@ -1,4 +1,5 @@
 import type { RoomId } from "../maps/interiors";
+import type { OutdoorZoneId } from "../maps/villageMap";
 
 export type ActivityModalTarget =
   | "order-board"
@@ -9,11 +10,15 @@ export type ActivityModalTarget =
   | "fish"
   | "cook"
   | "errand"
-  | "market";
+  | "market"
+  | "quests"
+  | "profile"
+  | "pet";
 
 export interface WorldTelemetry {
   locationKind: "outdoor" | "interior";
   locationId: string;
+  zoneId?: OutdoorZoneId;
   locationName: string;
   locationSubtitle: string;
   canDecorate: boolean;
@@ -56,6 +61,10 @@ export type WorldCommand =
   | { type: "zoom"; delta: number }
   | { type: "resetCamera" }
   | { type: "toggleFollow" }
+  | { type: "switchZone"; zoneId: OutdoorZoneId }
+  | { type: "setPetAdopted"; adopted: boolean }
+  | { type: "setHomeTier"; tier: 1 | 2 | 3 }
+  | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId }
   | { type: "exitRoom" }
   | { type: "setDecorateMode"; enabled: boolean; asset?: string }

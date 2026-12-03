@@ -196,7 +196,8 @@ export class PlayerActor2D {
 }
 
 /**
- * Autonomous wandering village dog (npc_dog) that strolls around walkable plaza tiles.
+ * Village dog (npc_dog): wanders autonomously around spawn, or trots behind the
+ * player once adopted! Supports pointer hit-testing for pet care interactions.
  */
 export class VillageDog2D {
   readonly sprite: Phaser.GameObjects.Image;
@@ -204,11 +205,22 @@ export class VillageDog2D {
 
   private x: number;
   private y: number;
+  private readonly homeTx: number;
+  private readonly homeTy: number;
   private targetPos: { x: number; y: number } | null = null;
   private waitMs = 1200;
   private bobPhase = 0;
+  private followMode = false;
 
-  constructor(scene: Phaser.Scene, startTx: number, startTy: number) {
+  constructor(
+    scene: Phaser.Scene,
+    startTx: number,
+    startTy: number,
+    followMode = false
+  ) {
+    this.homeTx = startTx;
+    this.homeTy = startTy;
+    this.followMode = followMode;
     const foot = tileToActorFoot(startTx, startTy);
     this.x = foot.x;
     this.y = foot.y;
@@ -228,11 +240,51 @@ export class VillageDog2D {
     this.syncVisual(0);
   }
 
+  setFollowMode(enabled: boolean): void {
+    this.followMode = enabled;
+    if (enabled) {
+      this.targetPos = null;
+    }
+  }
+
+  getPosition(): { x: number; y: number } {
+    return { x: this.x, y: this.y };
+  }
+
+  hitTest(worldX: number, worldY: number): boolean {
+    const dx = worldX - this.x;
+    const dy = worldY - (this.y - 14);
+    return Math.hypot(dx, dy) <= 26;
+  }
+
   update(
     deltaMs: number,
-    isWalkable: (tx: number, ty: number) => boolean
+    isWalkable: (tx: number, ty: number) => boolean,
+    playerPos?: { x: number; y: number }
   ): void {
     const dt = Math.min(deltaMs, 50) / 1000;
+
+    // Companion follow mode: stay ~42px behind the player
+    if (this.followMode && playerPos) {
+      const dx = playerPos.x - this.x;
+      const dy = playerPos.y - this.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 44) {
+        const speed = TILE_SIZE * 3.8 * dt;
+        const step = Math.min(speed, dist - 36);
+        this.x += (dx / dist) * step;
+        this.y += (dy / dist) * step;
+        if (Math.abs(dx) > 0.5) {
+          this.sprite.setFlipX(dx < 0);
+        }
+        this.bobPhase += 14 * dt;
+        this.syncVisual(-Math.abs(Math.sin(this.bobPhase)) * 1.8);
+      } else if (this.bobPhase !== 0) {
+        this.bobPhase = 0;
+        this.syncVisual(0);
+      }
+      return;
+    }
 
     if (!this.targetPos) {
       this.waitMs -= deltaMs;
@@ -248,12 +300,9 @@ export class VillageDog2D {
         for (const d of shuffled) {
           const ntx = cur.tx + d.dx;
           const nty = cur.ty + d.dy;
-          // Keep dog near the central plaza (tx 9..18, ty 6..12)
           if (
-            ntx >= 9 &&
-            ntx <= 18 &&
-            nty >= 6 &&
-            nty <= 12 &&
+            Math.abs(ntx - this.homeTx) <= 4 &&
+            Math.abs(nty - this.homeTy) <= 3 &&
             isWalkable(ntx, nty)
           ) {
             this.targetPos = tileToActorFoot(ntx, nty);

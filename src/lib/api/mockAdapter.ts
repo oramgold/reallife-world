@@ -3,6 +3,8 @@ import {
   BURGER_ALLEY_SPACE_ID,
   BURGER_SHOP_SPACE_ID,
   CAFE_SPACE_ID,
+  computeSkillProgress,
+  CORE_SKILL_META,
   DEMO_CHARACTER_ID,
   DEMO_USER_ID,
   ERRAND_DELIVER_WAIT_SECONDS,
@@ -19,6 +21,7 @@ import {
   HAEDEUN_SHOP_SPACE_ID,
   HAEDEUN_TOWN_ID,
   HAEDEUN_WORKSHOP_SPACE_ID,
+  HOME_TIER_SPECS,
   MARKET_STALL_SPACE_ID,
   NEIGHBOR_CHARACTER_ID,
   NEIGHBOR_HOUSE_SPACE_ID,
@@ -32,6 +35,7 @@ import {
   type Balance,
   type Claim,
   type ClaimPage,
+  type CoreSkillKey,
   type CouponOffer,
   type CreateClaim,
   type CreateGatheringRequest,
@@ -43,17 +47,25 @@ import {
   type EvidenceUploadRequest,
   type EvidenceUploadResponse,
   type Gathering,
+  type HomeExpansionState,
+  type HomeTier,
   type LedgerEntry,
   type LedgerEntryPage,
   type ListOrdersParams,
   type Order,
   type OrderPage,
+  type PetInteractionKind,
+  type PetInteractionResult,
+  type PetState,
   type Placement,
   type PlaceItemRequest,
   type Quantity,
+  type Quest,
+  type QuestClaimResult,
   type ReallifeApiClient,
   type Redemption,
   type RunAction,
+  type SkillProgress,
   type Space,
   type Wallet,
   type WriteOptions,
@@ -100,6 +112,25 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
   private couponOffers: CouponOffer[] = [];
   private redemptions = new Map<string, Redemption>();
 
+  /** PR #13: Quests, 5-skill progression, pet companion, and My Home expansion tier */
+  private quests: Array<Quest & { matchKeys: string[] }> = [];
+  private skillXp: Record<CoreSkillKey, number> = {
+    foraging: 10,
+    farming: 5,
+    fishing: 0,
+    cooking: 0,
+    woodwork: 15,
+  };
+  private pet: PetState = {
+    adopted: false,
+    name: "해든이",
+    affinity: 0,
+    hearts: 0,
+    mood: "광장을 산책하며 친구를 기다리는 중",
+    interactions_today: 0,
+  };
+  private homeTier: HomeTier = 1;
+
   /** gather.wood cooldown & daily cap tracking (0004_review_limits.sql) */
   private lastGatherWoodAtMs: number | null = null;
   private gatherWoodCoinsByKstDay = new Map<string, number>();
@@ -116,6 +147,7 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
     this.now = options?.now ?? (() => Date.now());
     this.myHomeSpaceId = createIdempotencyKey();
     this.seedInitialState();
+    this.seedQuests();
   }
 
   async resolveMyHomeSpaceId(): Promise<string> {
@@ -1449,6 +1481,11 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
             ]
           : [];
 
+      for (const x of xpEntries) {
+        this.recordSkillXp(x.skill, x.amount);
+      }
+      this.advanceQuestsForEvent(body.action_key);
+
       const run: ActionRun = {
         id: createIdempotencyKey(),
         status: "completed",
@@ -1780,6 +1817,326 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       };
       this.claims.unshift(claim);
       return claim;
+    });
+  }
+
+  private seedQuests(): void {
+    this.quests = [
+      {
+        id: "quest-daily-forage",
+        kind: "daily",
+        title: "솔숲 원목 채집하기",
+        description: "솔숲 채집길이나 마을 참나무에서 목재를 1회 채집하세요.",
+        progress: 0,
+        target: 1,
+        status: "in_progress",
+        reward_coins: 60,
+        reward_xp: { skill: "foraging", amount: 15 },
+        matchKeys: ["gather.wood"],
+      },
+      {
+        id: "quest-daily-farm",
+        kind: "daily",
+        title: "해든 텃밭 당근 심기",
+        description: "텃밭에서 당근 씨앗을 1회 심어보세요.",
+        progress: 0,
+        target: 1,
+        status: "in_progress",
+        reward_coins: 50,
+        reward_xp: { skill: "farming", amount: 15 },
+        matchKeys: ["farm.plant"],
+      },
+      {
+        id: "quest-daily-fish",
+        kind: "daily",
+        title: "강변·해변 낚시 도전",
+        description: "강변 낚시터 또는 해변 산책로 부두에서 낚시를 1회 실행하세요.",
+        progress: 0,
+        target: 1,
+        status: "in_progress",
+        reward_coins: 50,
+        reward_xp: { skill: "fishing", amount: 15 },
+        matchKeys: ["fish.cast"],
+      },
+      {
+        id: "quest-chain-woodwork",
+        kind: "chain",
+        title: "해든 목공방 가구 제작",
+        description: "목공방에서 원목 식탁 또는 꾸미기 가구를 1개 제작하세요.",
+        progress: 0,
+        target: 1,
+        status: "in_progress",
+        reward_coins: 100,
+        reward_xp: { skill: "woodwork", amount: 20 },
+        matchKeys: [
+          "craft.table",
+          "woodwork.chair",
+          "woodwork.bed",
+          "woodwork.bookshelf",
+          "woodwork.sofa",
+        ],
+      },
+      {
+        id: "quest-chain-delivery",
+        kind: "chain",
+        title: "동네 자전거 배달 완료",
+        description: "노점상에서 꾸러미를 수령해 이웃집이나 마이홈에 배달하세요.",
+        progress: 0,
+        target: 1,
+        status: "in_progress",
+        reward_coins: 80,
+        matchKeys: ["errand.deliver"],
+      },
+      {
+        id: "quest-ach-pet-bond",
+        kind: "achievement",
+        title: "반려견과 단짝 되기",
+        description: "마을 강아지를 입양하고 밥 주기·쓰다듬기·산책을 3회 함께하세요.",
+        progress: 0,
+        target: 3,
+        status: "in_progress",
+        reward_coins: 120,
+        matchKeys: ["pet.interact"],
+      },
+    ];
+  }
+
+  private recordSkillXp(skill: string, amount: number): void {
+    const mapped: CoreSkillKey | null =
+      skill === "foraging"
+        ? "foraging"
+        : skill === "farming"
+          ? "farming"
+          : skill === "fishing"
+            ? "fishing"
+            : skill === "cooking" || skill === "baking"
+              ? "cooking"
+              : skill === "woodwork"
+                ? "woodwork"
+                : null;
+    if (mapped && amount > 0) {
+      this.skillXp[mapped] += amount;
+    }
+  }
+
+  private advanceQuestsForEvent(eventKey: string): void {
+    for (const q of this.quests) {
+      if (q.status !== "in_progress") continue;
+      if (q.matchKeys.includes(eventKey)) {
+        q.progress = Math.min(q.target, q.progress + 1);
+        if (q.progress >= q.target) {
+          q.status = "completed";
+        }
+      }
+    }
+  }
+
+  async listQuests(): Promise<{ items: Quest[] }> {
+    const items: Quest[] = this.quests.map((entry) => ({
+      id: entry.id,
+      kind: entry.kind,
+      title: entry.title,
+      description: entry.description,
+      progress: entry.progress,
+      target: entry.target,
+      status: entry.status,
+      reward_coins: entry.reward_coins,
+      reward_xp: entry.reward_xp ? { ...entry.reward_xp } : undefined,
+    }));
+    return this.clone({ items });
+  }
+
+  async claimQuest(
+    questId: string,
+    opts?: WriteOptions
+  ): Promise<QuestClaimResult> {
+    return this.withIdempotency("claimQuest", { questId }, opts, () => {
+      const q = this.quests.find((item) => item.id === questId);
+      if (!q) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "퀘스트를 찾을 수 없습니다.",
+        });
+      }
+      if (q.status === "claimed") {
+        throw new ApiClientError(409, {
+          code: "quest_already_claimed",
+          message: "이미 보상을 수령한 퀘스트입니다.",
+        });
+      }
+      if (q.status !== "completed") {
+        throw new ApiClientError(422, {
+          code: "quest_not_completed",
+          message: "아직 퀘스트 목표를 달성하지 못했습니다.",
+        });
+      }
+
+      q.status = "claimed";
+      const journalId = createIdempotencyKey();
+      const coin = this.getOrCreateBalance("COIN", "coin");
+      coin.total += q.reward_coins;
+      coin.redeemable += q.reward_coins;
+      this.addLedger({
+        journal_id: journalId,
+        kind: "reward",
+        asset: "COIN",
+        quantity: q.reward_coins,
+        direction: "in",
+        redeemable_part: q.reward_coins,
+      });
+
+      if (q.reward_xp) {
+        this.recordSkillXp(q.reward_xp.skill, q.reward_xp.amount);
+      }
+
+      const questDto: Quest = {
+        id: q.id,
+        kind: q.kind,
+        title: q.title,
+        description: q.description,
+        progress: q.progress,
+        target: q.target,
+        status: q.status,
+        reward_coins: q.reward_coins,
+        reward_xp: q.reward_xp ? { ...q.reward_xp } : undefined,
+      };
+      return {
+        quest: questDto,
+        reward_coins: q.reward_coins,
+        reward_xp: q.reward_xp ? { ...q.reward_xp } : undefined,
+      };
+    });
+  }
+
+  async listSkills(): Promise<{ items: SkillProgress[] }> {
+    const items = CORE_SKILL_META.map((m) =>
+      computeSkillProgress(m.skill, this.skillXp[m.skill])
+    );
+    return this.clone({ items });
+  }
+
+  async getPet(): Promise<PetState> {
+    return this.clone(this.pet);
+  }
+
+  async adoptPet(name: string, opts?: WriteOptions): Promise<PetState> {
+    return this.withIdempotency("adoptPet", { name }, opts, () => {
+      this.pet = {
+        adopted: true,
+        name: name.trim() || "해든이",
+        affinity: Math.max(20, this.pet.affinity),
+        hearts: Math.max(1, Math.min(5, Math.floor(Math.max(20, this.pet.affinity) / 20))),
+        mood: "꼬리를 흔들며 당신을 졸졸 따라다닙니다!",
+        interactions_today: this.pet.interactions_today,
+      };
+      return this.pet;
+    });
+  }
+
+  async interactPet(
+    kind: PetInteractionKind,
+    opts?: WriteOptions
+  ): Promise<PetInteractionResult> {
+    return this.withIdempotency("interactPet", { kind }, opts, () => {
+      if (!this.pet.adopted) {
+        throw new ApiClientError(422, {
+          code: "pet_not_adopted",
+          message: "먼저 마을 강아지를 입양해 주세요.",
+        });
+      }
+
+      const delta = kind === "feed" ? 20 : 15;
+      const nextAff = Math.min(100, this.pet.affinity + delta);
+      const mood =
+        kind === "feed"
+          ? "맛있게 간식을 먹고 행복해합니다!"
+          : kind === "pet"
+            ? "기분 좋게 배를 보이며 애교를 부립니다!"
+            : "신나게 마을을 함께 산책했습니다!";
+
+      this.pet = {
+        ...this.pet,
+        affinity: nextAff,
+        hearts: Math.min(5, Math.floor(nextAff / 20)),
+        mood,
+        interactions_today: this.pet.interactions_today + 1,
+      };
+      this.advanceQuestsForEvent("pet.interact");
+
+      return {
+        pet: this.clone(this.pet),
+        affinity_delta: delta,
+        message: `${this.pet.name}: ${mood} (친밀도 +${delta})`,
+      };
+    });
+  }
+
+  async getHomeExpansion(): Promise<HomeExpansionState> {
+    const spec = HOME_TIER_SPECS[this.homeTier];
+    return this.clone({
+      tier: spec.tier,
+      width: spec.width,
+      height: spec.height,
+      max_slots: spec.max_slots,
+    });
+  }
+
+  async upgradeHome(
+    targetTier: 2 | 3,
+    opts?: WriteOptions
+  ): Promise<HomeExpansionState> {
+    return this.withIdempotency("upgradeHome", { targetTier }, opts, () => {
+      if (targetTier <= this.homeTier) {
+        throw new ApiClientError(409, {
+          code: "already_upgraded",
+          message: "이미 해당 단계 이상으로 마이홈이 확장되어 있습니다.",
+        });
+      }
+      if (targetTier !== this.homeTier + 1) {
+        throw new ApiClientError(422, {
+          code: "invalid_tier_step",
+          message: "마이홈은 1단계씩 순서대로 확장할 수 있습니다.",
+        });
+      }
+
+      const spec = HOME_TIER_SPECS[targetTier];
+      const coin = this.getOrCreateBalance("COIN", "coin");
+      const wood = this.getOrCreateBalance("ITEM_WOOD", "item");
+
+      if (coin.total < spec.costCoins) {
+        throw new ApiClientError(422, {
+          code: "insufficient_balance",
+          message: `코인이 부족합니다. (${spec.costCoins} COIN 필요)`,
+        });
+      }
+      if (wood.total < spec.costWood) {
+        throw new ApiClientError(422, {
+          code: "insufficient_balance",
+          message: `원목 목재가 부족합니다. (${spec.costWood}개 필요)`,
+        });
+      }
+
+      const journalId = createIdempotencyKey();
+      coin.total -= spec.costCoins;
+      if (coin.redeemable > coin.total) {
+        coin.redeemable = coin.total;
+      }
+      this.addLedger({
+        journal_id: journalId,
+        kind: "consumption",
+        asset: "COIN",
+        quantity: spec.costCoins,
+        direction: "out",
+      });
+      this.adjustItem("ITEM_WOOD", -spec.costWood, journalId);
+
+      this.homeTier = targetTier;
+      return {
+        tier: spec.tier,
+        width: spec.width,
+        height: spec.height,
+        max_slots: spec.max_slots,
+      };
     });
   }
 }

@@ -372,6 +372,118 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     return NEIGHBOR_HOUSE_SPACE_ID;
   }
 
+  listQuests(): Promise<{ items: import("./types").Quest[] }> {
+    return this.request<{ items: import("./types").Quest[] }>(
+      "GET",
+      "/v1/quests"
+    );
+  }
+
+  claimQuest(
+    questId: string,
+    opts?: WriteOptions
+  ): Promise<import("./types").QuestClaimResult> {
+    return this.request<import("./types").QuestClaimResult>(
+      "POST",
+      `/v1/quests/${questId}/claim`,
+      { writeOptions: opts }
+    );
+  }
+
+  private localSkillXp: Record<import("./types").CoreSkillKey, number> = {
+    foraging: 0,
+    farming: 0,
+    fishing: 0,
+    cooking: 0,
+    woodwork: 0,
+  };
+
+  private localPet: import("./types").PetState = {
+    adopted: false,
+    name: "해든이",
+    affinity: 0,
+    hearts: 0,
+    mood: "광장을 산책하며 친구를 기다리는 중",
+    interactions_today: 0,
+  };
+
+  private localHomeTier: import("./types").HomeTier = 1;
+
+  async listSkills(): Promise<{ items: import("./types").SkillProgress[] }> {
+    const { CORE_SKILL_META, computeSkillProgress } = await import("./constants");
+    return {
+      items: CORE_SKILL_META.map((m) =>
+        computeSkillProgress(m.skill, this.localSkillXp[m.skill])
+      ),
+    };
+  }
+
+  async getPet(): Promise<import("./types").PetState> {
+    return { ...this.localPet };
+  }
+
+  async adoptPet(name: string): Promise<import("./types").PetState> {
+    this.localPet = {
+      adopted: true,
+      name: name.trim() || "해든이",
+      affinity: 20,
+      hearts: 1,
+      mood: "꼬리를 흔들며 당신을 졸졸 따라다닙니다!",
+      interactions_today: 0,
+    };
+    return { ...this.localPet };
+  }
+
+  async interactPet(
+    kind: import("./types").PetInteractionKind
+  ): Promise<import("./types").PetInteractionResult> {
+    const delta = kind === "feed" ? 20 : 15;
+    const nextAff = Math.min(100, this.localPet.affinity + delta);
+    this.localPet = {
+      ...this.localPet,
+      adopted: true,
+      affinity: nextAff,
+      hearts: Math.min(5, Math.floor(nextAff / 20)),
+      interactions_today: this.localPet.interactions_today + 1,
+      mood:
+        kind === "feed"
+          ? "맛있게 간식을 먹고 행복해합니다!"
+          : kind === "pet"
+            ? "기분 좋게 배를 보이며 애교를 부립니다!"
+            : "신나게 마을을 함께 산책했습니다!",
+    };
+    return {
+      pet: { ...this.localPet },
+      affinity_delta: delta,
+      message: `${this.localPet.name}: ${this.localPet.mood} (친밀도 +${delta})`,
+    };
+  }
+
+  async getHomeExpansion(): Promise<import("./types").HomeExpansionState> {
+    const { HOME_TIER_SPECS } = await import("./constants");
+    const spec = HOME_TIER_SPECS[this.localHomeTier];
+    return {
+      tier: spec.tier,
+      width: spec.width,
+      height: spec.height,
+      max_slots: spec.max_slots,
+    };
+  }
+
+  async upgradeHome(
+    targetTier: 2 | 3
+  ): Promise<import("./types").HomeExpansionState> {
+    const { HOME_TIER_SPECS } = await import("./constants");
+    this.localHomeTier = targetTier;
+    const spec = HOME_TIER_SPECS[this.localHomeTier];
+    return {
+      tier: spec.tier,
+      width: spec.width,
+      height: spec.height,
+      max_slots: spec.max_slots,
+    };
+  }
+
   createSimulatedClaim(
     body: CreateSimulatedClaimRequest,
     opts?: WriteOptions
