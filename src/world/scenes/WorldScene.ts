@@ -1,4 +1,5 @@
 import * as Phaser from "phaser";
+import { ATLAS_DISPLAY_SCALE } from "../assets/proceduralAtlas";
 import type { WorldCommand, WorldEventBridge } from "../bridge/worldEvents";
 import {
   DEPTH_DECAL_BASE,
@@ -59,6 +60,7 @@ const INTERACTIVE_PROP_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
   "prop_garden_bed",
 ]);
 
+const DEFAULT_ZOOM = 1.25;
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 2.0;
 const DRAG_THRESHOLD_PX = 8;
@@ -93,6 +95,7 @@ export class WorldScene extends Phaser.Scene {
   private bridge?: WorldEventBridge;
   private unsubscribeCommand?: () => void;
 
+  private logicalZoom = DEFAULT_ZOOM;
   private cameraFollow = true;
   private isDragging = false;
   private pointerDownPos = { x: 0, y: 0 };
@@ -149,6 +152,10 @@ export class WorldScene extends Phaser.Scene {
     return !this.blockedTiles.has(this.tileKey(gx, gy));
   };
 
+  private getDpr(): number {
+    return (this.registry.get("dpr") as number | undefined) ?? 1;
+  }
+
   private clearMapSprites(): void {
     for (let i = 0; i < this.tiles.length; i++) {
       this.tiles[i].sprite.destroy();
@@ -156,7 +163,7 @@ export class WorldScene extends Phaser.Scene {
     this.tiles = [];
 
     for (let i = 0; i < this.props.length; i++) {
-      this.props[i].sprite.destroy();
+      this.props[i].destroy();
     }
     this.props = [];
     this.blockedTiles.clear();
@@ -177,6 +184,7 @@ export class WorldScene extends Phaser.Scene {
           TILE_FRAME_MAP[kind]
         );
         sprite.setOrigin(0.5, 0.5);
+        sprite.setScale(ATLAS_DISPLAY_SCALE);
         sprite.setDepth(computeGroundDepth(gx, gy));
 
         this.tiles.push({
@@ -246,23 +254,25 @@ export class WorldScene extends Phaser.Scene {
     this.hoverCursor = this.add
       .image(0, 0, WORLD_ATLAS_KEY, "ui_tile_cursor")
       .setOrigin(0.5, 0.5)
+      .setScale(ATLAS_DISPLAY_SCALE)
       .setDepth(DEPTH_DECAL_BASE)
-      .setAlpha(0.7)
+      .setAlpha(0.75)
       .setVisible(false);
 
     this.targetCursor = this.add
       .image(0, 0, WORLD_ATLAS_KEY, "ui_tile_cursor")
       .setOrigin(0.5, 0.5)
+      .setScale(ATLAS_DISPLAY_SCALE)
       .setDepth(DEPTH_DECAL_BASE + 1)
       .setTint(0x6be0b8)
       .setVisible(false);
 
-    // Strictly capped lightweight particle emitter sharing the exact same atlas texture
+    // Strictly capped lightweight particle emitter sharing the exact same v2 atlas texture
     this.tapEmitter = this.add.particles(0, 0, WORLD_ATLAS_KEY, {
       frame: "fx_sparkle",
       speed: { min: 14, max: 38 },
       angle: { min: 220, max: 320 },
-      scale: { start: 0.75, end: 0 },
+      scale: { start: 0.75 * ATLAS_DISPLAY_SCALE, end: 0 },
       alpha: { start: 0.9, end: 0 },
       lifespan: 360,
       maxAliveParticles: MAX_ACTIVE_PARTICLES,
@@ -273,8 +283,13 @@ export class WorldScene extends Phaser.Scene {
 
   private setupCamera(): void {
     const cam = this.cameras.main;
-    cam.setZoom(1.25);
+    cam.setZoom(this.logicalZoom * this.getDpr());
     cam.startFollow(this.player.sprite, true, 0.14, 0.14);
+
+    this.scale.on("resize", () => {
+      this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
+      this.runViewportCulling();
+    });
   }
 
   private setupInput(): void {
@@ -323,7 +338,10 @@ export class WorldScene extends Phaser.Scene {
 
       const dx = pointer.x - this.pointerDownPos.x;
       const dy = pointer.y - this.pointerDownPos.y;
-      if (!this.isDragging && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+      if (
+        !this.isDragging &&
+        Math.hypot(dx, dy) > DRAG_THRESHOLD_PX * this.getDpr()
+      ) {
         this.isDragging = true;
         this.setCameraFollow(false);
       }
@@ -464,16 +482,20 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private adjustZoom(delta: number): void {
-    const cam = this.cameras.main;
-    const nextZoom = Phaser.Math.Clamp(cam.zoom + delta, MIN_ZOOM, MAX_ZOOM);
-    cam.setZoom(nextZoom);
+    this.logicalZoom = Phaser.Math.Clamp(
+      this.logicalZoom + delta,
+      MIN_ZOOM,
+      MAX_ZOOM
+    );
+    this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
   }
 
   private handleCommand(cmd: WorldCommand): void {
     if (cmd.type === "zoom") {
       this.adjustZoom(cmd.delta);
     } else if (cmd.type === "resetCamera") {
-      this.cameras.main.setZoom(1.25);
+      this.logicalZoom = DEFAULT_ZOOM;
+      this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
       this.setCameraFollow(true);
     } else if (cmd.type === "toggleFollow") {
       this.setCameraFollow(!this.cameraFollow);
@@ -512,9 +534,7 @@ export class WorldScene extends Phaser.Scene {
     for (let i = 0; i < this.props.length; i++) {
       const prop = this.props[i];
       const visible = isWithinViewport(prop.bounds, padded);
-      if (prop.sprite.visible !== visible) {
-        prop.sprite.setVisible(visible);
-      }
+      prop.setVisible(visible);
       if (visible) visProps++;
     }
 
@@ -538,7 +558,7 @@ export class WorldScene extends Phaser.Scene {
       activeParticles: this.tapEmitter.getAliveParticleCount(),
       playerTile: this.player.getTile(),
       playerDepth: Math.round(this.player.getDepth()),
-      zoom: Number(this.cameras.main.zoom.toFixed(2)),
+      zoom: Number(this.logicalZoom.toFixed(2)),
       cameraFollow: this.cameraFollow,
       hoveredLabel: this.hoveredLabel,
     });

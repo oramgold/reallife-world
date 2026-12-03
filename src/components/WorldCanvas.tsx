@@ -117,6 +117,7 @@ export function WorldCanvas() {
 
     let destroyed = false;
     let gameInstance: import("phaser").Game | null = null;
+    let resizeObserver: ResizeObserver | null = null;
 
     const bridge = new WorldEventBridge();
     bridgeRef.current = bridge;
@@ -131,22 +132,43 @@ export function WorldCanvas() {
     });
 
     async function boot() {
-      const [Phaser, { createPhaserConfig }] = await Promise.all([
-        import("phaser"),
-        import("@/world/config/phaserConfig"),
-      ]);
+      const [Phaser, { createPhaserConfig, getEffectiveDpr }] =
+        await Promise.all([
+          import("phaser"),
+          import("@/world/config/phaserConfig"),
+        ]);
 
       if (destroyed || !container) return;
 
       const config = createPhaserConfig(container);
       gameInstance = new Phaser.Game(config);
       gameInstance.registry.set("bridge", bridge);
+
+      const syncHiDpiSize = () => {
+        if (!gameInstance || !container) return;
+        const dpr = getEffectiveDpr();
+        const w = Math.max(1, container.clientWidth);
+        const h = Math.max(1, container.clientHeight);
+        gameInstance.registry.set("dpr", dpr);
+        gameInstance.scale.resize(Math.round(w * dpr), Math.round(h * dpr));
+        if (gameInstance.canvas) {
+          gameInstance.canvas.style.width = "100%";
+          gameInstance.canvas.style.height = "100%";
+          gameInstance.canvas.dataset.dpr = String(dpr);
+        }
+      };
+
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => syncHiDpiSize());
+        resizeObserver.observe(container);
+      }
     }
 
     void boot();
 
     return () => {
       destroyed = true;
+      resizeObserver?.disconnect();
       unsubscribeTelemetry();
       unsubscribeInteraction();
       bridgeRef.current = null;

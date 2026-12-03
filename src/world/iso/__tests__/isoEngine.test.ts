@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ATLAS_FRAME_META } from "../../assets/proceduralAtlas";
+import {
+  ATLAS_DISPLAY_SCALE,
+  ATLAS_FRAME_META,
+} from "../../assets/proceduralAtlas";
+import { resolvePlayerFacingFrame } from "../../entities/PlayerAvatar";
 import {
   canTriggerPortal,
   findPortalAtTile,
@@ -204,5 +208,27 @@ describe("Haedeun Village Map & Bidirectional Portals", () => {
     expect(canTriggerPortal(true, 0)).toBe(false);
     expect(canTriggerPortal(false, PORTAL_COOLDOWN_MS)).toBe(false);
     expect(canTriggerPortal(false, 0)).toBe(true);
+  });
+
+  it("loads world-atlas-v2 with 1/3 logical scale, soft shadow, and 4-way player frames", () => {
+    expect(ATLAS_DISPLAY_SCALE).toBeCloseTo(1 / 3, 6);
+    expect(Object.keys(ATLAS_FRAME_META).length).toBeGreaterThanOrEqual(40);
+
+    // Tile frames are 192x96 atlas px -> 64x32 logical px
+    expect(ATLAS_FRAME_META.tile_grass.width).toBeCloseTo(64, 5);
+    expect(ATLAS_FRAME_META.tile_grass.height).toBeCloseTo(32, 5);
+    expect(ATLAS_FRAME_META.fx_soft_shadow).toBeDefined();
+    expect(ATLAS_FRAME_META.fx_sparkle.width).toBeCloseTo(16, 5);
+
+    // 4-way directional player frames
+    expect(ATLAS_FRAME_META.player_front_right).toBeDefined();
+    expect(ATLAS_FRAME_META.player_front_left).toBeDefined();
+    expect(ATLAS_FRAME_META.player_back_right).toBeDefined();
+    expect(ATLAS_FRAME_META.player_back_left).toBeDefined();
+
+    expect(resolvePlayerFacingFrame(1, 1)).toBe("player_front_right");
+    expect(resolvePlayerFacingFrame(-1, 1)).toBe("player_front_left");
+    expect(resolvePlayerFacingFrame(1, -1)).toBe("player_back_right");
+    expect(resolvePlayerFacingFrame(-1, -1)).toBe("player_back_left");
   });
 });

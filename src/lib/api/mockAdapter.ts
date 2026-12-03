@@ -307,7 +307,7 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       town_id: HAEDEUN_TOWN_ID,
       kind: "kitchen",
       name: "공동 부엌·식당",
-      permissions: ["enter", "act", "place", "host"],
+      permissions: ["enter", "act", "host"],
       placements: [
         {
           id: "60000000-0000-4000-8000-000000000002",

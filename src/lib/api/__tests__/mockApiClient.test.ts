@@ -31,9 +31,11 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
       api.getSpace(HAEDEUN_SHOP_SPACE_ID),
     ]);
     expect(kitchen.kind).toBe("kitchen");
+    expect(kitchen.permissions).not.toContain("place");
     expect(market.kind).toBe("market");
     expect(workshop.kind).toBe("workshop");
     expect(shop.kind).toBe("shop");
+    expect(shop.permissions).toContain("place");
   });
 
   it("runs the full life loop: order escrow -> craft.table -> deliver -> place -> gathering -> meal.eat buff", async () => {

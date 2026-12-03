@@ -6,6 +6,7 @@ import {
   createIdempotencyKey,
   formatAssetLabel,
   HAEDEUN_KITCHEN_SPACE_ID,
+  HAEDEUN_SHOP_SPACE_ID,
   InMemoryMockApiAdapter,
   NEIGHBOR_CHARACTER_ID,
   type ActionRun,
@@ -33,6 +34,7 @@ export function KitchenDiningModal({
   onClose,
 }: KitchenDiningModalProps) {
   const [space, setSpace] = useState<Space | null>(null);
+  const [shopSpace, setShopSpace] = useState<Space | null>(null);
   const [tileX, setTileX] = useState("8");
   const [tileY, setTileY] = useState("9");
   const [gatheringTitle, setGatheringTitle] = useState("해든 마을 저녁 함께 식사");
@@ -52,8 +54,12 @@ export function KitchenDiningModal({
 
   async function refreshSpace() {
     try {
-      const s = await api.getSpace(HAEDEUN_KITCHEN_SPACE_ID);
-      setSpace(s);
+      const [kitchenRes, shopRes] = await Promise.all([
+        api.getSpace(HAEDEUN_KITCHEN_SPACE_ID),
+        api.getSpace(HAEDEUN_SHOP_SPACE_ID),
+      ]);
+      setSpace(kitchenRes);
+      setShopSpace(shopRes);
     } catch (err) {
       setErrorMsg(formatError(err));
     }
@@ -80,7 +86,7 @@ export function KitchenDiningModal({
       const x = Number.parseInt(tileX, 10);
       const y = Number.parseInt(tileY, 10);
       const placed = await api.placeItem(
-        HAEDEUN_KITCHEN_SPACE_ID,
+        HAEDEUN_SHOP_SPACE_ID,
         {
           asset: "ITEM_TABLE",
           tile: { x: Number.isNaN(x) ? 8 : x, y: Number.isNaN(y) ? 9 : y, rotation: 0 },
@@ -88,7 +94,7 @@ export function KitchenDiningModal({
         { idempotencyKey: createIdempotencyKey() }
       );
       setFeedbackMsg(
-        `원목 식탁이 타일 (${placed.tile.x}, ${placed.tile.y})에 배치되었습니다!`
+        `원목 식탁이 집·빈 점포 타일 (${placed.tile.x}, ${placed.tile.y})에 배치되었습니다!`
       );
       await Promise.all([refreshSpace(), onStateChanged()]);
     } catch (err) {
@@ -221,11 +227,11 @@ export function KitchenDiningModal({
             className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-3"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold">1. 식탁 배치 (/placements)</h3>
+              <h3 className="text-xs font-bold">1. 식탁 배치 — 집·빈 점포 (/placements)</h3>
               <span className="text-[11px] text-[#7a5d43]">
                 보유 식탁: <strong className="font-mono">{tableQty}개</strong> · 배치됨:{" "}
                 <strong className="font-mono">
-                  {space?.placements.filter((p) => p.facility_kind === "table").length ?? 0}개
+                  {shopSpace?.placements.filter((p) => p.facility_kind === "table").length ?? 0}개
                 </strong>
               </span>
             </div>
@@ -369,7 +375,7 @@ export function KitchenDiningModal({
             </div>
             <p className="mt-1 text-[11px] text-[#6d5038]">
               수제버거 식사 1개를 소비해 다음 제작 행동에 적용되는{" "}
-              <strong>XP 버프 (모임 함께 식사 시 ×1.5 · 3회)</strong>를 획득합니다.
+              <strong>XP 버프 (×2 · 3회)</strong>를 획득합니다.
             </p>
             <button
               type="button"
