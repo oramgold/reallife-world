@@ -488,6 +488,33 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     );
   }
 
+  listNpcs(): Promise<import("./types").NpcListPage> {
+    return this.request<import("./types").NpcListPage>("GET", "/v1/npcs");
+  }
+
+  talkToNpc(
+    npcId: string,
+    opts?: WriteOptions
+  ): Promise<import("./types").NpcTalkResult> {
+    return this.request<import("./types").NpcTalkResult>(
+      "POST",
+      `/v1/npcs/${npcId}/talk`,
+      { body: {}, writeOptions: opts }
+    );
+  }
+
+  giftToNpc(
+    npcId: string,
+    body: import("./types").NpcGiftRequest,
+    opts?: WriteOptions
+  ): Promise<import("./types").NpcGiftResult> {
+    return this.request<import("./types").NpcGiftResult>(
+      "POST",
+      `/v1/npcs/${npcId}/gift`,
+      { body, writeOptions: opts }
+    );
+  }
+
   createSimulatedClaim(
     body: CreateSimulatedClaimRequest,
     opts?: WriteOptions

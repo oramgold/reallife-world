@@ -3149,4 +3149,289 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       }
     );
   }
+
+  /** PR #19 (0010 planned): Village NPCs, Affinity & Story Chapters (0 COIN, pure affinity + community XP) */
+  private npcAffinity = new Map<string, number>();
+  private npcTalkedDay = new Map<string, string>();
+  private npcGiftedDay = new Map<string, string>();
+
+  private static readonly NPC_CATALOG: Array<{
+    id: string;
+    key: string;
+    name: string;
+    role: string;
+    location_label: string;
+    favorite_assets: string[];
+    greeting: string;
+    talk_lines: string[];
+    stories: Array<{ level: number; title: string; body: string }>;
+  }> = [
+    {
+      id: "92000000-0000-4000-8000-000000000001",
+      key: "npc.doyun",
+      name: "도윤",
+      role: "목공방 장인",
+      location_label: "해든 목공방 앞",
+      favorite_assets: ["ITEM_WOOD", "ITEM_HARDWOOD"],
+      greeting: "나무결이 오늘따라 참 곱군요. 식탁 하나 깎아볼까요?",
+      talk_lines: [
+        "솔숲에서 가져온 단단한 원목으로 의자를 만들면 10년은 거뜬하답니다.",
+        "마을 광장 테이블도 사실 제가 처음 해든 마을에 왔을 때 깎은 거예요.",
+        "공방 대패 소리를 듣고 있으면 하루 피로가 스르르 풀리죠.",
+      ],
+      stories: [
+        {
+          level: 1,
+          title: "첫 대패질의 기억",
+          body: "도윤은 도시의 가구 회사를 떠나 해든 마을 바닷바람을 맞으며 작은 목공방을 열었습니다.",
+        },
+        {
+          level: 2,
+          title: "이웃들과 함께 만든 광장 식탁",
+          body: "마을 사람들이 하나둘 원목을 모아와 광장 공동 식탁을 완성하던 날, 모두가 따뜻한 스튜를 나눠 먹었습니다.",
+        },
+        {
+          level: 3,
+          title: "해든 마을의 집을 짓는 꿈",
+          body: "당신이 마이홈을 넓혀갈 때마다 도윤은 몰래 가장 튼튼한 서까래를 골라두고 있답니다.",
+        },
+      ],
+    },
+    {
+      id: "92000000-0000-4000-8000-000000000002",
+      key: "npc.sora",
+      name: "소라",
+      role: "베이커리 & 카페 사장",
+      location_label: "해든 베이커리 앞",
+      favorite_assets: ["ITEM_CARROT", "ITEM_BREAD", "ITEM_MUSHROOM"],
+      greeting: "어서 오세요! 방금 오븐에서 고소한 빵이 막 나왔어요.",
+      talk_lines: [
+        "아침 햇살이 베이커리 창문으로 들어올 때가 하루 중 제일 좋아요.",
+        "텃밭에서 갓 뽑은 당근으로 당근 케이크를 구워볼까 고민 중이에요!",
+        "비 오는 날엔 따뜻한 버섯 수프랑 갓 구운 빵이 최고죠.",
+      ],
+      stories: [
+        {
+          level: 1,
+          title: "새벽 5시의 오븐 불빛",
+          body: "해든 마을에서 가장 먼저 불이 켜지는 곳은 소라의 베이커리입니다. 골목 끝까지 버터 향이 퍼집니다.",
+        },
+        {
+          level: 2,
+          title: "비밀 레시피 노트",
+          body: "소라의 앞치마 주머니에는 이웃들이 알려준 제철 재료 조합이 빼곡히 적힌 작은 수첩이 들어 있습니다.",
+        },
+        {
+          level: 3,
+          title: "해든 마을의 작은 축제 티타임",
+          body: "언젠가 광장 축제 날 마을 주민 모두에게 무료로 빵과 커피를 대접하는 것이 소라의 오랜 소원입니다.",
+        },
+      ],
+    },
+    {
+      id: "92000000-0000-4000-8000-000000000003",
+      key: "npc.minjae",
+      name: "민재",
+      role: "버거 골목 셰프",
+      location_label: "버거 골목 가게 앞",
+      favorite_assets: ["ITEM_FISH", "ITEM_FISH_STEW", "ITEM_MUSHROOM_SOUP"],
+      greeting: "지글지글! 오늘 패티 굽기가 완벽한데요? 한 입 드셔보실래요?",
+      talk_lines: [
+        "강변 낚시터에서 갓 잡은 생선으로 만든 피시 버거, 다음 신메뉴로 어떨까요?",
+        "현실에서 맛있는 버거를 먹고 오면 여기 마을에서도 힘이 펄펄 난다던데요!",
+        "요리는 타이밍이 생명이에요. 주방 미니게임에서 PERFECT 띄우면 손맛이 끝내주죠!",
+      ],
+      stories: [
+        {
+          level: 1,
+          title: "버거 골목의 불판",
+          body: "민재는 현실과 마을을 잇는 맛있는 한 끼를 만들고 싶어 버거 골목에 작은 주방을 열었습니다.",
+        },
+        {
+          level: 2,
+          title: "공동 식탁의 단골 요리사",
+          body: "혼자 먹는 밥보다 여럿이 둘러앉아 먹는 식사가 XP도 기분도 두 배라는 걸 민재는 잘 알고 있습니다.",
+        },
+        {
+          level: 3,
+          title: "전설의 해든 시그니처 버거",
+          body: "당신과 함께 연구한 솔숲 버섯 소스가 들어간 해든 시그니처 버거가 마을 명물이 되었습니다!",
+        },
+      ],
+    },
+    {
+      id: "92000000-0000-4000-8000-000000000004",
+      key: "npc.haneul",
+      name: "하늘",
+      role: "광장 & 해변 안내인",
+      location_label: "해든 광장 분수 옆",
+      favorite_assets: ["ITEM_SHELL", "ITEM_TABLE", "ITEM_CHAIR"],
+      greeting: "오늘 해든 마을 바람이 참 부드럽네요! 해변 산책로도 다녀오셨나요?",
+      talk_lines: [
+        "노을 질 때 해변 산책로에 가면 모래사장이 주황빛으로 반짝여서 정말 예뻐요.",
+        "마을 광장에서 스페이스바를 눌러 깡총 뛰어보세요! 기분이 한결 가벼워질 거예요.",
+        "이웃집 방명록에 따뜻한 한 줄을 남기면 마을 전체가 환해지는 기분이 들어요.",
+      ],
+      stories: [
+        {
+          level: 1,
+          title: "해든 마을 지도를 그리다",
+          body: "하늘은 광장에서 동쪽 솔숲과 남쪽 해변까지 이어지는 산책길을 직접 표지판으로 이어 놓았습니다.",
+        },
+        {
+          level: 2,
+          title: "조개 껍데기에 담긴 파도 소리",
+          body: "해변에서 주운 조개를 귀에 대면, 해든 마을이 처음 생겼던 날의 잔잔한 파도 소리가 들린다고 합니다.",
+        },
+        {
+          level: 3,
+          title: "우리 모두의 해든 마을",
+          body: "하늘은 당신이 마을에 들어온 뒤로 광장에 웃음소리가 훨씬 많아졌다며 진심으로 고마워합니다.",
+        },
+      ],
+    },
+  ];
+
+  private computeNpcLevel(affinity: number): number {
+    if (affinity >= 70) return 3;
+    if (affinity >= 30) return 2;
+    return 1;
+  }
+
+  private buildNpcDto(
+    def: (typeof InMemoryMockApiAdapter.NPC_CATALOG)[number],
+    day: string
+  ): import("./types").NpcSummary {
+    const affinity = this.npcAffinity.get(def.id) ?? 0;
+    const level = this.computeNpcLevel(affinity);
+    const hearts = Math.min(5, Math.floor(affinity / 20));
+    return {
+      id: def.id,
+      key: def.key,
+      name: def.name,
+      role: def.role,
+      location_label: def.location_label,
+      affinity,
+      level,
+      max_level: 3,
+      hearts,
+      talked_today: this.npcTalkedDay.get(def.id) === day,
+      gifted_today: this.npcGiftedDay.get(def.id) === day,
+      favorite_assets: [...def.favorite_assets],
+      greeting: def.greeting,
+      story_chapters: def.stories.map((s) => ({
+        level: s.level,
+        title: s.title,
+        body: level >= s.level ? s.body : `호감도 Lv.${s.level} 달성 시 이야기가 열립니다.`,
+        unlocked: level >= s.level,
+      })),
+    };
+  }
+
+  async listNpcs(): Promise<import("./types").NpcListPage> {
+    const day = this.getKstDayKey(this.now());
+    return this.clone({
+      day,
+      items: InMemoryMockApiAdapter.NPC_CATALOG.map((def) =>
+        this.buildNpcDto(def, day)
+      ),
+    });
+  }
+
+  async talkToNpc(
+    npcId: string,
+    opts?: WriteOptions
+  ): Promise<import("./types").NpcTalkResult> {
+    return this.withIdempotency("talkToNpc", { npcId }, opts, () => {
+      const def = InMemoryMockApiAdapter.NPC_CATALOG.find(
+        (n) => n.id === npcId || n.key === npcId
+      );
+      if (!def) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "주민을 찾을 수 없습니다.",
+        });
+      }
+      const day = this.getKstDayKey(this.now());
+      if (this.npcTalkedDay.get(def.id) === day) {
+        throw new ApiClientError(409, {
+          code: "already_talked_today",
+          message: `${def.name}님과는 오늘 이미 인사를 나눴습니다.`,
+        });
+      }
+
+      const prev = this.npcAffinity.get(def.id) ?? 0;
+      const gained = 10;
+      this.npcAffinity.set(def.id, prev + gained);
+      this.npcTalkedDay.set(def.id, day);
+      this.recordSkillXp("community", 5);
+
+      const lineIdx = Math.floor((prev / 10) % def.talk_lines.length);
+      return {
+        npc: this.buildNpcDto(def, day),
+        affinity_gained: gained,
+        dialogue: def.talk_lines[lineIdx],
+        reward_xp: 5,
+      };
+    });
+  }
+
+  async giftToNpc(
+    npcId: string,
+    body: import("./types").NpcGiftRequest,
+    opts?: WriteOptions
+  ): Promise<import("./types").NpcGiftResult> {
+    return this.withIdempotency("giftToNpc", { npcId, body }, opts, () => {
+      const def = InMemoryMockApiAdapter.NPC_CATALOG.find(
+        (n) => n.id === npcId || n.key === npcId
+      );
+      if (!def) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "주민을 찾을 수 없습니다.",
+        });
+      }
+      if (!body.asset || body.quantity !== 1) {
+        throw new ApiClientError(422, {
+          code: "invalid_gift_quantity",
+          message: "선물은 1개 단위로만 전달할 수 있습니다.",
+        });
+      }
+      const day = this.getKstDayKey(this.now());
+      if (this.npcGiftedDay.get(def.id) === day) {
+        throw new ApiClientError(409, {
+          code: "already_gifted_today",
+          message: `${def.name}님께는 오늘 이미 선물을 드렸습니다.`,
+        });
+      }
+
+      const inv = this.balances.get(body.asset);
+      if (!inv || inv.total < 1) {
+        throw new ApiClientError(422, {
+          code: "insufficient_inventory",
+          message: "선물할 아이템이 인벤토리에 부족합니다.",
+        });
+      }
+
+      const journalId = createIdempotencyKey();
+      this.adjustItem(body.asset, -1, journalId);
+
+      const isFavorite = def.favorite_assets.includes(body.asset);
+      const gained = isFavorite ? 25 : 10;
+      const xp = isFavorite ? 10 : 5;
+      this.npcAffinity.set(def.id, (this.npcAffinity.get(def.id) ?? 0) + gained);
+      this.npcGiftedDay.set(def.id, day);
+      this.recordSkillXp("community", xp);
+
+      return {
+        npc: this.buildNpcDto(def, day),
+        affinity_gained: gained,
+        is_favorite: isFavorite,
+        reaction: isFavorite
+          ? `와!! 제가 제일 좋아하는 거예요! 정말 고마워요! (+${gained} ♥)`
+          : `따뜻한 마음 정말 감사해요. 소중히 간직할게요! (+${gained} ♥)`,
+        reward_xp: xp,
+      };
+    });
+  }
 }

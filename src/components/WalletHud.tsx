@@ -18,6 +18,7 @@ export type ActiveModalKind =
   | "flea-market"
   | "neighbor-visits"
   | "codex"
+  | "npc"
   | "coupons"
   | "quests"
   | "profile"
@@ -187,6 +188,13 @@ export function WalletHud({
           className="rounded-xl border border-amber-400 bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-950 shadow-xs transition hover:bg-amber-200"
         >
           📖 마을 도감
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenModal("npc")}
+          className="rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-900 shadow-xs transition hover:bg-rose-100"
+        >
+          💬 마을 주민
         </button>
         <button
           type="button"

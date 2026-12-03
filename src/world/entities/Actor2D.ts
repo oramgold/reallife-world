@@ -17,6 +17,9 @@ const PLAYER_SPEED_PX_PER_SEC = TILE_SIZE * 4.5; // ~216 logical px/sec (~222ms/
 const WALK_BOB_SPEED_RAD = 14.0;
 const WALK_BOB_PX = 1.6;
 const PLAYER_SHADOW_SCALE = ATLAS_DISPLAY_SCALE * 0.35;
+const JUMP_INITIAL_VELOCITY = 220; // logical px/sec upward
+const JUMP_GRAVITY = 860; // logical px/sec^2 downward
+const LANDING_SQUASH_DURATION_SEC = 0.14;
 
 export function resolveFacing2D(
   dx: number,
@@ -39,6 +42,11 @@ export class PlayerActor2D {
   private facing: FacingDir2D;
   private path: TileCoord[] = [];
   private walkPhase = 0;
+
+  /** Cozy hop/jump physics state */
+  private jumpZ = 0;
+  private jumpVz = 0;
+  private landingSquashTimer = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -63,7 +71,20 @@ export class PlayerActor2D {
       .setOrigin(anchor.originX, anchor.originY)
       .setScale(ATLAS_DISPLAY_SCALE);
 
-    this.syncVisual(0, 1);
+    this.syncVisual(0, 1, 1);
+  }
+
+  /** Trigger a playful hop if currently grounded. Returns true if jump started. */
+  jump(): boolean {
+    if (this.jumpZ > 0.5 || this.jumpVz > 0) return false;
+    this.jumpVz = JUMP_INITIAL_VELOCITY;
+    this.jumpZ = 0.6;
+    this.landingSquashTimer = 0;
+    return true;
+  }
+
+  isAirborne(): boolean {
+    return this.jumpZ > 0.1 || this.jumpVz > 0;
   }
 
   setPath(path: TileCoord[]): void {
@@ -79,12 +100,15 @@ export class PlayerActor2D {
     const foot = tileToActorFoot(tx, ty);
     this.x = foot.x;
     this.y = foot.y;
+    this.jumpZ = 0;
+    this.jumpVz = 0;
+    this.landingSquashTimer = 0;
     if (facing) {
       this.facing = facing;
       this.applyFacing();
     }
     this.walkPhase = 0;
-    this.syncVisual(0, 1);
+    this.syncVisual(0, 1, 1);
   }
 
   getTile(): TileCoord {
@@ -110,7 +134,8 @@ export class PlayerActor2D {
   update(
     deltaMs: number,
     inputDir: { dx: number; dy: number },
-    isWalkable: (tx: number, ty: number) => boolean
+    isWalkable: (tx: number, ty: number) => boolean,
+    onLand?: () => void
   ): boolean {
     const dt = Math.min(deltaMs, 50) / 1000;
     let moved = false;
@@ -171,26 +196,78 @@ export class PlayerActor2D {
       moved = true;
     }
 
+    // Update jump parabolic arc
+    let visualDirty = false;
+    if (this.jumpZ > 0 || this.jumpVz > 0) {
+      this.jumpZ += this.jumpVz * dt;
+      this.jumpVz -= JUMP_GRAVITY * dt;
+      if (this.jumpZ <= 0) {
+        this.jumpZ = 0;
+        this.jumpVz = 0;
+        this.landingSquashTimer = LANDING_SQUASH_DURATION_SEC;
+        onLand?.();
+      }
+      visualDirty = true;
+    } else if (this.landingSquashTimer > 0) {
+      this.landingSquashTimer = Math.max(0, this.landingSquashTimer - dt);
+      visualDirty = true;
+    }
+
     if (moved) {
       this.facing = resolveFacing2D(moveDx, moveDy, this.facing);
       this.applyFacing();
-      this.walkPhase += WALK_BOB_SPEED_RAD * dt;
-      const bounce = Math.abs(Math.sin(this.walkPhase));
-      this.syncVisual(-bounce * WALK_BOB_PX, 1 - bounce * 0.03);
+      if (!this.isAirborne()) {
+        this.walkPhase += WALK_BOB_SPEED_RAD * dt;
+      }
+      visualDirty = true;
     } else if (this.walkPhase !== 0) {
       this.walkPhase = 0;
-      this.syncVisual(0, 1);
+      visualDirty = true;
+    }
+
+    if (visualDirty) {
+      const bounce = this.isAirborne() ? 0 : Math.abs(Math.sin(this.walkPhase));
+      const bobY = -bounce * WALK_BOB_PX - this.jumpZ;
+
+      let scaleMultX = 1;
+      let scaleMultY = 1 - bounce * 0.03;
+
+      if (this.isAirborne()) {
+        // Gentle stretch upward during takeoff & falling
+        const stretch = Math.min(0.11, Math.abs(this.jumpVz) / 2200);
+        scaleMultX = 1 - stretch * 0.55;
+        scaleMultY = 1 + stretch;
+      } else if (this.landingSquashTimer > 0) {
+        // Cozy elastic squash on landing
+        const t = this.landingSquashTimer / LANDING_SQUASH_DURATION_SEC;
+        const squash = Math.sin(t * Math.PI) * 0.14;
+        scaleMultX = 1 + squash * 0.8;
+        scaleMultY = 1 - squash;
+      }
+
+      this.syncVisual(bobY, scaleMultX, scaleMultY);
     }
 
     return moved;
   }
 
-  private syncVisual(bobY: number, scaleMultY: number): void {
+  private syncVisual(
+    bobY: number,
+    scaleMultX: number,
+    scaleMultY: number
+  ): void {
+    const heightRatio = Math.min(1, this.jumpZ / 34);
+    const shadowScale = PLAYER_SHADOW_SCALE * (1 - heightRatio * 0.34);
     this.shadow.setPosition(this.x, this.y);
+    this.shadow.setScale(shadowScale);
+    this.shadow.setAlpha(0.42 * (1 - heightRatio * 0.45));
     this.shadow.setDepth(this.y - 0.1);
 
     this.sprite.setPosition(this.x, this.y + bobY);
-    this.sprite.setScale(ATLAS_DISPLAY_SCALE, ATLAS_DISPLAY_SCALE * scaleMultY);
+    this.sprite.setScale(
+      ATLAS_DISPLAY_SCALE * scaleMultX,
+      ATLAS_DISPLAY_SCALE * scaleMultY
+    );
     this.sprite.setDepth(this.y);
   }
 }
@@ -342,5 +419,96 @@ export class VillageDog2D {
     this.shadow.setDepth(this.y - 0.1);
     this.sprite.setPosition(this.x, this.y + bobY);
     this.sprite.setDepth(this.y);
+  }
+}
+
+export interface VillageNpcConfig {
+  key: string;
+  name: string;
+  role: string;
+  tx: number;
+  ty: number;
+  facing?: FacingDir2D;
+  tint?: number;
+}
+
+/**
+ * Cozy villager NPC standing in Haedeun Town Plaza.
+ * Uses the single world2d atlas with a gentle breathing bob and crisp floating name badge.
+ */
+export class VillageNpc2D {
+  readonly key: string;
+  readonly name: string;
+  readonly role: string;
+  readonly sprite: Phaser.GameObjects.Image;
+  readonly shadow: Phaser.GameObjects.Image;
+  readonly label: Phaser.GameObjects.Text;
+
+  private readonly x: number;
+  private readonly y: number;
+  private idlePhase: number;
+
+  constructor(scene: Phaser.Scene, cfg: VillageNpcConfig) {
+    this.key = cfg.key;
+    this.name = cfg.name;
+    this.role = cfg.role;
+    this.idlePhase = Math.random() * Math.PI * 2;
+
+    const foot = tileToActorFoot(cfg.tx, cfg.ty);
+    this.x = foot.x;
+    this.y = foot.y;
+
+    this.shadow = scene.add
+      .image(this.x, this.y, WORLD_ATLAS_KEY, "fx_soft_shadow")
+      .setOrigin(0.5, 0.5)
+      .setScale(PLAYER_SHADOW_SCALE)
+      .setAlpha(0.36)
+      .setDepth(this.y - 0.1);
+
+    const frame = cfg.facing ?? "char_down";
+    const anchor = WORLD2D_FRAMES[frame];
+    this.sprite = scene.add
+      .image(this.x, this.y, WORLD_ATLAS_KEY, frame)
+      .setOrigin(anchor.originX, anchor.originY)
+      .setScale(ATLAS_DISPLAY_SCALE)
+      .setDepth(this.y);
+
+    if (cfg.tint) {
+      this.sprite.setTint(cfg.tint);
+    }
+
+    this.label = scene.add
+      .text(this.x, this.y - 58, `💬 ${cfg.name}`, {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "10px",
+        fontStyle: "bold",
+        color: "#3f2818",
+        backgroundColor: "#fffaf0e6",
+        padding: { x: 5, y: 2 },
+      })
+      .setOrigin(0.5, 1)
+      .setResolution(2)
+      .setDepth(this.y + 10);
+  }
+
+  getPosition(): { x: number; y: number } {
+    return { x: this.x, y: this.y };
+  }
+
+  hitTest(worldX: number, worldY: number): boolean {
+    const dx = worldX - this.x;
+    const dy = worldY - (this.y - 24);
+    return Math.abs(dx) <= 22 && Math.abs(dy) <= 30;
+  }
+
+  update(deltaMs: number): void {
+    const dt = Math.min(deltaMs, 50) / 1000;
+    this.idlePhase += dt * 2.4;
+    const breathe = Math.sin(this.idlePhase) * 0.015;
+    this.sprite.setScale(
+      ATLAS_DISPLAY_SCALE * (1 - breathe * 0.4),
+      ATLAS_DISPLAY_SCALE * (1 + breathe)
+    );
+    this.label.setPosition(this.x, this.y - 58 + Math.sin(this.idlePhase) * 1.2);
   }
 }

@@ -33,6 +33,14 @@ import {
 import { BASE_ZOOM, MAX_ACTIVE_PARTICLES } from "@/world/config/worldConstants";
 import type { RoomId } from "@/world/maps/interiors";
 import type { OutdoorZoneId } from "@/world/maps/villageMap";
+import {
+  getAtmosphereVisuals,
+  getNextTimeOfDay,
+  getNextWeather,
+  resolveRealtimeTimeOfDay,
+  type TimeOfDay,
+  type WeatherKind,
+} from "@/world/systems/atmosphere";
 import { ActivityModal, type ActivityTab } from "./ActivityModal";
 import { AuthLoginModal } from "./AuthLoginModal";
 import { CodexModal } from "./CodexModal";
@@ -41,6 +49,7 @@ import { FleaMarketModal } from "./FleaMarketModal";
 import { GatherWoodModal } from "./GatherWoodModal";
 import { KitchenDiningModal } from "./KitchenDiningModal";
 import { NeighborVisitsModal } from "./NeighborVisitsModal";
+import { NpcModal } from "./NpcModal";
 import { OrderBoardModal } from "./OrderBoardModal";
 import { PetModal } from "./PetModal";
 import { ProfileModal } from "./ProfileModal";
@@ -141,6 +150,11 @@ export function WorldCanvas() {
 
   const [activeModal, setActiveModal] = useState<ActiveModalKind>(null);
   const [guestbookSpaceId, setGuestbookSpaceId] = useState<string | null>(null);
+  const [selectedNpcKey, setSelectedNpcKey] = useState<string | null>(null);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() =>
+    resolveRealtimeTimeOfDay()
+  );
+  const [weather, setWeather] = useState<WeatherKind>("clear");
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
   const [gatherings, setGatherings] = useState<Gathering[]>([]);
@@ -154,6 +168,26 @@ export function WorldCanvas() {
   // My Home Decorate Mode UI state
   const [selectedFurniture, setSelectedFurniture] = useState<string>("ITEM_TABLE");
   const [decorateNotice, setDecorateNotice] = useState<string | null>(null);
+
+  const atmosphereVisuals = useMemo(
+    () => getAtmosphereVisuals(timeOfDay, weather),
+    [timeOfDay, weather]
+  );
+
+  useEffect(() => {
+    bridgeRef.current?.sendCommand({
+      type: "setAtmosphere",
+      timeOfDay,
+      weather,
+    });
+  }, [timeOfDay, weather]);
+
+  useEffect(() => {
+    bridgeRef.current?.sendCommand({
+      type: "setInputBlocked",
+      blocked: activeModal !== null,
+    });
+  }, [activeModal]);
 
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
@@ -332,6 +366,9 @@ export function WorldCanvas() {
 
     const unsubscribeInteraction = bridge.onInteraction((event) => {
       if (event.kind === "activity") {
+        if (event.activity === "npc") {
+          setSelectedNpcKey(event.npcKey ?? null);
+        }
         setActiveModal(event.activity);
       } else if (event.kind === "roomEntered") {
         void (async () => {
@@ -585,20 +622,44 @@ export function WorldCanvas() {
         )}
       </div>
 
-      {/* Top-Right: 60fps Telemetry HUD + Collapsible Mini Quest Tracker */}
+      {/* Top-Right: Day/Night & Weather Chips + 60fps Telemetry HUD + Collapsible Mini Quest Tracker */}
       <div className="pointer-events-none absolute top-3 right-3 flex flex-col items-end gap-2">
-        <button
-          type="button"
-          onClick={() => setShowPerfPanel((v) => !v)}
-          className="pointer-events-auto flex items-center gap-2 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-3 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
-        >
-          <span
-            className={`rounded-full px-2 py-0.5 font-mono text-[11px] ${fpsColor}`}
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          {!isInterior && (
+            <>
+              <button
+                type="button"
+                onClick={() => setTimeOfDay((cur) => getNextTimeOfDay(cur))}
+                className="flex items-center gap-1 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-2.5 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
+                title="클릭하여 아침 / 오후 / 노을 / 밤 전환"
+              >
+                <span>{atmosphereVisuals.timeEmoji}</span>
+                <span>{atmosphereVisuals.timeLabel}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setWeather((cur) => getNextWeather(cur))}
+                className="flex items-center gap-1 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-2.5 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
+                title="클릭하여 맑음 / 산들바람 / 보슬비 전환"
+              >
+                <span>{atmosphereVisuals.weatherEmoji}</span>
+                <span>{atmosphereVisuals.weatherLabel}</span>
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowPerfPanel((v) => !v)}
+            className="flex items-center gap-2 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-3 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
           >
-            {telemetry.fps} FPS
-          </span>
-          <span>{showPerfPanel ? "성능 숨기기" : "성능 보기"}</span>
-        </button>
+            <span
+              className={`rounded-full px-2 py-0.5 font-mono text-[11px] ${fpsColor}`}
+            >
+              {telemetry.fps} FPS
+            </span>
+            <span>{showPerfPanel ? "성능 숨기기" : "성능 보기"}</span>
+          </button>
+        </div>
 
         {showPerfPanel && (
           <div className="pointer-events-auto w-56 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/92 p-3 text-[11px] text-[#593e2a] shadow-sm backdrop-blur-xs">
@@ -721,7 +782,7 @@ export function WorldCanvas() {
 
       {/* Bottom-Left: Minimal Controls Guide */}
       <div className="pointer-events-none absolute bottom-3 left-3 hidden rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/88 px-3 py-1.5 text-[11px] text-[#6d5038] shadow-xs sm:block">
-        WASD/방향키·클릭 이동 · 건물 문 앞/클릭 실내 입장 · 텃밭/낚시터/자전거/노점 클릭 활동
+        WASD/방향키·클릭 이동 · Space 점프 · 건물 문/주민 클릭 상호작용 · 텃밭/낚시터/자전거 활동
       </div>
 
       {/* Bottom-Right: Camera Controls */}
@@ -883,6 +944,20 @@ export function WorldCanvas() {
             await refreshPlayerState();
           }}
           onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "npc" && (
+        <NpcModal
+          api={api}
+          inventory={inventory}
+          initialNpcKey={selectedNpcKey}
+          onAffinityCelebration={(msg) => triggerCelebration(msg)}
+          onStateChanged={refreshPlayerState}
+          onClose={() => {
+            setSelectedNpcKey(null);
+            setActiveModal(null);
+          }}
         />
       )}
 

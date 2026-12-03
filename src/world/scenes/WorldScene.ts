@@ -32,7 +32,12 @@ import {
   worldToTile,
   type CullableBounds,
 } from "../engine/orthoMath";
-import { PlayerActor2D, VillageDog2D } from "../entities/Actor2D";
+import {
+  PlayerActor2D,
+  VillageDog2D,
+  VillageNpc2D,
+  type VillageNpcConfig,
+} from "../entities/Actor2D";
 import type { RoomId } from "../maps/interiors";
 import {
   HAEDEUN_VILLAGE_2D,
@@ -42,6 +47,12 @@ import {
   type OutdoorZoneId,
   type PortalPlacement,
 } from "../maps/villageMap";
+import {
+  getAtmosphereVisuals,
+  resolveRealtimeTimeOfDay,
+  type TimeOfDay,
+  type WeatherKind,
+} from "../systems/atmosphere";
 
 interface RenderedProp2D {
   placement: MapObjectPlacement;
@@ -67,6 +78,45 @@ const DRAG_THRESHOLD_PX = 8;
 const FADE_MS = 180;
 const DOOR_COOLDOWN_MS = 700;
 
+const HAEDEUN_NPCS: VillageNpcConfig[] = [
+  {
+    key: "npc.doyun",
+    name: "도윤",
+    role: "목공방 장인",
+    tx: 10,
+    ty: 6,
+    facing: "char_down",
+    tint: 0xfce4c4,
+  },
+  {
+    key: "npc.sora",
+    name: "소라",
+    role: "베이커리 & 카페 사장",
+    tx: 17,
+    ty: 6,
+    facing: "char_down",
+    tint: 0xffdfe6,
+  },
+  {
+    key: "npc.minjae",
+    name: "민재",
+    role: "버거 골목 셰프",
+    tx: 10,
+    ty: 12,
+    facing: "char_up",
+    tint: 0xffe5d4,
+  },
+  {
+    key: "npc.haneul",
+    name: "하늘",
+    role: "광장 & 해변 안내인",
+    tx: 17,
+    ty: 12,
+    facing: "char_up",
+    tint: 0xdcf5ff,
+  },
+];
+
 export class WorldScene extends Phaser.Scene {
   private mapDef: OutdoorMap2D = HAEDEUN_VILLAGE_2D;
   private spawnOverride?: { tx: number; ty: number };
@@ -81,9 +131,16 @@ export class WorldScene extends Phaser.Scene {
 
   private player!: PlayerActor2D;
   private dog!: VillageDog2D;
+  private npcs: VillageNpc2D[] = [];
   private hoverCursor!: Phaser.GameObjects.Image;
   private targetCursor!: Phaser.GameObjects.Image;
   private sparkleEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private weatherEmitter?: Phaser.GameObjects.Particles.ParticleEmitter;
+  private atmosphereOverlay?: Phaser.GameObjects.Rectangle;
+  private lampGlows: Phaser.GameObjects.Arc[] = [];
+  private currentTimeOfDay: TimeOfDay = resolveRealtimeTimeOfDay();
+  private currentWeather: WeatherKind = "clear";
+  private weatherEmitAccumMs = 0;
 
   private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd?: {
@@ -92,6 +149,8 @@ export class WorldScene extends Phaser.Scene {
     S: Phaser.Input.Keyboard.Key;
     D: Phaser.Input.Keyboard.Key;
   };
+  private spaceKey?: Phaser.Input.Keyboard.Key;
+  private inputBlocked = false;
 
   private bridge?: WorldEventBridge;
   private unsubscribeCommand?: () => void;
@@ -313,6 +372,13 @@ export class WorldScene extends Phaser.Scene {
     const dogTx = adopted ? Math.max(1, spawn.tx - 1) : this.mapDef.dogSpawn.tx;
     const dogTy = adopted ? spawn.ty : this.mapDef.dogSpawn.ty;
     this.dog = new VillageDog2D(this, dogTx, dogTy, adopted);
+
+    this.npcs = [];
+    if (this.mapDef.id === "haedeun-town-2d") {
+      for (const cfg of HAEDEUN_NPCS) {
+        this.npcs.push(new VillageNpc2D(this, cfg));
+      }
+    }
   }
 
   private buildCursorsAndFx(): void {
@@ -343,11 +409,82 @@ export class WorldScene extends Phaser.Scene {
       emitting: false,
     });
     this.sparkleEmitter.setDepth(99999);
+
+    // Lightweight Day/Night & Weather ambience (0 extra atlas swaps, capped particles)
+    this.weatherEmitter = this.add.particles(0, 0, WORLD_ATLAS_KEY, {
+      frame: "fx_sparkle",
+      speedX: { min: -24, max: -10 },
+      speedY: { min: 65, max: 115 },
+      scale: { start: 0.35 * ATLAS_DISPLAY_SCALE, end: 0.15 * ATLAS_DISPLAY_SCALE },
+      alpha: { start: 0.7, end: 0 },
+      lifespan: 750,
+      maxAliveParticles: 10,
+      emitting: false,
+    });
+    this.weatherEmitter.setDepth(91000);
+
+    // Warm plaza lanterns / building window glow circles (visible at sunset & night)
+    this.lampGlows = [];
+    const lampTiles =
+      this.mapDef.id === "haedeun-town-2d"
+        ? [
+            { tx: 9, ty: 6 },
+            { tx: 18, ty: 6 },
+            { tx: 9, ty: 12 },
+            { tx: 18, ty: 12 },
+            { tx: 13, ty: 9 },
+          ]
+        : [{ tx: this.mapDef.spawn.tx, ty: this.mapDef.spawn.ty }];
+    for (const lt of lampTiles) {
+      const c = tileToWorldCenter(lt.tx, lt.ty);
+      const halo = this.add
+        .circle(c.x, c.y - 10, 58, 0xffd27d, 0)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(89500);
+      this.lampGlows.push(halo);
+    }
+
+    const cam = this.cameras.main;
+    this.atmosphereOverlay = this.add
+      .rectangle(cam.width / 2, cam.height / 2, cam.width * 2, cam.height * 2, 0xffffff, 0)
+      .setScrollFactor(0)
+      .setDepth(90000);
+
+    const savedAtmo = this.registry.get("atmosphere") as
+      | { timeOfDay: TimeOfDay; weather: WeatherKind }
+      | undefined;
+    if (savedAtmo) {
+      this.currentTimeOfDay = savedAtmo.timeOfDay;
+      this.currentWeather = savedAtmo.weather;
+    }
+    this.applyAtmosphereVisuals();
+  }
+
+  private applyAtmosphereVisuals(): void {
+    const vis = getAtmosphereVisuals(this.currentTimeOfDay, this.currentWeather);
+    if (this.atmosphereOverlay) {
+      this.atmosphereOverlay.setFillStyle(vis.tintColor, vis.tintAlpha);
+    }
+    for (const halo of this.lampGlows) {
+      halo.setAlpha(vis.lampAlpha * 0.32);
+    }
+    if (this.weatherEmitter) {
+      if (vis.ambientKind === "rain") {
+        this.weatherEmitter.setParticleTint(0x9bd3ff);
+      } else if (vis.ambientKind === "petals") {
+        this.weatherEmitter.setParticleTint(0xffcfe0);
+      }
+    }
   }
 
   private handleScaleResize = (): void => {
     if (!this.scene.isActive("WorldScene")) return;
-    this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
+    const cam = this.cameras.main;
+    cam.setZoom(this.logicalZoom * this.getDpr());
+    if (this.atmosphereOverlay) {
+      this.atmosphereOverlay.setPosition(cam.width / 2, cam.height / 2);
+      this.atmosphereOverlay.setSize(cam.width * 2, cam.height * 2);
+    }
     this.runViewportCulling();
   };
 
@@ -364,15 +501,25 @@ export class WorldScene extends Phaser.Scene {
     this.scale.on("resize", this.handleScaleResize);
   }
 
+  private isDomInputFocused(): boolean {
+    if (typeof document === "undefined") return false;
+    const tag = document.activeElement?.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  }
+
   private setupInput(): void {
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
       this.wasd = {
-        W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
-        A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
-        S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
-        D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+        W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W, false),
+        A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A, false),
+        S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S, false),
+        D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D, false),
       };
+      this.spaceKey = this.input.keyboard.addKey(
+        Phaser.Input.Keyboard.KeyCodes.SPACE,
+        false
+      );
     }
 
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
@@ -386,7 +533,12 @@ export class WorldScene extends Phaser.Scene {
       const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       const tile = worldToTile(worldPoint.x, worldPoint.y);
 
-      if (this.dog.hitTest(worldPoint.x, worldPoint.y)) {
+      const hoveredNpc = this.npcs.find((n) =>
+        n.hitTest(worldPoint.x, worldPoint.y)
+      );
+      if (hoveredNpc) {
+        this.hoveredLabel = `💬 ${hoveredNpc.name} (${hoveredNpc.role}) — 클릭해서 대화/선물`;
+      } else if (this.dog.hitTest(worldPoint.x, worldPoint.y)) {
         this.hoveredLabel = this.isPetAdopted()
           ? "반려견 (클릭하여 밥 주기 · 쓰다듬기 · 산책)"
           : "마을 강아지 (클릭하여 입양하기)";
@@ -435,6 +587,22 @@ export class WorldScene extends Phaser.Scene {
       }
 
       const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+
+      // Clicking a village NPC opens the NPC Affinity & Story modal
+      const clickedNpc = this.npcs.find((n) =>
+        n.hitTest(worldPoint.x, worldPoint.y)
+      );
+      if (clickedNpc && this.bridge) {
+        const pos = clickedNpc.getPosition();
+        this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 24, 5);
+        this.bridge.emitInteraction({
+          kind: "activity",
+          activity: "npc",
+          npcKey: clickedNpc.key,
+          label: clickedNpc.name,
+        });
+        return;
+      }
 
       // Clicking the village dog opens the Pet Companion modal
       if (this.dog.hitTest(worldPoint.x, worldPoint.y) && this.bridge) {
@@ -592,6 +760,17 @@ export class WorldScene extends Phaser.Scene {
         width: cmd.width,
         height: cmd.height,
       });
+    } else if (cmd.type === "setAtmosphere") {
+      this.currentTimeOfDay = cmd.timeOfDay;
+      this.currentWeather = cmd.weather;
+      this.registry.set("atmosphere", {
+        timeOfDay: cmd.timeOfDay,
+        weather: cmd.weather,
+      });
+      this.applyAtmosphereVisuals();
+    } else if (cmd.type === "setInputBlocked") {
+      this.inputBlocked = cmd.blocked;
+      this.registry.set("inputBlocked", cmd.blocked);
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
@@ -610,6 +789,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private readKeyboardDir(): { dx: number; dy: number } {
+    if (this.inputBlocked || this.isDomInputFocused()) {
+      return { dx: 0, dy: 0 };
+    }
     let dx = 0;
     let dy = 0;
     if (this.cursors?.left.isDown || this.wasd?.A.isDown) dx -= 1;
@@ -636,6 +818,7 @@ export class WorldScene extends Phaser.Scene {
 
   private emitTelemetry(deltaMs: number): void {
     if (!this.bridge) return;
+    const weatherAlive = this.weatherEmitter?.getAliveParticleCount() ?? 0;
     this.bridge.emitTelemetry({
       locationKind: "outdoor",
       locationId: this.mapDef.id,
@@ -649,7 +832,8 @@ export class WorldScene extends Phaser.Scene {
       frameTimeMs: Number(deltaMs.toFixed(1)),
       visibleProps: this.visibleProps,
       totalProps: this.props.length,
-      activeParticles: this.sparkleEmitter.getAliveParticleCount(),
+      activeParticles:
+        this.sparkleEmitter.getAliveParticleCount() + weatherAlive,
       playerTile: this.player.getTile(),
       playerDepth: Math.round(this.player.getDepth()),
       zoom: Number(this.logicalZoom.toFixed(2)),
@@ -664,9 +848,24 @@ export class WorldScene extends Phaser.Scene {
     }
 
     if (!this.isTransitioning) {
+      if (
+        !this.inputBlocked &&
+        !this.isDomInputFocused() &&
+        this.spaceKey &&
+        Phaser.Input.Keyboard.JustDown(this.spaceKey)
+      ) {
+        this.player.jump();
+      }
+
       const dir = this.readKeyboardDir();
-      this.player.update(delta, dir, this.isWalkable);
+      this.player.update(delta, dir, this.isWalkable, () => {
+        const p = this.player.getPosition();
+        this.sparkleEmitter.emitParticleAt(p.x, p.y - 2, 3);
+      });
       this.dog.update(delta, this.isWalkable, this.player.getPosition());
+      for (let i = 0; i < this.npcs.length; i++) {
+        this.npcs[i].update(delta);
+      }
 
       if (this.targetCursor.visible) {
         const p = this.player.getPosition();
@@ -691,6 +890,19 @@ export class WorldScene extends Phaser.Scene {
             });
           }
         }
+      }
+    }
+
+    // Lightweight ambient weather particles (rain / breeze petals)
+    if (this.weatherEmitter && this.currentWeather !== "clear") {
+      const intervalMs = this.currentWeather === "rain" ? 110 : 280;
+      this.weatherEmitAccumMs += delta;
+      if (this.weatherEmitAccumMs >= intervalMs) {
+        this.weatherEmitAccumMs = 0;
+        const view = this.cameras.main.worldView;
+        const rx = view.x + Math.random() * view.width;
+        const ry = view.y + Math.random() * (view.height * 0.45);
+        this.weatherEmitter.emitParticleAt(rx, ry, 1);
       }
     }
 
