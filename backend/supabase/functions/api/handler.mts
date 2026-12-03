@@ -1,17 +1,23 @@
+import type { InternalApi } from "./internal.mts";
 import { z } from "zod";
 import { routes } from "../_shared/routes.mts";
 import type { components } from "../_shared/contract.mts";
 
 export interface RpcArgs {
   op: string;
-  target: string | null;
+  target?: string | null;
   params?: Record<string, unknown>;
   body?: Record<string, unknown>;
   request_key?: string;
 }
 export interface Backend {
+  evidenceUploadUrl?(path: string): string;
   authenticate(token: string): Promise<boolean>;
-  rpc(token: string, name: "table_loop_command" | "table_loop_read", args: RpcArgs): Promise<unknown>;
+  rpc(
+    token: string,
+    name: "table_loop_command" | "table_loop_read" | "reward_command" | "reward_read",
+    args: RpcArgs,
+  ): Promise<unknown>;
 }
 export class DatabaseError extends Error {
   constructor(readonly dbCode: string, message: string, readonly retryAfter?: number) {
@@ -40,6 +46,12 @@ const statusByCode: Record<string, number> = {
   invalid_asset: 422,
   invalid_invitee: 422,
   invalid_request: 422,
+  invalid_evidence: 422,
+  invalid_evidence_time: 422,
+  invalid_offer: 422,
+  evidence_already_used: 409,
+  price_changed: 409,
+  offer_unavailable: 409,
   rate_limited: 429,
 };
 function failure(status: number, code: string, retryAfter?: number) {
@@ -57,7 +69,7 @@ const compiled = routes.map((route) => ({
 }));
 const envelope = z.object({ replay: z.boolean(), data: z.unknown(), failure: z.string().nullish() });
 
-export function createHandler(backend: Backend) {
+export function createHandler(backend: Backend, internal?: InternalApi) {
   async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname.replace(/^(?:\/functions\/v1)?\/api(?=\/)/, "");
@@ -65,6 +77,34 @@ export function createHandler(backend: Backend) {
     if (!route) return failure(404, "not_found");
     const token = req.headers.get("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
     try {
+      if (route.auth !== "bearerAuth") {
+        if (!internal) return failure(401, "unauthorized");
+        const raw = await req.text();
+        const identity = await internal.authorize(route.auth, req.headers, raw);
+        if (!identity) return failure(401, "unauthorized");
+        let input: unknown;
+        try {
+          input = JSON.parse(raw);
+        } catch {
+          return failure(422, "invalid_request");
+        }
+        if (route.op === "receivePartnerEvent") {
+          const parsed = route.body.safeParse(input);
+          if (!parsed.success) return failure(422, "invalid_request");
+          await internal.partnerEvent(identity, parsed.data);
+          return new Response(null, { status: 200 });
+        }
+        const parsed = route.body.safeParse(input);
+        if (!parsed.success) return failure(422, "invalid_request");
+        const key = z.guid().safeParse(req.headers.get("Idempotency-Key"));
+        if (!key.success) return failure(422, "invalid_request");
+        if (!parsed.data.merchant_id.trim() || !parsed.data.transaction_id.trim()) {
+          return failure(422, "invalid_request");
+        }
+        return Response.json(route.response.parse(await internal.simulate(parsed.data, key.data)), {
+          status: 201,
+        });
+      }
       if (!token || !await backend.authenticate(token)) return failure(401, "unauthorized");
       const target = route.pattern.exec(path)?.[1] ?? null;
       if (target !== null && !z.guid().safeParse(target).success) return failure(422, "invalid_request");
@@ -73,7 +113,12 @@ export function createHandler(backend: Backend) {
       if (req.method === "GET") {
         const params = route.query.safeParse(Object.fromEntries(url.searchParams));
         if (!params.success) return failure(422, "invalid_request");
-        data = await backend.rpc(token, "table_loop_read", { op: route.op, target, params: params.data });
+        const rewards = ["getClaim", "listClaims", "listCouponOffers", "getRedemption"].includes(route.op);
+        data = await backend.rpc(token, rewards ? "reward_read" : "table_loop_read", {
+          op: route.op,
+          target,
+          params: params.data,
+        });
       } else {
         const key = z.guid().safeParse(req.headers.get("Idempotency-Key"));
         if (!key.success) return failure(422, "invalid_request");
@@ -86,10 +131,11 @@ export function createHandler(backend: Backend) {
         }
         const parsed = route.body.safeParse(input);
         if (!parsed.success) return failure(422, "invalid_request");
+        const rewards = ["createEvidenceUpload", "createClaim", "createRedemption"].includes(route.op);
         const result = envelope.parse(
-          await backend.rpc(token, "table_loop_command", {
+          await backend.rpc(token, rewards ? "reward_command" : "table_loop_command", {
             op: route.op,
-            target,
+            ...(rewards ? {} : { target }),
             body: parsed.data,
             request_key: key.data,
           }),
@@ -97,6 +143,15 @@ export function createHandler(backend: Backend) {
         if (result.failure) throw new DatabaseError("P0001", result.failure);
         status = result.replay ? route.replay : route.first;
         data = result.data;
+        if (route.op === "createEvidenceUpload") {
+          const { object_path, evidence_ref, expires_at } = z.object({
+            object_path: z.string(),
+            evidence_ref: z.guid(),
+            expires_at: z.string(),
+          }).parse(data);
+          if (!backend.evidenceUploadUrl) throw new Error("Missing storage URL");
+          data = { evidence_ref, expires_at, upload_url: backend.evidenceUploadUrl(object_path) };
+        }
       }
       // Do not publish an incomplete settlement or leak internal columns.
       return Response.json(route.response.parse(data), { status });

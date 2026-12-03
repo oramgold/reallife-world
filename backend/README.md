@@ -2,6 +2,10 @@
 
 [게임·DB 설계서와 ERD](docs/world-design.md)에서 마을의 하루, 직업·공간·의뢰, 보상·회수·현실 쿠폰까지 읽을 수 있다. [API 계약 제안](docs/api-contract-proposal.md)은 기존 계약 파일이 없는 상태에서 작성한 검토용 초안이다.
 
+## 현실 행동과 쿠폰
+
+증빙 업로드, 파트너 검증, 적립과 쿠폰 예약·발급을 연결하는 방법을 정리했다. [적용과 검증 안내](docs/pr-claims-coupons-api.md)
+
 ## 식탁 의뢰와 공동 식사
 
 [PR 적용·테스트 안내](docs/pr-table-order-loop.md)와 [공식 v1 API 계약](../docs/api-contract.yaml)에서 현재 서버 구현을 확인할 수 있다. 아래는 ea604d0 시점의 첫 경제 변경 기록이다.

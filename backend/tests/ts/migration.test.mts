@@ -25,6 +25,7 @@ it("backfills legacy SIM_COIN exactly once and enrolls existing users without ch
       await apply("0002_wallet_lots.sql");
       await apply("0003_world_loop.sql");
       await apply("0004_review_limits.sql");
+      await apply("0005_claims_coupons.sql");
       const replay = await db.query("SELECT * FROM economy.accept_simulated_meal($1,$2,$3,$4)", args);
       expect(replay.rows).toEqual(claim.rows);
       expect((await db.query("SELECT remaining::int,redeemable FROM economy.wallet_lots")).rows)
