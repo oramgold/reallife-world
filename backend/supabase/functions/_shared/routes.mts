@@ -2,6 +2,14 @@
 import { z } from "zod";
 import type { operations } from "./contract.mts";
 
+// JSON Schema and PostgreSQL count Unicode code points; JavaScript string.length counts UTF-16 units.
+function boundedText(min: number, max: number) {
+  return z.string().refine(value => {
+    const length = Array.from(value).length;
+    return length >= min && length <= max;
+  });
+}
+
 const Balance = z.strictObject({ asset: z.string(), kind: z.union([z.literal("coin"), z.literal("item"), z.literal("coupon")]), total: z.int(), redeemable: z.int(), escrowed: z.int() });
 
 const Wallet = z.strictObject({ balances: z.array(Balance), cursor: z.string() });
@@ -16,7 +24,7 @@ const Quantity = z.strictObject({ asset: z.string(), quantity: z.int().min(1) })
 
 const Claim = z.strictObject({ id: z.guid(), status: z.union([z.literal("pending_verification"), z.literal("pending_review"), z.literal("approved"), z.literal("rejected"), z.literal("cancelled")]), action: z.string(), accepted_at: z.iso.datetime({ offset: true }), awarded: z.array(Quantity).optional(), effect_ids: z.array(z.guid()).optional(), zero_reason: z.union([z.literal("daily_cap"), z.literal("expired"), z.literal(null)]).nullable().optional(), rules_version: z.int().optional() });
 
-const CreateOrder = z.strictObject({ space_id: z.guid(), action_key: z.string(), target: Quantity, reward: Quantity, expires_at: z.iso.datetime({ offset: true }), note: z.string().max(140).optional() });
+const CreateOrder = z.strictObject({ space_id: z.guid(), action_key: z.string(), target: Quantity, reward: Quantity, expires_at: z.iso.datetime({ offset: true }), note: boundedText(0, 140).optional() });
 
 const OrderStatus = z.union([z.literal("opened"), z.literal("accepted"), z.literal("fulfilled"), z.literal("cancelled"), z.literal("expired")]);
 
@@ -51,6 +59,18 @@ const Pet = z.strictObject({ id: z.guid(), species: z.union([z.literal("dog"), z
 const GrowthHome = z.strictObject({ id: z.guid(), tier: z.int(), width: z.int(), height: z.int(), next_cost: z.strictObject({ coins: z.int(), wood: z.int() }).optional() });
 
 const QuestPage = z.strictObject({ day: z.string(), items: z.array(Quest), xp: z.int(), level: z.int(), skills: z.array(z.strictObject({ skill: z.string(), xp: z.int(), level: z.int() })), pet: Pet.optional(), home: GrowthHome, festival: z.strictObject({ target: z.int(), contributions: z.int(), mine: z.int(), ends_at: z.iso.datetime({ offset: true }) }) });
+
+const ListingStatus = z.union([z.literal("active"), z.literal("sold"), z.literal("cancelled")]);
+
+const MarketListing = z.strictObject({ id: z.guid(), seller_character_id: z.guid(), seller_name: z.string(), space_id: z.guid(), item: Quantity, price: Quantity, fee_bps: z.int().min(0), status: ListingStatus, note: boundedText(0, 80).optional(), created_at: z.iso.datetime({ offset: true }) });
+
+const CreateListing = z.strictObject({ space_id: z.guid(), item: Quantity, price: Quantity, note: boundedText(0, 80).optional() });
+
+const ListingPurchaseResult = z.strictObject({ listing: MarketListing, settlement: z.strictObject({ journal_id: z.guid(), seller_payout: Quantity, fee: z.strictObject({ asset: z.union([z.literal("COIN")]), quantity: z.int().min(0) }), item_received: Quantity }) });
+
+const HomeDirectoryEntry = z.strictObject({ space_id: z.guid(), owner_character_id: z.guid(), owner_name: z.string(), title: z.string(), tier: z.int().min(1), width: z.int().min(1), height: z.int().min(1), furniture_count: z.int().min(0), guestbook_count: z.int().min(0), is_mine: z.boolean() });
+
+const GuestbookEntry = z.strictObject({ id: z.guid(), space_id: z.guid(), author_character_id: z.guid(), author_name: z.string(), message: boundedText(1, 140), created_at: z.iso.datetime({ offset: true }) });
 
 export const routes = [
   { op: "getWallet", path: "/v1/wallet", method: "GET", auth: "bearerAuth",
@@ -90,7 +110,7 @@ export const routes = [
   { op: "placeItem", path: "/v1/spaces/{spaceId}/placements", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({ asset: z.string(), tile: Tile }), response: Placement, first: 201, replay: 201 },
   { op: "createGathering", path: "/v1/gatherings", method: "POST", auth: "bearerAuth",
-    query: z.strictObject({  }), body: z.strictObject({ space_id: z.guid(), title: z.string().max(60), starts_at: z.iso.datetime({ offset: true }), capacity: z.int().min(2).max(12), invitee_character_ids: z.array(z.guid()).optional() }), response: Gathering, first: 201, replay: 201 },
+    query: z.strictObject({  }), body: z.strictObject({ space_id: z.guid(), title: boundedText(0, 60), starts_at: z.iso.datetime({ offset: true }), capacity: z.int().min(2).max(12), invitee_character_ids: z.array(z.guid()).optional() }), response: Gathering, first: 201, replay: 201 },
   { op: "joinGathering", path: "/v1/gatherings/{gatheringId}/join", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Gathering, first: 200, replay: 200 },
   { op: "listCouponOffers", path: "/v1/coupon-offers", method: "GET", auth: "bearerAuth",
@@ -113,6 +133,20 @@ export const routes = [
     query: z.strictObject({  }), body: z.strictObject({ activity: z.union([z.literal("feed"), z.literal("walk")]) }), response: Pet, first: 200, replay: 200 },
   { op: "upgradeHome", path: "/v1/home/upgrade", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: GrowthHome, first: 200, replay: 200 },
+  { op: "listListings", path: "/v1/listings", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({ status: ListingStatus.optional() }), body: z.strictObject({  }), response: z.strictObject({ items: z.array(MarketListing) }), first: 200, replay: 200 },
+  { op: "createListing", path: "/v1/listings", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: CreateListing, response: MarketListing, first: 201, replay: 201 },
+  { op: "buyListing", path: "/v1/listings/{listingId}/buy", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: ListingPurchaseResult, first: 200, replay: 200 },
+  { op: "cancelListing", path: "/v1/listings/{listingId}/cancel", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: MarketListing, first: 200, replay: 200 },
+  { op: "listHomeDirectory", path: "/v1/homes/directory", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: z.strictObject({ items: z.array(HomeDirectoryEntry) }), first: 200, replay: 200 },
+  { op: "listGuestbook", path: "/v1/spaces/{spaceId}/guestbook", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: z.strictObject({ items: z.array(GuestbookEntry) }), first: 200, replay: 200 },
+  { op: "writeGuestbook", path: "/v1/spaces/{spaceId}/guestbook", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({ message: boundedText(1, 140) }), response: GuestbookEntry, first: 201, replay: 201 },
 ] as const satisfies ReadonlyArray<{
   op: keyof operations; path: string; method: string; auth: "serviceKey" | "partnerSignature" | "bearerAuth"; query: z.ZodType; body: z.ZodType;
   response: z.ZodType; first: number; replay: number;

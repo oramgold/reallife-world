@@ -683,6 +683,228 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/listings:
+    get:
+      operationId: listListings
+      summary: List town market listings newest first, optionally filtered by status
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ListingStatus"
+      responses:
+        "200":
+          description: Current or original result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MarketListing"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    post:
+      operationId: createListing
+      summary: Escrow an owned item at the flea market for a positive COIN price
+      description: Insufficient inventory returns 422 insufficient_balance.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateListing"
+      responses:
+        "201":
+          description: Created or original replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketListing"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/listings/{listingId}/buy:
+    post:
+      operationId: buyListing
+      summary: Buy an active listing. Floor the 10% fee and inherit the paid eligible proportion after fees.
+      description: Self-purchase returns 409 cannot_buy_own_listing. A sold or cancelled listing returns 409 listing_not_active. Insufficient COIN returns 422 insufficient_balance.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: listingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: Current or original result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListingPurchaseResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/listings/{listingId}/cancel:
+    post:
+      operationId: cancelListing
+      summary: Cancel an owned active listing and return its escrowed items
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: listingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: Current or original result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketListing"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/homes/directory:
+    get:
+      operationId: listHomeDirectory
+      summary: List personal homes in this town, own home first
+      description: Opens read-only visits to same-town homes through GET /v1/spaces/{spaceId}, including their placed furniture.
+      responses:
+        "200":
+          description: Current or original result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/HomeDirectoryEntry"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/spaces/{spaceId}/guestbook:
+    get:
+      operationId: listGuestbook
+      summary: Read a town home guestbook, newest entries first
+      parameters:
+        - name: spaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Current or original result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GuestbookEntry"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    post:
+      operationId: writeGuestbook
+      summary: Leave a message at a town home without a currency reward
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: spaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - message
+              properties:
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 140
+      responses:
+        "201":
+          description: Created or original replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestbookEntry"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
 components:
   securitySchemes:
     bearerAuth:
@@ -1057,3 +1279,177 @@ components:
             contributions: {type: integer}
             mine: {type: integer}
             ends_at: {type: string, format: date-time}
+    ListingStatus:
+      type: string
+      enum:
+        - active
+        - sold
+        - cancelled
+    CreateListing:
+      type: object
+      additionalProperties: false
+      required:
+        - space_id
+        - item
+        - price
+      properties:
+        space_id:
+          type: string
+          format: uuid
+        item:
+          $ref: "#/components/schemas/Quantity"
+        price:
+          $ref: "#/components/schemas/Quantity"
+        note:
+          type: string
+          maxLength: 80
+    MarketListing:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - seller_character_id
+        - seller_name
+        - space_id
+        - item
+        - price
+        - fee_bps
+        - status
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        seller_character_id:
+          type: string
+          format: uuid
+        seller_name:
+          type: string
+        space_id:
+          type: string
+          format: uuid
+        item:
+          $ref: "#/components/schemas/Quantity"
+        price:
+          $ref: "#/components/schemas/Quantity"
+        fee_bps:
+          type: integer
+          minimum: 0
+        status:
+          $ref: "#/components/schemas/ListingStatus"
+        note:
+          type: string
+          maxLength: 80
+        created_at:
+          type: string
+          format: date-time
+    ListingPurchaseResult:
+      type: object
+      additionalProperties: false
+      required:
+        - listing
+        - settlement
+      properties:
+        listing:
+          $ref: "#/components/schemas/MarketListing"
+        settlement:
+          type: object
+          additionalProperties: false
+          required:
+            - journal_id
+            - seller_payout
+            - fee
+            - item_received
+          properties:
+            journal_id:
+              type: string
+              format: uuid
+            seller_payout:
+              $ref: "#/components/schemas/Quantity"
+            fee:
+              type: object
+              additionalProperties: false
+              required:
+                - asset
+                - quantity
+              properties:
+                asset:
+                  type: string
+                  enum:
+                    - COIN
+                quantity:
+                  type: integer
+                  minimum: 0
+            item_received:
+              $ref: "#/components/schemas/Quantity"
+    HomeDirectoryEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - space_id
+        - owner_character_id
+        - owner_name
+        - title
+        - tier
+        - width
+        - height
+        - furniture_count
+        - guestbook_count
+        - is_mine
+      properties:
+        space_id:
+          type: string
+          format: uuid
+        owner_character_id:
+          type: string
+          format: uuid
+        owner_name:
+          type: string
+        title:
+          type: string
+        tier:
+          type: integer
+          minimum: 1
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        furniture_count:
+          type: integer
+          minimum: 0
+        guestbook_count:
+          type: integer
+          minimum: 0
+        is_mine:
+          type: boolean
+    GuestbookEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - space_id
+        - author_character_id
+        - author_name
+        - message
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        space_id:
+          type: string
+          format: uuid
+        author_character_id:
+          type: string
+          format: uuid
+        author_name:
+          type: string
+        message:
+          type: string
+          minLength: 1
+          maxLength: 140
+        created_at:
+          type: string
+          format: date-time

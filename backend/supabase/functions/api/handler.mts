@@ -21,7 +21,9 @@ export interface Backend {
       | "reward_command"
       | "reward_read"
       | "growth_command"
-      | "growth_read",
+      | "growth_read"
+      | "market_command"
+      | "market_read",
     args: RpcArgs,
   ): Promise<unknown>;
 }
@@ -39,6 +41,8 @@ const statusByCode: Record<string, number> = {
   request_payload_conflict: 409,
   order_already_accepted: 409,
   order_closed: 409,
+  listing_not_active: 409,
+  cannot_buy_own_listing: 409,
   tile_occupied: 409,
   gathering_full: 409,
   insufficient_balance: 422,
@@ -124,16 +128,23 @@ export function createHandler(backend: Backend, internal?: InternalApi) {
         const params = route.query.safeParse(Object.fromEntries(url.searchParams));
         if (!params.success) return failure(422, "invalid_request");
         const rewards = ["getClaim", "listClaims", "listCouponOffers", "getRedemption"].includes(route.op);
-        const reader = route.op === "listQuests"
+        const market = ["listListings", "listHomeDirectory", "listGuestbook"].includes(route.op);
+        const reader = market
+          ? "market_read"
+          : route.op === "listQuests"
           ? "growth_read"
           : rewards
           ? "reward_read"
           : "table_loop_read";
-        data = await backend.rpc(token, reader, {
-          op: route.op,
-          target,
-          params: params.data,
-        });
+        const args = { op: route.op, target, params: params.data };
+        try {
+          data = await backend.rpc(token, reader, args);
+        } catch (err) {
+          if (route.op !== "getSpace" || !(err instanceof DatabaseError) || err.message !== "not_found") {
+            throw err;
+          }
+          data = await backend.rpc(token, "market_read", { ...args, op: "visitHome" });
+        }
       } else {
         const key = z.guid().safeParse(req.headers.get("Idempotency-Key"));
         if (!key.success) return failure(422, "invalid_request");
@@ -148,7 +159,14 @@ export function createHandler(backend: Backend, internal?: InternalApi) {
         if (!parsed.success) return failure(422, "invalid_request");
         const rewards = ["createEvidenceUpload", "createClaim", "createRedemption"].includes(route.op);
         const growth = ["claimQuest", "adoptPet", "carePet", "upgradeHome"].includes(route.op);
-        const command = growth ? "growth_command" : rewards ? "reward_command" : "table_loop_command";
+        const market = ["createListing", "buyListing", "cancelListing", "writeGuestbook"].includes(route.op);
+        const command = market
+          ? "market_command"
+          : growth
+          ? "growth_command"
+          : rewards
+          ? "reward_command"
+          : "table_loop_command";
         const result = envelope.parse(
           await backend.rpc(token, command, {
             op: route.op,
