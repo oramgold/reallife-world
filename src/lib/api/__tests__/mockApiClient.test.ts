@@ -901,4 +901,54 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
       ).rejects.toMatchObject({ status: 422, code: "milestone_not_ready" });
     }
   });
+
+  it("supports PR #19 Village NPC daily talk, favorite gifting, story unlock, and 0-COIN economy invariant", async () => {
+    const api = new InMemoryMockApiAdapter();
+
+    const page = await api.listNpcs();
+    expect(page.items.length).toBe(4);
+    const doyun = page.items.find((n) => n.key === "npc.doyun")!;
+    expect(doyun.level).toBe(1);
+    expect(doyun.talked_today).toBe(false);
+
+    const coinBefore = (await api.getWallet()).balances.find((b) => b.asset === "COIN")!;
+
+    // 1. Daily talk (+10 affinity, +5 community XP, 0 COIN)
+    const talked = await api.talkToNpc(doyun.id, {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(talked.affinity_gained).toBe(10);
+    expect(talked.npc.talked_today).toBe(true);
+
+    // Repeat talk same day -> 409 already_talked_today
+    await expect(
+      api.talkToNpc(doyun.id, { idempotencyKey: createIdempotencyKey() })
+    ).rejects.toMatchObject({ status: 409, code: "already_talked_today" });
+
+    // 2. Favorite gift (ITEM_WOOD -> +25 affinity, unlocks Lv.2 story at 35 affinity, 0 COIN)
+    const gifted = await api.giftToNpc(
+      doyun.id,
+      { asset: "ITEM_WOOD", quantity: 1 },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(gifted.is_favorite).toBe(true);
+    expect(gifted.affinity_gained).toBe(25);
+    expect(gifted.npc.affinity).toBe(35);
+    expect(gifted.npc.level).toBe(2);
+    expect(gifted.npc.story_chapters.find((c) => c.level === 2)?.unlocked).toBe(true);
+
+    // Repeat gift same day -> 409 already_gifted_today
+    await expect(
+      api.giftToNpc(
+        doyun.id,
+        { asset: "ITEM_WOOD", quantity: 1 },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({ status: 409, code: "already_gifted_today" });
+
+    // Economy invariant: NPC talk & gift award 0 COIN
+    const coinAfter = (await api.getWallet()).balances.find((b) => b.asset === "COIN")!;
+    expect(coinAfter.total).toBe(coinBefore.total);
+    expect(coinAfter.redeemable).toBe(coinBefore.redeemable);
+  });
 });

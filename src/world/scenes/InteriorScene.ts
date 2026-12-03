@@ -82,6 +82,8 @@ export class InteriorScene extends Phaser.Scene {
     S: Phaser.Input.Keyboard.Key;
     D: Phaser.Input.Keyboard.Key;
   };
+  private spaceKey?: Phaser.Input.Keyboard.Key;
+  private inputBlocked = false;
 
   private bridge?: WorldEventBridge;
   private unsubscribeCommand?: () => void;
@@ -397,11 +399,15 @@ export class InteriorScene extends Phaser.Scene {
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
       this.wasd = {
-        W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
-        A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
-        S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
-        D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+        W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W, false),
+        A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A, false),
+        S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S, false),
+        D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D, false),
       };
+      this.spaceKey = this.input.keyboard.addKey(
+        Phaser.Input.Keyboard.KeyCodes.SPACE,
+        false
+      );
     }
 
     this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
@@ -661,6 +667,9 @@ export class InteriorScene extends Phaser.Scene {
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
+    } else if (cmd.type === "setInputBlocked") {
+      this.inputBlocked = cmd.blocked;
+      this.registry.set("inputBlocked", cmd.blocked);
     } else if (cmd.type === "furniturePlaced") {
       if (!this.resolvedSpaceId || cmd.spaceId !== this.resolvedSpaceId) return;
       if (this.placedItems.some((item) => item.id === cmd.placement.id)) return;
@@ -680,7 +689,16 @@ export class InteriorScene extends Phaser.Scene {
     }
   }
 
+  private isDomInputFocused(): boolean {
+    if (typeof document === "undefined") return false;
+    const tag = document.activeElement?.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  }
+
   private readKeyboardDir(): { dx: number; dy: number } {
+    if (this.inputBlocked || this.isDomInputFocused()) {
+      return { dx: 0, dy: 0 };
+    }
     let dx = 0;
     let dy = 0;
     if (this.cursors?.left.isDown || this.wasd?.A.isDown) dx -= 1;
@@ -720,8 +738,20 @@ export class InteriorScene extends Phaser.Scene {
     }
 
     if (!this.isTransitioning && !this.decorateMode) {
+      if (
+        !this.inputBlocked &&
+        !this.isDomInputFocused() &&
+        this.spaceKey &&
+        Phaser.Input.Keyboard.JustDown(this.spaceKey)
+      ) {
+        this.player.jump();
+      }
+
       const dir = this.readKeyboardDir();
-      this.player.update(delta, dir, this.isWalkable);
+      this.player.update(delta, dir, this.isWalkable, () => {
+        const p = this.player.getPosition();
+        this.sparkleEmitter.emitParticleAt(p.x, p.y - 2, 3);
+      });
 
       if (this.exitCooldownMs <= 0) {
         const cur = this.player.getTile();

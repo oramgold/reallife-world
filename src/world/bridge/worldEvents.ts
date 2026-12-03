@@ -1,5 +1,6 @@
 import type { RoomId } from "../maps/interiors";
 import type { OutdoorZoneId } from "../maps/villageMap";
+import type { TimeOfDay, WeatherKind } from "../systems/atmosphere";
 
 export type ActivityModalTarget =
   | "order-board"
@@ -15,7 +16,8 @@ export type ActivityModalTarget =
   | "beach"
   | "quests"
   | "profile"
-  | "pet";
+  | "pet"
+  | "npc";
 
 export interface VisitHomeTarget {
   spaceId: string;
@@ -52,6 +54,7 @@ export type WorldInteractionEvent =
       kind: "activity";
       activity: ActivityModalTarget;
       spaceId?: string;
+      npcKey?: string;
       label?: string;
     }
   | {
@@ -75,6 +78,8 @@ export type WorldCommand =
   | { type: "switchZone"; zoneId: OutdoorZoneId }
   | { type: "setPetAdopted"; adopted: boolean }
   | { type: "setHomeLayout"; tier: number; width: number; height: number }
+  | { type: "setAtmosphere"; timeOfDay: TimeOfDay; weather: WeatherKind }
+  | { type: "setInputBlocked"; blocked: boolean }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
   | { type: "exitRoom" }

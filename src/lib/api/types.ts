@@ -411,6 +411,15 @@ export interface ReallifeApiClient {
     opts?: WriteOptions
   ): Promise<CodexMilestone>;
 
+  /** Village NPCs, Affinity & Story Chapters (/v1/npcs, /v1/npcs/{npcId}/talk, /v1/npcs/{npcId}/gift). */
+  listNpcs(): Promise<NpcListPage>;
+  talkToNpc(npcId: string, opts?: WriteOptions): Promise<NpcTalkResult>;
+  giftToNpc(
+    npcId: string,
+    body: NpcGiftRequest,
+    opts?: WriteOptions
+  ): Promise<NpcGiftResult>;
+
   /** Resolves the authenticated character's My Home space UUID from GET /v1/quests home.id. */
   resolveMyHomeSpaceId(): Promise<string>;
 
@@ -583,4 +592,54 @@ export interface CodexPage {
   milestones: CodexMilestone[];
   titles: string[];
 }
+
+export interface NpcStoryChapter {
+  level: number;
+  title: string;
+  body: string;
+  unlocked: boolean;
+}
+
+export interface NpcSummary {
+  id: string;
+  key: string;
+  name: string;
+  role: string;
+  location_label: string;
+  affinity: number;
+  level: number;
+  max_level: number;
+  hearts: number;
+  talked_today: boolean;
+  gifted_today: boolean;
+  favorite_assets: string[];
+  greeting: string;
+  story_chapters: NpcStoryChapter[];
+}
+
+export interface NpcListPage {
+  day: string;
+  items: NpcSummary[];
+}
+
+export interface NpcTalkResult {
+  npc: NpcSummary;
+  affinity_gained: number;
+  dialogue: string;
+  reward_xp: number;
+}
+
+export interface NpcGiftRequest {
+  asset: string;
+  quantity: number;
+}
+
+export interface NpcGiftResult {
+  npc: NpcSummary;
+  affinity_gained: number;
+  is_favorite: boolean;
+  reaction: string;
+  reward_xp: number;
+}
+
 
