@@ -1,0 +1,366 @@
+{
+ "pxPerLogicalPx": 3,
+ "note": "sprite.setScale(displayScale) puts every frame at its intended logical size; set origin from originX/originY (also embedded as JSON 'pivot').",
+ "frames": {
+  "bldg_community_kitchen": {
+   "originX": 0.4994,
+   "originY": 0.7978,
+   "texW": 432,
+   "texH": 451,
+   "displayScale": 0.333333,
+   "logicalW": 144.0,
+   "logicalH": 150.3
+  },
+  "bldg_my_home": {
+   "originX": 0.4994,
+   "originY": 0.7894,
+   "texW": 432,
+   "texH": 433,
+   "displayScale": 0.333333,
+   "logicalW": 144.0,
+   "logicalH": 144.3
+  },
+  "bldg_burger_shop": {
+   "originX": 0.4983,
+   "originY": 0.7874,
+   "texW": 432,
+   "texH": 429,
+   "displayScale": 0.333333,
+   "logicalW": 144.0,
+   "logicalH": 143.0
+  },
+  "bldg_cafe": {
+   "originX": 0.4988,
+   "originY": 0.7671,
+   "texW": 408,
+   "texH": 416,
+   "displayScale": 0.333333,
+   "logicalW": 136.0,
+   "logicalH": 138.7
+  },
+  "bldg_bakery": {
+   "originX": 0.4994,
+   "originY": 0.7671,
+   "texW": 408,
+   "texH": 416,
+   "displayScale": 0.333333,
+   "logicalW": 136.0,
+   "logicalH": 138.7
+  },
+  "bldg_workshop": {
+   "originX": 0.4989,
+   "originY": 0.7786,
+   "texW": 444,
+   "texH": 412,
+   "displayScale": 0.333333,
+   "logicalW": 148.0,
+   "logicalH": 137.3
+  },
+  "bldg_studio": {
+   "originX": 0.5061,
+   "originY": 0.7601,
+   "texW": 408,
+   "texH": 404,
+   "displayScale": 0.333333,
+   "logicalW": 136.0,
+   "logicalH": 134.7
+  },
+  "bldg_neighbor_house": {
+   "originX": 0.4994,
+   "originY": 0.7419,
+   "texW": 414,
+   "texH": 381,
+   "displayScale": 0.333333,
+   "logicalW": 138.0,
+   "logicalH": 127.0
+  },
+  "prop_portal_arch_burger": {
+   "originX": 0.4982,
+   "originY": 0.8557,
+   "texW": 276,
+   "texH": 316,
+   "displayScale": 0.333333,
+   "logicalW": 92.0,
+   "logicalH": 105.3
+  },
+  "prop_portal_arch": {
+   "originX": 0.4982,
+   "originY": 0.8534,
+   "texW": 276,
+   "texH": 311,
+   "displayScale": 0.333333,
+   "logicalW": 92.0,
+   "logicalH": 103.7
+  },
+  "prop_tree": {
+   "originX": 0.4875,
+   "originY": 0.8444,
+   "texW": 240,
+   "texH": 293,
+   "displayScale": 0.333333,
+   "logicalW": 80.0,
+   "logicalH": 97.7
+  },
+  "prop_stall": {
+   "originX": 0.5044,
+   "originY": 0.833,
+   "texW": 228,
+   "texH": 273,
+   "displayScale": 0.333333,
+   "logicalW": 76.0,
+   "logicalH": 91.0
+  },
+  "prop_billboard_coupon": {
+   "originX": 0.5466,
+   "originY": 0.8311,
+   "texW": 204,
+   "texH": 270,
+   "displayScale": 0.333333,
+   "logicalW": 68.0,
+   "logicalH": 90.0
+  },
+  "prop_lamp": {
+   "originX": 0.5128,
+   "originY": 0.9298,
+   "texW": 78,
+   "texH": 264,
+   "displayScale": 0.333333,
+   "logicalW": 26.0,
+   "logicalH": 88.0
+  },
+  "prop_billboard_burger": {
+   "originX": 0.5539,
+   "originY": 0.8226,
+   "texW": 204,
+   "texH": 257,
+   "displayScale": 0.333333,
+   "logicalW": 68.0,
+   "logicalH": 85.7
+  },
+  "prop_quest_board": {
+   "originX": 0.497,
+   "originY": 0.8203,
+   "texW": 168,
+   "texH": 222,
+   "displayScale": 0.333333,
+   "logicalW": 56.0,
+   "logicalH": 74.0
+  },
+  "prop_sign_alley": {
+   "originX": 0.4936,
+   "originY": 0.8324,
+   "texW": 156,
+   "texH": 221,
+   "displayScale": 0.333333,
+   "logicalW": 52.0,
+   "logicalH": 73.7
+  },
+  "prop_mailbox": {
+   "originX": 0.5278,
+   "originY": 0.8685,
+   "texW": 108,
+   "texH": 195,
+   "displayScale": 0.333333,
+   "logicalW": 36.0,
+   "logicalH": 65.0
+  },
+  "prop_dining_table": {
+   "originX": 0.5,
+   "originY": 0.7535,
+   "texW": 228,
+   "texH": 185,
+   "displayScale": 0.333333,
+   "logicalW": 76.0,
+   "logicalH": 61.7
+  },
+  "player_front_right": {
+   "originX": 0.5,
+   "originY": 0.9778,
+   "texW": 80,
+   "texH": 180,
+   "displayScale": 0.333333,
+   "logicalW": 26.7,
+   "logicalH": 60.0
+  },
+  "player_front_left": {
+   "originX": 0.5,
+   "originY": 0.9778,
+   "texW": 80,
+   "texH": 180,
+   "displayScale": 0.333333,
+   "logicalW": 26.7,
+   "logicalH": 60.0
+  },
+  "player_back_right": {
+   "originX": 0.5,
+   "originY": 0.9778,
+   "texW": 77,
+   "texH": 180,
+   "displayScale": 0.333333,
+   "logicalW": 25.7,
+   "logicalH": 60.0
+  },
+  "player_back_left": {
+   "originX": 0.5,
+   "originY": 0.9778,
+   "texW": 76,
+   "texH": 180,
+   "displayScale": 0.333333,
+   "logicalW": 25.3,
+   "logicalH": 60.0
+  },
+  "prop_bench": {
+   "originX": 0.4917,
+   "originY": 0.7515,
+   "texW": 180,
+   "texH": 172,
+   "displayScale": 0.333333,
+   "logicalW": 60.0,
+   "logicalH": 57.3
+  },
+  "prop_garden_bed": {
+   "originX": 0.537,
+   "originY": 0.7077,
+   "texW": 216,
+   "texH": 156,
+   "displayScale": 0.333333,
+   "logicalW": 72.0,
+   "logicalH": 52.0
+  },
+  "fx_soft_shadow": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 288,
+   "texH": 144,
+   "displayScale": 0.333333,
+   "logicalW": 96.0,
+   "logicalH": 48.0
+  },
+  "tile_grass": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 192,
+   "texH": 96,
+   "displayScale": 0.333333,
+   "logicalW": 64.0,
+   "logicalH": 32.0
+  },
+  "tile_plaza": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 192,
+   "texH": 96,
+   "displayScale": 0.333333,
+   "logicalW": 64.0,
+   "logicalH": 32.0
+  },
+  "tile_sidewalk": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 192,
+   "texH": 96,
+   "displayScale": 0.333333,
+   "logicalW": 64.0,
+   "logicalH": 32.0
+  },
+  "tile_road": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 192,
+   "texH": 96,
+   "displayScale": 0.333333,
+   "logicalW": 64.0,
+   "logicalH": 32.0
+  },
+  "tile_crosswalk": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 192,
+   "texH": 96,
+   "displayScale": 0.333333,
+   "logicalW": 64.0,
+   "logicalH": 32.0
+  },
+  "tile_portal": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 192,
+   "texH": 96,
+   "displayScale": 0.333333,
+   "logicalW": 64.0,
+   "logicalH": 32.0
+  },
+  "tile_dirt_path": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 192,
+   "texH": 96,
+   "displayScale": 0.333333,
+   "logicalW": 64.0,
+   "logicalH": 32.0
+  },
+  "tile_water": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 192,
+   "texH": 96,
+   "displayScale": 0.333333,
+   "logicalW": 64.0,
+   "logicalH": 32.0
+  },
+  "ui_tile_cursor": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 192,
+   "texH": 96,
+   "displayScale": 0.333333,
+   "logicalW": 64.0,
+   "logicalH": 32.0
+  },
+  "tile_garden_soil": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 192,
+   "texH": 96,
+   "displayScale": 0.333333,
+   "logicalW": 64.0,
+   "logicalH": 32.0
+  },
+  "fx_sparkle": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "texW": 48,
+   "texH": 48,
+   "displayScale": 0.333333,
+   "logicalW": 16.0,
+   "logicalH": 16.0
+  },
+  "player_idle": {
+   "originX": 0.5,
+   "originY": 0.9778,
+   "texW": 80,
+   "texH": 180,
+   "displayScale": 0.333333,
+   "logicalW": 26.7,
+   "logicalH": 60.0
+  },
+  "player_walk_1": {
+   "originX": 0.5,
+   "originY": 0.9778,
+   "texW": 80,
+   "texH": 180,
+   "displayScale": 0.333333,
+   "logicalW": 26.7,
+   "logicalH": 60.0
+  },
+  "player_walk_2": {
+   "originX": 0.5,
+   "originY": 0.9778,
+   "texW": 80,
+   "texH": 180,
+   "displayScale": 0.333333,
+   "logicalW": 26.7,
+   "logicalH": 60.0
+  }
+ }
+}

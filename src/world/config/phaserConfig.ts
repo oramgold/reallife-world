@@ -3,25 +3,30 @@ import { MAX_DPR, TARGET_FPS } from "./isoConstants";
 import { BootScene } from "../scenes/BootScene";
 import { WorldScene } from "../scenes/WorldScene";
 
+export function getEffectiveDpr(): number {
+  return typeof window !== "undefined"
+    ? Math.min(window.devicePixelRatio || 1, MAX_DPR)
+    : 1;
+}
+
 export function createPhaserConfig(
   parent: HTMLElement
 ): Phaser.Types.Core.GameConfig {
-  const dpr =
-    typeof window !== "undefined"
-      ? Math.min(window.devicePixelRatio || 1, MAX_DPR)
-      : 1;
+  const dpr = getEffectiveDpr();
+  const logicalW = parent.clientWidth || 960;
+  const logicalH = parent.clientHeight || 640;
 
   return {
     type: Phaser.AUTO,
     parent,
-    width: parent.clientWidth || 960,
-    height: parent.clientHeight || 640,
+    width: Math.round(logicalW * dpr),
+    height: Math.round(logicalH * dpr),
     backgroundColor: "#f3ead8",
     antialias: true,
-    roundPixels: true,
+    roundPixels: false,
     powerPreference: "high-performance",
     scale: {
-      mode: Phaser.Scale.RESIZE,
+      mode: Phaser.Scale.NONE,
       autoCenter: Phaser.Scale.NO_CENTER,
       zoom: 1,
     },
@@ -32,12 +37,14 @@ export function createPhaserConfig(
     render: {
       pixelArt: false,
       antialias: true,
+      roundPixels: false,
       batchSize: 2048,
       maxTextures: 8,
     },
     scene: [BootScene, WorldScene],
     callbacks: {
       postBoot: (game) => {
+        game.registry.set("dpr", dpr);
         if (game.canvas) {
           game.canvas.style.width = "100%";
           game.canvas.style.height = "100%";
