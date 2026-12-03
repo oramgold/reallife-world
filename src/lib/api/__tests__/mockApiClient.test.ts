@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BAKERY_SPACE_ID,
+  BEACH_WALK_SPACE_ID,
   BURGER_ALLEY_SPACE_ID,
   BURGER_SHOP_SPACE_ID,
   CAFE_SPACE_ID,
@@ -10,6 +11,8 @@ import {
   FARM_SPACE_ID,
   FISH_CAST_COOLDOWN_SECONDS,
   FISHING_PIER_SPACE_ID,
+  FOREST_FORAGE_COOLDOWN_SECONDS,
+  FOREST_TRAIL_SPACE_ID,
   GATHER_WOOD_COOLDOWN_SECONDS,
   HAEDEUN_KITCHEN_SPACE_ID,
   HAEDEUN_MARKET_SPACE_ID,
@@ -20,6 +23,8 @@ import {
   InMemoryMockApiAdapter,
   MARKET_STALL_SPACE_ID,
   NEIGHBOR_HOUSE_SPACE_ID,
+  PET_CARE_COOLDOWN_SECONDS,
+  PLAZA_STAGE_SPACE_ID,
   WORKSHOP_INTERIOR_SPACE_ID,
 } from "../index";
 
@@ -577,85 +582,219 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
     ).rejects.toMatchObject({ status: 422, code: "insufficient_balance" });
   });
 
-  it("supports PR #13 quests claiming, 5-skill level-ups, pet companion care, and My Home 3-tier expansion", async () => {
+  it("matches 0007_world_quests_growth.sql QuestPage, 3-zone actions (0301~0303), pets, and 12x10->16x12->20x14 home upgrades", async () => {
+    expect(FOREST_TRAIL_SPACE_ID).toBe("00000000-0000-4000-8000-000000000301");
+    expect(BEACH_WALK_SPACE_ID).toBe("00000000-0000-4000-8000-000000000302");
+    expect(PLAZA_STAGE_SPACE_ID).toBe("00000000-0000-4000-8000-000000000303");
+
     let fakeNow = Date.parse("2026-12-03T05:00:00.000Z");
     const api = new InMemoryMockApiAdapter({ now: () => fakeNow });
 
-    // 1. Quests: gather.wood completes daily forage quest -> claim rewards coins + XP + level-up
-    const initialQuests = (await api.listQuests()).items;
-    expect(initialQuests.length).toBeGreaterThanOrEqual(6);
+    // 1. GET /v1/quests returns QuestPage with 8 quests, skills, home(12x10), festival
+    const initialPage = await api.listQuests();
+    expect(initialPage.items.length).toBe(8);
+    expect(initialPage.skills.length).toBe(5);
+    expect(initialPage.home.width).toBe(12);
+    expect(initialPage.home.height).toBe(10);
+    expect(initialPage.home.next_cost).toEqual({ coins: 100, wood: 2 });
+    expect(initialPage.pet).toBeUndefined();
 
-    await api.runAction(
-      { action_key: "gather.wood", space_id: HAEDEUN_MARKET_SPACE_ID },
+    // 2. Forest forage (15s cooldown) & Beach shell gather/sell & Festival contribute
+    const forage1 = await api.runAction(
+      { action_key: "forest.forage", space_id: FOREST_TRAIL_SPACE_ID },
       { idempotencyKey: createIdempotencyKey() }
     );
-    const afterGatherQuests = (await api.listQuests()).items;
-    const forageQuest = afterGatherQuests.find((q) => q.id === "quest-daily-forage")!;
-    expect(forageQuest.status).toBe("completed");
+    expect(forage1.produced).toContainEqual({ asset: "ITEM_MUSHROOM", quantity: 1 });
 
-    const claimed = await api.claimQuest(forageQuest.id, {
+    // Immediate retry hits 15s cooldown
+    fakeNow += 5_000;
+    await expect(
+      api.runAction(
+        { action_key: "forest.forage", space_id: FOREST_TRAIL_SPACE_ID },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+      retryAfterSeconds: FOREST_FORAGE_COOLDOWN_SECONDS - 5,
+    });
+
+    const shell = await api.runAction(
+      { action_key: "beach.gather_shell", space_id: BEACH_WALK_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(shell.produced).toContainEqual({ asset: "ITEM_SHELL", quantity: 1 });
+
+    const soldShell = await api.runAction(
+      { action_key: "beach.sell_shell", space_id: BEACH_WALK_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(soldShell.produced).toContainEqual({ asset: "COIN", quantity: 15 });
+
+    await api.runAction(
+      { action_key: "festival.contribute", space_id: PLAZA_STAGE_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+
+    // 2 gather actions (forest.forage + beach.gather_shell) -> daily.gather is ready!
+    const pageAfterGather = await api.listQuests();
+    expect(pageAfterGather.festival.mine).toBe(1);
+    const dailyGather = pageAfterGather.items.find((q) => q.key === "daily.gather")!;
+    expect(dailyGather.status).toBe("ready");
+
+    // Claim returns single Quest with status: claimed
+    const claimed = await api.claimQuest(dailyGather.id, {
       idempotencyKey: createIdempotencyKey(),
     });
-    expect(claimed.quest.status).toBe("claimed");
-    expect(claimed.reward_coins).toBe(60);
+    expect(claimed.status).toBe("claimed");
+    expect(claimed.reward.coins).toBe(10);
 
-    // Double-claiming throws 409 quest_already_claimed
     await expect(
-      api.claimQuest(forageQuest.id, { idempotencyKey: createIdempotencyKey() })
+      api.claimQuest(dailyGather.id, { idempotencyKey: createIdempotencyKey() })
     ).rejects.toMatchObject({ status: 409, code: "quest_already_claimed" });
 
-    // 2. Skills: foraging started at 10 XP + 5 (gather) + 15 (quest) = 30 XP -> Lv.2!
-    const skills = (await api.listSkills()).items;
-    expect(skills.length).toBe(5);
-    const foraging = skills.find((s) => s.skill === "foraging")!;
-    expect(foraging.xp).toBe(30);
-    expect(foraging.level).toBe(2);
+    // 3. Pets: adopt (dog|cat) + care (feed|walk) with 30s shared cooldown
+    const pet = await api.adoptPet(
+      { species: "cat" },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(pet.species).toBe("cat");
+    expect(pet.level).toBe(1);
+    expect(pet.affinity).toBe(0);
 
-    // 3. Pet companion: adopt + 3 care interactions -> affinity & achievement complete
-    const adopted = await api.adoptPet("해든이", {
-      idempotencyKey: createIdempotencyKey(),
-    });
-    expect(adopted.adopted).toBe(true);
-    expect(adopted.hearts).toBeGreaterThanOrEqual(1);
+    const fed = await api.carePet(
+      pet.id,
+      { activity: "feed" },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(fed.affinity).toBe(10);
+    expect(fed.next_care_at).toBeTruthy();
 
-    await api.interactPet("feed", { idempotencyKey: createIdempotencyKey() });
-    await api.interactPet("pet", { idempotencyKey: createIdempotencyKey() });
-    const walkRes = await api.interactPet("walk", {
-      idempotencyKey: createIdempotencyKey(),
-    });
-    expect(walkRes.pet.affinity).toBe(70);
-    expect(walkRes.pet.hearts).toBe(3);
-
-    const petQuest = (await api.listQuests()).items.find(
-      (q) => q.id === "quest-ach-pet-bond"
-    )!;
-    expect(petQuest.status).toBe("completed");
-
-    // 4. My Home expansion: Tier 1 (10x8) -> Tier 2 (12x10, 14 slots) -> Tier 3 (14x12, 22 slots)
-    const tier1 = await api.getHomeExpansion();
-    expect(tier1).toEqual({ tier: 1, width: 10, height: 8, max_slots: 8 });
-
-    // Skipping directly to tier 3 throws 422 invalid_tier_step
+    // Immediate walk hits 30s shared cooldown
+    fakeNow += 5_000;
     await expect(
-      api.upgradeHome(3, { idempotencyKey: createIdempotencyKey() })
-    ).rejects.toMatchObject({ status: 422, code: "invalid_tier_step" });
-
-    const tier2 = await api.upgradeHome(2, {
-      idempotencyKey: createIdempotencyKey(),
-    });
-    expect(tier2).toEqual({ tier: 2, width: 12, height: 10, max_slots: 14 });
-
-    // Gather extra wood for tier 3 (needs 6 wood)
-    for (let i = 0; i < 4; i++) {
-      fakeNow += (GATHER_WOOD_COOLDOWN_SECONDS + 1) * 1000;
-      await api.runAction(
-        { action_key: "gather.wood", space_id: HAEDEUN_MARKET_SPACE_ID },
+      api.carePet(
+        pet.id,
+        { activity: "walk" },
         { idempotencyKey: createIdempotencyKey() }
-      );
-    }
-    const tier3 = await api.upgradeHome(3, {
+      )
+    ).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+      retryAfterSeconds: PET_CARE_COOLDOWN_SECONDS - 5,
+    });
+
+    fakeNow += PET_CARE_COOLDOWN_SECONDS * 1000;
+    const walked = await api.carePet(
+      pet.id,
+      { activity: "walk" },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(walked.affinity).toBe(20);
+
+    // 4. Home upgrade (empty body): 12x10 -> 16x12 (100C+2W) -> 20x14 (250C+5W) -> 409 home_max_tier
+    const tier2 = await api.upgradeHome({
       idempotencyKey: createIdempotencyKey(),
     });
-    expect(tier3).toEqual({ tier: 3, width: 14, height: 12, max_slots: 22 });
+    expect(tier2.tier).toBe(2);
+    expect(tier2.width).toBe(16);
+    expect(tier2.height).toBe(12);
+    expect(tier2.next_cost).toEqual({ coins: 250, wood: 5 });
+
+    const tier3 = await api.upgradeHome({
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(tier3.tier).toBe(3);
+    expect(tier3.width).toBe(20);
+    expect(tier3.height).toBe(14);
+    expect(tier3.next_cost).toBeUndefined();
+
+    await expect(
+      api.upgradeHome({ idempotencyKey: createIdempotencyKey() })
+    ).rejects.toMatchObject({ status: 409, code: "home_max_tier" });
+  });
+
+  it("calls real 0007 HTTP endpoints and resolves My Home from GET /v1/quests home.id", async () => {
+    const calls: Array<{ url: string; method: string; body: string | null }> = [];
+    const homeUuid = "99999999-0000-4000-8000-000000000001";
+    const petUuid = "88888888-0000-4000-8000-000000000001";
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({
+        url,
+        method: init?.method ?? "GET",
+        body: typeof init?.body === "string" ? init.body : null,
+      });
+
+      if (url.endsWith("/v1/quests")) {
+        return new Response(
+          JSON.stringify({
+            day: "2026-12-03",
+            items: [],
+            xp: 0,
+            level: 1,
+            skills: [],
+            home: { id: homeUuid, tier: 1, width: 12, height: 10 },
+            festival: {
+              target: 30,
+              contributions: 0,
+              mine: 0,
+              ends_at: "2026-12-10T00:00:00Z",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/v1/pets/adopt")) {
+        return new Response(
+          JSON.stringify({ id: petUuid, species: "dog", level: 1, affinity: 0 }),
+          { status: 201, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.endsWith(`/v1/pets/${petUuid}/care`)) {
+        return new Response(
+          JSON.stringify({ id: petUuid, species: "dog", level: 1, affinity: 10 }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/v1/home/upgrade")) {
+        return new Response(
+          JSON.stringify({ id: homeUuid, tier: 2, width: 16, height: 12 }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new HttpReallifeApiClient({
+      baseUrl: "https://example.supabase.co/functions/v1/api",
+      getAccessToken: () => "jwt-token",
+    });
+
+    const resolvedHome = await client.resolveMyHomeSpaceId();
+    expect(resolvedHome).toBe(homeUuid);
+    expect(calls[0].url).toBe("https://example.supabase.co/functions/v1/api/v1/quests");
+
+    const adopted = await client.adoptPet(
+      { species: "dog" },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(adopted.id).toBe(petUuid);
+    expect(calls[1].body).toBe(JSON.stringify({ species: "dog" }));
+
+    const cared = await client.carePet(
+      petUuid,
+      { activity: "walk" },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(cared.affinity).toBe(10);
+    expect(calls[2].body).toBe(JSON.stringify({ activity: "walk" }));
+
+    const upgraded = await client.upgradeHome({
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(upgraded.width).toBe(16);
+    expect(calls[3].body).toBe("{}");
   });
 });

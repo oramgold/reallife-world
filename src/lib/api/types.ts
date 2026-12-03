@@ -365,29 +365,22 @@ export interface ReallifeApiClient {
   ): Promise<Redemption>;
   getRedemption(redemptionId: string): Promise<Redemption>;
 
-  /** Quests & daily missions (/v1/quests, /v1/quests/{questId}/claim). */
-  listQuests(): Promise<{ items: Quest[] }>;
-  claimQuest(questId: string, opts?: WriteOptions): Promise<QuestClaimResult>;
+  /** Quests, growth skills, pet, home & weekly festival (/v1/quests, /v1/quests/{questId}/claim). */
+  listQuests(): Promise<QuestPage>;
+  claimQuest(questId: string, opts?: WriteOptions): Promise<Quest>;
 
-  /** Life-skill progression (5 core skills: foraging, farming, fishing, cooking, woodwork). */
-  listSkills(): Promise<{ items: SkillProgress[] }>;
-
-  /** Companion pet (npc_dog) adoption & care state. */
-  getPet(): Promise<PetState>;
-  adoptPet(name: string, opts?: WriteOptions): Promise<PetState>;
-  interactPet(
-    kind: PetInteractionKind,
+  /** Companion pet (/v1/pets/adopt, /v1/pets/{petId}/care). */
+  adoptPet(body: AdoptPetRequest, opts?: WriteOptions): Promise<Pet>;
+  carePet(
+    petId: string,
+    body: CarePetRequest,
     opts?: WriteOptions
-  ): Promise<PetInteractionResult>;
+  ): Promise<Pet>;
 
-  /** My Home expansion tier (1 -> 2 -> 3). */
-  getHomeExpansion(): Promise<HomeExpansionState>;
-  upgradeHome(
-    targetTier: 2 | 3,
-    opts?: WriteOptions
-  ): Promise<HomeExpansionState>;
+  /** My Home expansion (/v1/home/upgrade). */
+  upgradeHome(opts?: WriteOptions): Promise<GrowthHome>;
 
-  /** Resolves the signed-in character's dynamic My Home space UUID (kind = 'home'). */
+  /** Resolves the authenticated character's My Home space UUID from GET /v1/quests home.id. */
   resolveMyHomeSpaceId(): Promise<string>;
 
   /** Developer-only manual simulator endpoint (/v1/internal/simulated-claims). */
@@ -397,67 +390,77 @@ export interface ReallifeApiClient {
   ): Promise<Claim>;
 }
 
-export type QuestKind = "daily" | "chain" | "achievement";
-export type QuestStatus = "in_progress" | "completed" | "claimed";
+export type QuestStatus = "locked" | "active" | "ready" | "claimed";
+
+export interface QuestReward {
+  xp: number;
+  coins: number;
+  item?: string;
+  recipe?: string;
+}
 
 export interface Quest {
   id: string;
-  kind: QuestKind;
+  key: string;
   title: string;
-  description: string;
+  story_step?: number;
   progress: number;
   target: number;
   status: QuestStatus;
-  reward_coins: number;
-  reward_xp?: { skill: string; amount: number };
+  reward: QuestReward;
 }
 
-export interface QuestClaimResult {
-  quest: Quest;
-  reward_coins: number;
-  reward_xp?: { skill: string; amount: number };
+export type PetSpecies = "dog" | "cat";
+export type PetCareActivity = "feed" | "walk";
+
+export interface AdoptPetRequest {
+  species: PetSpecies;
 }
 
-export type CoreSkillKey =
-  | "foraging"
-  | "farming"
-  | "fishing"
-  | "cooking"
-  | "woodwork";
+export interface CarePetRequest {
+  activity: PetCareActivity;
+}
 
-export interface SkillProgress {
-  skill: CoreSkillKey;
-  label: string;
-  xp: number;
+export interface Pet {
+  id: string;
+  species: PetSpecies;
   level: number;
-  xp_in_level: number;
-  xp_for_next: number;
-  next_unlock: string;
+  affinity: number;
+  next_care_at?: string;
 }
 
-export type PetInteractionKind = "feed" | "pet" | "walk";
-
-export interface PetState {
-  adopted: boolean;
-  name: string;
-  affinity: number; // 0..100
-  hearts: number; // 0..5
-  mood: string;
-  interactions_today: number;
-}
-
-export interface PetInteractionResult {
-  pet: PetState;
-  affinity_delta: number;
-  message: string;
-}
-
-export type HomeTier = 1 | 2 | 3;
-
-export interface HomeExpansionState {
-  tier: HomeTier;
+export interface GrowthHome {
+  id: string;
+  tier: number;
   width: number;
   height: number;
-  max_slots: number;
+  next_cost?: {
+    coins: number;
+    wood: number;
+  };
+}
+
+export interface SkillSummary {
+  skill: string;
+  xp: number;
+  level: number;
+}
+
+export interface FestivalProgress {
+  target: number;
+  contributions: number;
+  mine: number;
+  ends_at: string;
+}
+
+export interface QuestPage {
+  day: string;
+  items: Quest[];
+  xp: number;
+  level: number;
+  skills: SkillSummary[];
+  pet?: Pet;
+  home: GrowthHome;
+  festival: FestivalProgress;
 }
 

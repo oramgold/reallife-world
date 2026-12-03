@@ -3,7 +3,6 @@ import {
   FURNITURE_ASSET_TO_FRAME,
   getFacilityFootprint,
   HOME_TIER_SPECS,
-  type HomeTier,
 } from "@/lib/api";
 import { TILE_INDEX, WORLD2D_FRAMES } from "../assets/worldAtlas2d";
 import type {
@@ -58,7 +57,7 @@ const EXIT_COOLDOWN_MS = 550;
 /**
  * Single data-driven InteriorScene for all 6 enterable buildings.
  * Supports door mat return to WorldScene, interior facility clicks,
- * persisted placement sync on room re-entry, dynamic My Home tier expansion,
+ * persisted placement sync on room re-entry, server-driven My Home sizing,
  * and My Home decorate mode.
  */
 export class InteriorScene extends Phaser.Scene {
@@ -112,14 +111,18 @@ export class InteriorScene extends Phaser.Scene {
   init(data: InteriorSceneInitData): void {
     const baseRoom = ROOMS[data.roomId];
     if (baseRoom.id === "interior_my_home") {
-      const tier = ((this.registry.get("homeTier") as HomeTier | undefined) ?? 1);
-      const spec = HOME_TIER_SPECS[tier];
+      const saved = this.registry.get("homeLayout") as
+        | { tier: number; width: number; height: number }
+        | undefined;
+      const width = saved?.width ?? HOME_TIER_SPECS[1].width;
+      const height = saved?.height ?? HOME_TIER_SPECS[1].height;
+      const tier = saved?.tier ?? 1;
       this.room = {
         ...baseRoom,
-        width: spec.width,
-        height: spec.height,
-        door: { tx: Math.floor(spec.width / 2), ty: spec.height - 1 },
-        subtitle: `${spec.name} (${spec.width}×${spec.height}) · 꾸미기 & 확장`,
+        width,
+        height,
+        door: { tx: Math.floor(width / 2), ty: height - 1 },
+        subtitle: `${tier}단계 (${width}×${height}) · 꾸미기 & 확장`,
       };
     } else {
       this.room = baseRoom;
@@ -625,9 +628,17 @@ export class InteriorScene extends Phaser.Scene {
       });
 
       this.emitTelemetry(16.67);
-    } else if (cmd.type === "setHomeTier") {
-      this.registry.set("homeTier", cmd.tier);
-      if (this.room.id === "interior_my_home" && !this.isTransitioning) {
+    } else if (cmd.type === "setHomeLayout") {
+      this.registry.set("homeLayout", {
+        tier: cmd.tier,
+        width: cmd.width,
+        height: cmd.height,
+      });
+      if (
+        this.room.id === "interior_my_home" &&
+        !this.isTransitioning &&
+        (this.room.width !== cmd.width || this.room.height !== cmd.height)
+      ) {
         this.scene.restart({
           roomId: this.room.id,
           returnTo: this.returnTo,

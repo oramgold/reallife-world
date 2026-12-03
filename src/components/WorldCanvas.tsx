@@ -10,17 +10,20 @@ import {
   GATHER_WOOD_DAILY_CAP_COINS,
   getApiClient,
   getAuthSession,
+  getSkillKoreanLabel,
   HOME_TIER_SPECS,
+  PLAZA_STAGE_SPACE_ID,
   subscribeAuthSession,
   type ActionRun,
   type AuthSession,
   type Effect,
+  type FestivalProgress,
   type Gathering,
-  type HomeExpansionState,
-  type PetState,
+  type GrowthHome,
+  type Pet,
   type Quantity,
   type Quest,
-  type SkillProgress,
+  type SkillSummary,
   type Wallet,
 } from "@/lib/api";
 import {
@@ -85,7 +88,9 @@ function isActivityTab(kind: ActiveModalKind): kind is ActivityTab {
     kind === "fish" ||
     kind === "cook" ||
     kind === "errand" ||
-    kind === "market"
+    kind === "market" ||
+    kind === "forest" ||
+    kind === "beach"
   );
 }
 
@@ -105,24 +110,29 @@ export function WorldCanvas() {
   const [inventory, setInventory] = useState<Quantity[]>([]);
   const [effects, setEffects] = useState<Effect[]>([]);
   const [myHomeSpaceId, setMyHomeSpaceId] = useState<string | null>(null);
+
+  // 0007 QuestPage state (GET /v1/quests)
+  const [questDay, setQuestDay] = useState("");
   const [quests, setQuests] = useState<Quest[]>([]);
-  const [claimingQuestId, setClaimingQuestId] = useState<string | null>(null);
-  const [questErrorMsg, setQuestErrorMsg] = useState<string | null>(null);
-  const [skills, setSkills] = useState<SkillProgress[]>([]);
-  const [pet, setPet] = useState<PetState>({
-    adopted: false,
-    name: "해든이",
-    affinity: 0,
-    hearts: 0,
-    mood: "광장을 산책하며 친구를 기다리는 중",
-    interactions_today: 0,
-  });
-  const [homeExpansion, setHomeExpansion] = useState<HomeExpansionState>({
+  const [totalXp, setTotalXp] = useState(0);
+  const [characterLevel, setCharacterLevel] = useState(1);
+  const [skills, setSkills] = useState<SkillSummary[]>([]);
+  const [pet, setPet] = useState<Pet | null>(null);
+  const [home, setHome] = useState<GrowthHome>({
+    id: "",
     tier: 1,
     width: HOME_TIER_SPECS[1].width,
     height: HOME_TIER_SPECS[1].height,
-    max_slots: HOME_TIER_SPECS[1].max_slots,
+    next_cost: {
+      coins: HOME_TIER_SPECS[2].costCoins,
+      wood: HOME_TIER_SPECS[2].costWood,
+    },
   });
+  const [festival, setFestival] = useState<FestivalProgress | null>(null);
+
+  const [claimingQuestId, setClaimingQuestId] = useState<string | null>(null);
+  const [contributingFestival, setContributingFestival] = useState(false);
+  const [questErrorMsg, setQuestErrorMsg] = useState<string | null>(null);
   const [upgradingHome, setUpgradingHome] = useState(false);
   const [celebrationToast, setCelebrationToast] = useState<string | null>(null);
 
@@ -155,57 +165,59 @@ export function WorldCanvas() {
 
   const refreshPlayerState = useCallback(async () => {
     try {
-      const [
-        nextWallet,
-        nextInv,
-        nextEffects,
-        resolvedHomeId,
-        nextQuests,
-        nextSkills,
-        nextPet,
-        nextHome,
-      ] = await Promise.all([
+      const [nextWallet, nextInv, nextEffects, questPage] = await Promise.all([
         api.getWallet(),
         api.getInventory(),
         api.listEffects(),
-        api.resolveMyHomeSpaceId().catch(() => null),
-        api.listQuests().catch(() => ({ items: [] as Quest[] })),
-        api.listSkills().catch(() => ({ items: [] as SkillProgress[] })),
-        api.getPet().catch(() => null),
-        api.getHomeExpansion().catch(() => null),
+        api.listQuests().catch(() => null),
       ]);
       setWallet(nextWallet);
       setInventory(nextInv.items);
       setEffects(nextEffects.items);
-      if (resolvedHomeId) {
-        setMyHomeSpaceId(resolvedHomeId);
-      }
-      setQuests(nextQuests.items);
 
-      // Detect skill level-ups and celebrate with sparkle particles + floating toast
-      if (nextSkills.items.length > 0) {
-        const prevMap = prevSkillLevelsRef.current;
-        if (prevMap.size > 0) {
-          for (const s of nextSkills.items) {
-            const prevLv = prevMap.get(s.skill) ?? s.level;
-            if (s.level > prevLv) {
-              triggerCelebration(`🎉 LEVEL UP! ${s.label} Lv.${s.level} 달성!`);
+      if (questPage) {
+        setQuestDay(questPage.day);
+        setQuests(questPage.items);
+        setTotalXp(questPage.xp);
+        setCharacterLevel(questPage.level);
+        setFestival(questPage.festival);
+        setPet(questPage.pet ?? null);
+
+        if (questPage.pet) {
+          bridgeRef.current?.sendCommand({ type: "setPetAdopted", adopted: true });
+        }
+
+        if (questPage.home?.id) {
+          setMyHomeSpaceId(questPage.home.id);
+          setHome(questPage.home);
+          bridgeRef.current?.sendCommand({
+            type: "setHomeLayout",
+            tier: questPage.home.tier,
+            width: questPage.home.width,
+            height: questPage.home.height,
+          });
+        }
+
+        // Detect skill level-ups and celebrate with sparkle particles + floating toast
+        if (questPage.skills.length > 0) {
+          const prevMap = prevSkillLevelsRef.current;
+          if (prevMap.size > 0) {
+            for (const s of questPage.skills) {
+              const prevLv = prevMap.get(s.skill) ?? s.level;
+              if (s.level > prevLv) {
+                triggerCelebration(
+                  `🎉 LEVEL UP! ${getSkillKoreanLabel(s.skill)} Lv.${s.level} 달성!`
+                );
+              }
             }
           }
+          const updatedMap = new Map<string, number>();
+          for (const s of questPage.skills) {
+            updatedMap.set(s.skill, s.level);
+          }
+          prevSkillLevelsRef.current = updatedMap;
+          setSkills(questPage.skills);
         }
-        const updatedMap = new Map<string, number>();
-        for (const s of nextSkills.items) {
-          updatedMap.set(s.skill, s.level);
-        }
-        prevSkillLevelsRef.current = updatedMap;
-        setSkills(nextSkills.items);
-      }
-
-      if (nextPet) {
-        setPet(nextPet);
-      }
-      if (nextHome) {
-        setHomeExpansion(nextHome);
       }
     } catch {
       // Errors are surfaced inline inside action modals
@@ -217,13 +229,13 @@ export function WorldCanvas() {
       setQuestErrorMsg(null);
       setClaimingQuestId(questId);
       try {
-        const res = await api.claimQuest(questId, {
+        const claimed = await api.claimQuest(questId, {
           idempotencyKey: createIdempotencyKey(),
         });
         triggerCelebration(
-          `✨ 퀘스트 완료 보상: +${res.reward_coins} COIN${
-            res.reward_xp
-              ? ` · ${res.reward_xp.skill} XP +${res.reward_xp.amount}`
+          `✨ 퀘스트 완료 보상: +${claimed.reward.coins} COIN · +${claimed.reward.xp} XP${
+            claimed.reward.item
+              ? ` · ${formatAssetLabel(claimed.reward.item)} 1`
               : ""
           }`
         );
@@ -241,19 +253,47 @@ export function WorldCanvas() {
     [api, refreshPlayerState, triggerCelebration]
   );
 
+  const handleContributeFestival = useCallback(async () => {
+    setQuestErrorMsg(null);
+    setContributingFestival(true);
+    try {
+      await api.runAction(
+        {
+          action_key: "festival.contribute",
+          space_id: PLAZA_STAGE_SPACE_ID,
+        },
+        { idempotencyKey: createIdempotencyKey() }
+      );
+      triggerCelebration("🎪 광장 축제에 솔숲 버섯 1개를 기부했습니다! (community XP +5)");
+      await refreshPlayerState();
+    } catch (err) {
+      setQuestErrorMsg(
+        err instanceof ApiClientError
+          ? `[${err.status} ${err.code}] ${err.message}`
+          : "축제 기부 중 오류가 발생했습니다."
+      );
+    } finally {
+      setContributingFestival(false);
+    }
+  }, [api, refreshPlayerState, triggerCelebration]);
+
   const handleUpgradeHome = useCallback(async () => {
-    if (homeExpansion.tier >= 3) return;
-    const nextTier = (homeExpansion.tier + 1) as 2 | 3;
+    if (!home.next_cost) return;
     setUpgradingHome(true);
     setDecorateNotice(null);
     try {
-      const expanded = await api.upgradeHome(nextTier, {
+      const expanded = await api.upgradeHome({
         idempotencyKey: createIdempotencyKey(),
       });
-      setHomeExpansion(expanded);
-      bridgeRef.current?.sendCommand({ type: "setHomeTier", tier: expanded.tier });
+      setHome(expanded);
+      bridgeRef.current?.sendCommand({
+        type: "setHomeLayout",
+        tier: expanded.tier,
+        width: expanded.width,
+        height: expanded.height,
+      });
       triggerCelebration(
-        `🏠 마이홈 ${expanded.tier}단계 확장 완료! (${expanded.width}×${expanded.height} · 가구 슬롯 ${expanded.max_slots}칸)`
+        `🏠 마이홈 ${expanded.tier}단계 확장 완료! (${expanded.width}×${expanded.height})`
       );
       await refreshPlayerState();
     } catch (err) {
@@ -265,7 +305,7 @@ export function WorldCanvas() {
     } finally {
       setUpgradingHome(false);
     }
-  }, [api, homeExpansion.tier, refreshPlayerState, triggerCelebration]);
+  }, [api, home.next_cost, refreshPlayerState, triggerCelebration]);
 
   useEffect(() => {
     void refreshPlayerState();
@@ -513,8 +553,8 @@ export function WorldCanvas() {
           effects={effects}
           apiMode={api.mode}
           authSession={authSession}
-          petAdopted={pet.adopted}
-          petHearts={pet.hearts}
+          petAdopted={Boolean(pet)}
+          petHearts={pet ? Math.min(5, Math.floor(pet.affinity / 20)) : 0}
           onOpenModal={(modal) => setActiveModal(modal)}
         />
 
@@ -571,6 +611,7 @@ export function WorldCanvas() {
 
         <QuestTrackerHud
           quests={quests}
+          festival={festival}
           claimingId={claimingQuestId}
           onClaimQuest={(id) => void handleClaimQuest(id)}
           onOpenQuestModal={() => setActiveModal("quests")}
@@ -587,10 +628,10 @@ export function WorldCanvas() {
           )}
           <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/95 px-3 py-2 shadow-md backdrop-blur-xs">
             <span className="rounded-lg bg-[#f7ecda] px-2 py-1 font-mono text-[11px] font-bold text-[#5c4028]">
-              🏠 {homeExpansion.tier}단계 ({homeExpansion.width}×{homeExpansion.height} · 슬롯 {homeExpansion.max_slots})
+              🏠 {home.tier}단계 ({home.width}×{home.height})
             </span>
 
-            {homeExpansion.tier < 3 && (
+            {home.next_cost && (
               <button
                 type="button"
                 disabled={upgradingHome}
@@ -599,11 +640,7 @@ export function WorldCanvas() {
               >
                 {upgradingHome
                   ? "확장 중..."
-                  : `집 확장 Lv.${homeExpansion.tier + 1} (${
-                      HOME_TIER_SPECS[(homeExpansion.tier + 1) as 2 | 3].costCoins
-                    }C + 목재 ${
-                      HOME_TIER_SPECS[(homeExpansion.tier + 1) as 2 | 3].costWood
-                    })`}
+                  : `집 확장 Lv.${home.tier + 1} (${home.next_cost.coins}C + 목재 ${home.next_cost.wood})`}
               </button>
             )}
 
@@ -819,10 +856,17 @@ export function WorldCanvas() {
 
       {activeModal === "quests" && (
         <QuestModal
+          day={questDay}
           quests={quests}
+          festival={festival}
+          mushroomQty={
+            inventory.find((i) => i.asset === "ITEM_MUSHROOM")?.quantity ?? 0
+          }
           claimingId={claimingQuestId}
+          contributingFestival={contributingFestival}
           errorMsg={questErrorMsg}
           onClaimQuest={(id) => void handleClaimQuest(id)}
+          onContributeFestival={() => void handleContributeFestival()}
           onClose={() => {
             setQuestErrorMsg(null);
             setActiveModal(null);
@@ -833,6 +877,8 @@ export function WorldCanvas() {
       {activeModal === "profile" && (
         <ProfileModal
           skills={skills}
+          totalXp={totalXp}
+          characterLevel={characterLevel}
           onClose={() => setActiveModal(null)}
         />
       )}
@@ -841,11 +887,14 @@ export function WorldCanvas() {
         <PetModal
           api={api}
           pet={pet}
+          mealQty={
+            inventory.find((i) => i.asset === "ITEM_MEAL")?.quantity ?? 0
+          }
           onPetUpdated={async (next) => {
             setPet(next);
             bridgeRef.current?.sendCommand({
               type: "setPetAdopted",
-              adopted: next.adopted,
+              adopted: true,
             });
             await refreshPlayerState();
           }}

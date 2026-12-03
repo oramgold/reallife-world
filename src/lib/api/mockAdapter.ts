@@ -1,10 +1,10 @@
 import {
   BAKERY_SPACE_ID,
+  BEACH_SHELL_COOLDOWN_SECONDS,
+  BEACH_WALK_SPACE_ID,
   BURGER_ALLEY_SPACE_ID,
   BURGER_SHOP_SPACE_ID,
   CAFE_SPACE_ID,
-  computeSkillProgress,
-  CORE_SKILL_META,
   DEMO_CHARACTER_ID,
   DEMO_USER_ID,
   ERRAND_DELIVER_WAIT_SECONDS,
@@ -12,6 +12,9 @@ import {
   FARM_SPACE_ID,
   FISH_CAST_COOLDOWN_SECONDS,
   FISHING_PIER_SPACE_ID,
+  FOREST_FORAGE_COOLDOWN_SECONDS,
+  FOREST_HARDWOOD_COOLDOWN_SECONDS,
+  FOREST_TRAIL_SPACE_ID,
   GATHER_WOOD_COIN_REWARD,
   GATHER_WOOD_COOLDOWN_SECONDS,
   GATHER_WOOD_DAILY_CAP_COINS,
@@ -25,6 +28,9 @@ import {
   MARKET_STALL_SPACE_ID,
   NEIGHBOR_CHARACTER_ID,
   NEIGHBOR_HOUSE_SPACE_ID,
+  PET_CARE_COOLDOWN_SECONDS,
+  PLAZA_STAGE_SPACE_ID,
+  SKILL_XP_PER_LEVEL,
   WORKSHOP_INTERIOR_SPACE_ID,
 } from "./constants";
 import { createIdempotencyKey } from "./idempotency";
@@ -32,10 +38,11 @@ import {
   ApiClientError,
   type ActionDef,
   type ActionRun,
+  type AdoptPetRequest,
   type Balance,
+  type CarePetRequest,
   type Claim,
   type ClaimPage,
-  type CoreSkillKey,
   type CouponOffer,
   type CreateClaim,
   type CreateGatheringRequest,
@@ -46,26 +53,26 @@ import {
   type Effect,
   type EvidenceUploadRequest,
   type EvidenceUploadResponse,
+  type FestivalProgress,
   type Gathering,
-  type HomeExpansionState,
-  type HomeTier,
+  type GrowthHome,
   type LedgerEntry,
   type LedgerEntryPage,
   type ListOrdersParams,
   type Order,
   type OrderPage,
-  type PetInteractionKind,
-  type PetInteractionResult,
-  type PetState,
+  type Pet,
+  type PetSpecies,
   type Placement,
   type PlaceItemRequest,
   type Quantity,
   type Quest,
-  type QuestClaimResult,
+  type QuestPage,
+  type QuestStatus,
   type ReallifeApiClient,
   type Redemption,
   type RunAction,
-  type SkillProgress,
+  type SkillSummary,
   type Space,
   type Wallet,
   type WriteOptions,
@@ -79,6 +86,27 @@ interface IdempotencyRecord {
   error?: { status: number; code: string; message: string; retryAfterSeconds?: number };
 }
 
+interface InternalQuestDef {
+  id: string;
+  key: string;
+  title: string;
+  story_step?: number;
+  target: number;
+  reward: {
+    coins: number;
+    xp: number;
+    item?: string;
+    recipe?: string;
+  };
+}
+
+interface InternalPetRecord {
+  id: string;
+  species: PetSpecies;
+  affinity: number;
+  lastCareAtMs: number | null;
+}
+
 export interface MockAdapterOptions {
   /** Custom clock (epoch ms) for deterministic cooldown & daily-cap tests. */
   now?: () => number;
@@ -86,7 +114,7 @@ export interface MockAdapterOptions {
 
 /**
  * In-memory mock adapter implementing the exact /v1 ReallifeApiClient contract
- * from docs/api-contract.yaml and synchronized 1:1 with backend 0003..0006 SQL.
+ * from docs/api-contract.yaml and synchronized 1:1 with backend 0003..0007 SQL.
  */
 export class InMemoryMockApiAdapter implements ReallifeApiClient {
   readonly mode = "mock" as const;
@@ -112,24 +140,17 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
   private couponOffers: CouponOffer[] = [];
   private redemptions = new Map<string, Redemption>();
 
-  /** PR #13: Quests, 5-skill progression, pet companion, and My Home expansion tier */
-  private quests: Array<Quest & { matchKeys: string[] }> = [];
-  private skillXp: Record<CoreSkillKey, number> = {
-    foraging: 10,
-    farming: 5,
-    fishing: 0,
-    cooking: 0,
-    woodwork: 15,
-  };
-  private pet: PetState = {
-    adopted: false,
-    name: "해든이",
-    affinity: 0,
-    hearts: 0,
-    mood: "광장을 산책하며 친구를 기다리는 중",
-    interactions_today: 0,
-  };
-  private homeTier: HomeTier = 1;
+  /** 0007_world_quests_growth.sql state */
+  private questDefs: InternalQuestDef[] = [];
+  private claimedQuests = new Set<string>(); // `${questId}:${period}`
+  private skillXp = new Map<string, number>();
+  private unlockedSkills = new Set<string>();
+  private petRecord: InternalPetRecord | null = null;
+  private homeTier: 1 | 2 | 3 = 1;
+  private festivalContributions = 4; // seeded town activity
+  private festivalMine = 0;
+  private actionCooldowns = new Map<string, number>(); // actionKey -> lastRunMs
+  private actionRunHistory: Array<{ key: string; atMs: number }> = [];
 
   /** gather.wood cooldown & daily cap tracking (0004_review_limits.sql) */
   private lastGatherWoodAtMs: number | null = null;
@@ -294,6 +315,13 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       asset: "ITEM_TABLE",
       kind: "item",
       total: 1,
+      redeemable: 0,
+      escrowed: 0,
+    });
+    this.balances.set("ITEM_MEAL", {
+      asset: "ITEM_MEAL",
+      kind: "item",
+      total: 2,
       redeemable: 0,
       escrowed: 0,
     });
@@ -566,6 +594,109 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         grants_effect: false,
         duration_seconds: 2,
       },
+      // 0007_world_quests_growth.sql action_defs
+      {
+        id: "00000000-0000-4000-8000-000000000311",
+        key: "forest.forage",
+        version: 1,
+        requires: { skill: null, facility: "trail" },
+        consumes: [],
+        produces: [{ asset: "ITEM_MUSHROOM", quantity: 1 }],
+        base_xp: 5,
+        grants_effect: false,
+        duration_seconds: FOREST_FORAGE_COOLDOWN_SECONDS,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000312",
+        key: "forest.hardwood",
+        version: 1,
+        requires: { skill: "mastery.foraging", facility: "trail" },
+        consumes: [],
+        produces: [{ asset: "ITEM_HARDWOOD", quantity: 1 }],
+        base_xp: 8,
+        grants_effect: false,
+        duration_seconds: FOREST_HARDWOOD_COOLDOWN_SECONDS,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000313",
+        key: "beach.gather_shell",
+        version: 1,
+        requires: { skill: null, facility: "beach_stand" },
+        consumes: [],
+        produces: [{ asset: "ITEM_SHELL", quantity: 1 }],
+        base_xp: 5,
+        grants_effect: false,
+        duration_seconds: BEACH_SHELL_COOLDOWN_SECONDS,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000314",
+        key: "beach.sell_shell",
+        version: 1,
+        requires: { skill: null, facility: "beach_stand" },
+        consumes: [{ asset: "ITEM_SHELL", quantity: 1 }],
+        produces: [{ asset: "COIN", quantity: 15 }],
+        base_xp: 4,
+        grants_effect: false,
+        duration_seconds: 0,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000315",
+        key: "festival.contribute",
+        version: 1,
+        requires: { skill: null, facility: "stage" },
+        consumes: [{ asset: "ITEM_MUSHROOM", quantity: 1 }],
+        produces: [],
+        base_xp: 5,
+        grants_effect: false,
+        duration_seconds: 0,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000316",
+        key: "farm.sort_seeds",
+        version: 1,
+        requires: { skill: "mastery.farming", facility: "farm_plot" },
+        consumes: [{ asset: "ITEM_CARROT", quantity: 1 }],
+        produces: [{ asset: "ITEM_SEED_CARROT", quantity: 3 }],
+        base_xp: 5,
+        grants_effect: false,
+        duration_seconds: 0,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000317",
+        key: "cook.mushroom_soup",
+        version: 1,
+        requires: { skill: "mastery.cooking", facility: "stove" },
+        consumes: [{ asset: "ITEM_MUSHROOM", quantity: 2 }],
+        produces: [{ asset: "ITEM_MUSHROOM_SOUP", quantity: 1 }],
+        base_xp: 8,
+        grants_effect: false,
+        duration_seconds: 0,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000318",
+        key: "woodwork.carved_sofa",
+        version: 1,
+        requires: { skill: "mastery.woodwork", facility: "workbench" },
+        consumes: [{ asset: "ITEM_HARDWOOD", quantity: 1 }],
+        produces: [{ asset: "ITEM_SOFA", quantity: 1 }],
+        base_xp: 10,
+        grants_effect: false,
+        duration_seconds: 0,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000319",
+        key: "woodwork.shell_chair",
+        version: 1,
+        requires: { skill: "recipe.shell_chair", facility: "workbench" },
+        consumes: [
+          { asset: "ITEM_SHELL", quantity: 1 },
+          { asset: "ITEM_WOOD", quantity: 1 },
+        ],
+        produces: [{ asset: "ITEM_SHELL_CHAIR", quantity: 1 }],
+        base_xp: 10,
+        grants_effect: false,
+        duration_seconds: 0,
+      },
     ];
 
     // Seeded spaces synchronized 1:1 with backend 0003_world_loop.sql
@@ -761,6 +892,55 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
           id: "60000000-0000-4000-8000-000000000209",
           asset: "ITEM_RUG",
           facility_kind: "decor",
+          tile: { x: 2, y: 2, rotation: 0 },
+        },
+      ],
+    });
+
+    // Seeded 0007_world_quests_growth.sql spaces (0301~0303)
+    this.spaces.set(FOREST_TRAIL_SPACE_ID, {
+      id: FOREST_TRAIL_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "field_stream",
+      name: "솔숲 채집길",
+      permissions: ["enter", "act", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000311",
+          asset: "ITEM_TRAIL_SIGN",
+          facility_kind: "trail",
+          tile: { x: 2, y: 2, rotation: 0 },
+        },
+      ],
+    });
+
+    this.spaces.set(BEACH_WALK_SPACE_ID, {
+      id: BEACH_WALK_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "market",
+      name: "해변 산책로와 카페거리",
+      permissions: ["enter", "act", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000312",
+          asset: "ITEM_SHELL_CART",
+          facility_kind: "beach_stand",
+          tile: { x: 2, y: 2, rotation: 0 },
+        },
+      ],
+    });
+
+    this.spaces.set(PLAZA_STAGE_SPACE_ID, {
+      id: PLAZA_STAGE_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "market",
+      name: "마을 광장 이벤트존",
+      permissions: ["enter", "act", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000313",
+          asset: "ITEM_STAGE",
+          facility_kind: "stage",
           tile: { x: 2, y: 2, rotation: 0 },
         },
       ],
@@ -1320,6 +1500,37 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         }
       }
 
+      // 0007_world_quests_growth.sql mastery/recipe skill gate
+      if (def.requires.skill && !this.unlockedSkills.has(def.requires.skill)) {
+        throw new ApiClientError(422, {
+          code: "missing_skill",
+          message: `필요한 스킬/레시피(${def.requires.skill})가 아직 해금되지 않았습니다.`,
+        });
+      }
+
+      // 0007_world_quests_growth.sql per-recipe cooldowns
+      const recipeCooldownSec: Record<string, number> = {
+        "forest.forage": FOREST_FORAGE_COOLDOWN_SECONDS,
+        "forest.hardwood": FOREST_HARDWOOD_COOLDOWN_SECONDS,
+        "beach.gather_shell": BEACH_SHELL_COOLDOWN_SECONDS,
+      };
+      const cdSec = recipeCooldownSec[body.action_key];
+      if (cdSec) {
+        const lastAt = this.actionCooldowns.get(body.action_key);
+        if (lastAt !== undefined) {
+          const elapsedMs = nowMs - lastAt;
+          const cdMs = cdSec * 1000;
+          if (elapsedMs < cdMs) {
+            const remainingSec = Math.max(1, Math.ceil((cdMs - elapsedMs) / 1000));
+            throw new ApiClientError(429, {
+              code: "rate_limited",
+              message: `${remainingSec}초 후 다시 실행할 수 있습니다.`,
+              retry_after_seconds: remainingSec,
+            });
+          }
+        }
+      }
+
       const requiredFacility =
         body.action_key === "meal.eat" && body.gathering_id
           ? "table"
@@ -1430,13 +1641,14 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         }
       }
 
-      // Eating a meal grants an xp_boost growth effect per 0003 & 0006 food_rules
+      // Eating a meal grants an xp_boost growth effect per 0003, 0006 & 0007 food_rules
       if (def.grants_effect) {
         const eatenAsset = effectiveConsumes[0]?.asset ?? "ITEM_MEAL_BURGER";
         const foodRuleMap: Record<string, { multiplier: number; uses: number }> = {
           ITEM_MEAL_BURGER: { multiplier: 2, uses: 3 },
           ITEM_BREAD: { multiplier: 2, uses: 1 },
           ITEM_FISH_STEW: { multiplier: 2, uses: 2 },
+          ITEM_MUSHROOM_SOUP: { multiplier: 2, uses: 2 },
         };
         const rule = foodRuleMap[eatenAsset];
         if (rule) {
@@ -1452,6 +1664,15 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
           effectsCreated.push(newEffect);
         }
       }
+
+      if (body.action_key === "festival.contribute") {
+        this.festivalContributions += 1;
+        this.festivalMine += 1;
+      }
+      if (cdSec) {
+        this.actionCooldowns.set(body.action_key, nowMs);
+      }
+      this.actionRunHistory.push({ key: body.action_key, atMs: nowMs });
 
       const skillByAction: Record<string, string> = {
         "gather.wood": "foraging",
@@ -1469,13 +1690,34 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         "errand.pickup": "delivery",
         "errand.deliver": "delivery",
         "market.sell_produce": "trading",
+        "forest.forage": "foraging",
+        "forest.hardwood": "foraging",
+        "beach.gather_shell": "foraging",
+        "beach.sell_shell": "trading",
+        "festival.contribute": "community",
+        "farm.sort_seeds": "farming",
+        "cook.mushroom_soup": "cooking",
+        "woodwork.carved_sofa": "woodwork",
+        "woodwork.shell_chair": "woodwork",
       };
+      const targetSkill = skillByAction[body.action_key];
+      let earnedXp = baseXp > 0 && targetSkill ? Math.round(baseXp * xpMultiplier) : 0;
+      if (
+        earnedXp > 0 &&
+        this.petRecord &&
+        (targetSkill === "foraging" || targetSkill === "farming")
+      ) {
+        const petLevel = 1 + Math.floor(this.petRecord.affinity / 30);
+        const bonus = Math.min(6, 2 * (petLevel - 1));
+        earnedXp += bonus;
+      }
+
       const xpEntries =
-        baseXp > 0 && skillByAction[body.action_key]
+        earnedXp > 0 && targetSkill
           ? [
               {
-                skill: skillByAction[body.action_key],
-                amount: Math.round(baseXp * xpMultiplier),
+                skill: targetSkill,
+                amount: earnedXp,
                 multiplier: xpMultiplier,
               },
             ]
@@ -1484,7 +1726,6 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       for (const x of xpEntries) {
         this.recordSkillXp(x.skill, x.amount);
       }
-      this.advanceQuestsForEvent(body.action_key);
 
       const run: ActionRun = {
         id: createIdempotencyKey(),
@@ -1821,285 +2062,400 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
   }
 
   private seedQuests(): void {
-    this.quests = [
+    this.questDefs = [
       {
-        id: "quest-daily-forage",
-        kind: "daily",
-        title: "솔숲 원목 채집하기",
-        description: "솔숲 채집길이나 마을 참나무에서 목재를 1회 채집하세요.",
-        progress: 0,
-        target: 1,
-        status: "in_progress",
-        reward_coins: 60,
-        reward_xp: { skill: "foraging", amount: 15 },
-        matchKeys: ["gather.wood"],
+        id: "70000000-0000-4000-8000-000000000001",
+        key: "daily.gather",
+        title: "오늘의 채집",
+        target: 2,
+        reward: { coins: 10, xp: 10, item: "ITEM_MUSHROOM" },
       },
       {
-        id: "quest-daily-farm",
-        kind: "daily",
-        title: "해든 텃밭 당근 심기",
-        description: "텃밭에서 당근 씨앗을 1회 심어보세요.",
-        progress: 0,
+        id: "70000000-0000-4000-8000-000000000002",
+        key: "daily.fish",
+        title: "오늘의 낚시",
         target: 1,
-        status: "in_progress",
-        reward_coins: 50,
-        reward_xp: { skill: "farming", amount: 15 },
-        matchKeys: ["farm.plant"],
+        reward: { coins: 10, xp: 10 },
       },
       {
-        id: "quest-daily-fish",
-        kind: "daily",
-        title: "강변·해변 낚시 도전",
-        description: "강변 낚시터 또는 해변 산책로 부두에서 낚시를 1회 실행하세요.",
-        progress: 0,
+        id: "70000000-0000-4000-8000-000000000003",
+        key: "daily.delivery",
+        title: "오늘의 배달",
         target: 1,
-        status: "in_progress",
-        reward_coins: 50,
-        reward_xp: { skill: "fishing", amount: 15 },
-        matchKeys: ["fish.cast"],
+        reward: { coins: 15, xp: 15, item: "ITEM_FLOUR" },
       },
       {
-        id: "quest-chain-woodwork",
-        kind: "chain",
-        title: "해든 목공방 가구 제작",
-        description: "목공방에서 원목 식탁 또는 꾸미기 가구를 1개 제작하세요.",
-        progress: 0,
+        id: "70000000-0000-4000-8000-000000000011",
+        key: "story.home",
+        title: "마이홈 첫 가구",
+        story_step: 1,
         target: 1,
-        status: "in_progress",
-        reward_coins: 100,
-        reward_xp: { skill: "woodwork", amount: 20 },
-        matchKeys: [
-          "craft.table",
-          "woodwork.chair",
-          "woodwork.bed",
-          "woodwork.bookshelf",
-          "woodwork.sofa",
-        ],
+        reward: { coins: 15, xp: 20, item: "ITEM_FLOUR" },
       },
       {
-        id: "quest-chain-delivery",
-        kind: "chain",
-        title: "동네 자전거 배달 완료",
-        description: "노점상에서 꾸러미를 수령해 이웃집이나 마이홈에 배달하세요.",
-        progress: 0,
+        id: "70000000-0000-4000-8000-000000000012",
+        key: "story.bread",
+        title: "첫 빵 굽기",
+        story_step: 2,
         target: 1,
-        status: "in_progress",
-        reward_coins: 80,
-        matchKeys: ["errand.deliver"],
+        reward: { coins: 15, xp: 25, item: "ITEM_HARDWOOD" },
       },
       {
-        id: "quest-ach-pet-bond",
-        kind: "achievement",
-        title: "반려견과 단짝 되기",
-        description: "마을 강아지를 입양하고 밥 주기·쓰다듬기·산책을 3회 함께하세요.",
-        progress: 0,
-        target: 3,
-        status: "in_progress",
-        reward_coins: 120,
-        matchKeys: ["pet.interact"],
+        id: "70000000-0000-4000-8000-000000000013",
+        key: "story.order",
+        title: "첫 이웃 의뢰 납품",
+        story_step: 3,
+        target: 1,
+        reward: { coins: 20, xp: 30, item: "ITEM_MEAL" },
+      },
+      {
+        id: "70000000-0000-4000-8000-000000000014",
+        key: "story.pet",
+        title: "반려동물과의 첫날",
+        story_step: 4,
+        target: 1,
+        reward: {
+          coins: 20,
+          xp: 35,
+          item: "ITEM_SHELL",
+          recipe: "recipe.shell_chair",
+        },
+      },
+      {
+        id: "70000000-0000-4000-8000-000000000015",
+        key: "story.coupon",
+        title: "첫 쿠폰 발급",
+        story_step: 5,
+        target: 1,
+        reward: { coins: 25, xp: 40, item: "ITEM_HARDWOOD" },
       },
     ];
   }
 
+  private getQuestPeriod(def: InternalQuestDef): string {
+    return def.story_step === undefined ? this.getKstDayKey(this.now()) : "story";
+  }
+
   private recordSkillXp(skill: string, amount: number): void {
-    const mapped: CoreSkillKey | null =
-      skill === "foraging"
-        ? "foraging"
-        : skill === "farming"
-          ? "farming"
-          : skill === "fishing"
-            ? "fishing"
-            : skill === "cooking" || skill === "baking"
-              ? "cooking"
-              : skill === "woodwork"
-                ? "woodwork"
-                : null;
-    if (mapped && amount > 0) {
-      this.skillXp[mapped] += amount;
+    if (amount <= 0) return;
+    const prev = this.skillXp.get(skill) ?? 0;
+    const next = prev + amount;
+    this.skillXp.set(skill, next);
+
+    if (
+      (skill === "foraging" ||
+        skill === "farming" ||
+        skill === "cooking" ||
+        skill === "woodwork") &&
+      1 + Math.floor(next / SKILL_XP_PER_LEVEL) >= 3
+    ) {
+      this.unlockedSkills.add(`mastery.${skill}`);
     }
   }
 
-  private advanceQuestsForEvent(eventKey: string): void {
-    for (const q of this.quests) {
-      if (q.status !== "in_progress") continue;
-      if (q.matchKeys.includes(eventKey)) {
-        q.progress = Math.min(q.target, q.progress + 1);
-        if (q.progress >= q.target) {
-          q.status = "completed";
-        }
+  private computeQuestProgress(def: InternalQuestDef): number {
+    const todayKst = this.getKstDayKey(this.now());
+    let n = 0;
+    if (def.story_step === undefined) {
+      const todayRuns = this.actionRunHistory.filter(
+        (r) => this.getKstDayKey(r.atMs) === todayKst
+      );
+      if (def.key === "daily.gather") {
+        n = todayRuns.filter((r) =>
+          [
+            "gather.wood",
+            "forest.forage",
+            "forest.hardwood",
+            "beach.gather_shell",
+          ].includes(r.key)
+        ).length;
+      } else if (def.key === "daily.fish") {
+        n = todayRuns.filter((r) => r.key === "fish.cast").length;
+      } else if (def.key === "daily.delivery") {
+        n = todayRuns.filter((r) => r.key === "errand.deliver").length;
       }
+    } else if (def.key === "story.home") {
+      const myHome = this.spaces.get(this.myHomeSpaceId);
+      n = (myHome?.placements ?? []).filter(
+        (p) =>
+          p.owner_character_id === this.currentCharacterId &&
+          (p.facility_kind === "decor" || p.facility_kind === "table")
+      ).length;
+    } else if (def.key === "story.bread") {
+      n = this.actionRunHistory.filter((r) => r.key === "bake.bread").length;
+    } else if (def.key === "story.order") {
+      n = Array.from(this.orders.values()).filter(
+        (o) =>
+          o.worker_character_id === this.currentCharacterId &&
+          o.status === "fulfilled"
+      ).length;
+    } else if (def.key === "story.pet") {
+      n = this.petRecord ? 1 : 0;
+    } else if (def.key === "story.coupon") {
+      n = Array.from(this.redemptions.values()).filter(
+        (r) => r.status === "issued" || r.status === "used"
+      ).length;
     }
+    return Math.min(def.target, n);
   }
 
-  async listQuests(): Promise<{ items: Quest[] }> {
-    const items: Quest[] = this.quests.map((entry) => ({
-      id: entry.id,
-      kind: entry.kind,
-      title: entry.title,
-      description: entry.description,
-      progress: entry.progress,
-      target: entry.target,
-      status: entry.status,
-      reward_coins: entry.reward_coins,
-      reward_xp: entry.reward_xp ? { ...entry.reward_xp } : undefined,
-    }));
-    return this.clone({ items });
+  private toQuestDto(def: InternalQuestDef): Quest {
+    const claimKey = `${def.id}:${this.getQuestPeriod(def)}`;
+    let status: QuestStatus;
+    let progress: number;
+
+    if (this.claimedQuests.has(claimKey)) {
+      status = "claimed";
+      progress = def.target;
+    } else if (def.story_step !== undefined && def.story_step > 1) {
+      const prevDef = this.questDefs.find(
+        (d) => d.story_step === def.story_step! - 1
+      );
+      const prevClaimed = prevDef
+        ? this.claimedQuests.has(`${prevDef.id}:${this.getQuestPeriod(prevDef)}`)
+        : true;
+      if (!prevClaimed) {
+        status = "locked";
+        progress = 0;
+      } else {
+        progress = this.computeQuestProgress(def);
+        status = progress >= def.target ? "ready" : "active";
+      }
+    } else {
+      progress = this.computeQuestProgress(def);
+      status = progress >= def.target ? "ready" : "active";
+    }
+
+    return {
+      id: def.id,
+      key: def.key,
+      title: def.title,
+      ...(def.story_step !== undefined ? { story_step: def.story_step } : {}),
+      progress,
+      target: def.target,
+      status,
+      reward: {
+        coins: def.reward.coins,
+        xp: def.reward.xp,
+        ...(def.reward.item ? { item: def.reward.item } : {}),
+        ...(def.reward.recipe ? { recipe: def.reward.recipe } : {}),
+      },
+    };
   }
 
-  async claimQuest(
-    questId: string,
-    opts?: WriteOptions
-  ): Promise<QuestClaimResult> {
+  private toPetDto(rec: InternalPetRecord): Pet {
+    return {
+      id: rec.id,
+      species: rec.species,
+      affinity: rec.affinity,
+      level: 1 + Math.floor(rec.affinity / 30),
+      ...(rec.lastCareAtMs !== null
+        ? {
+            next_care_at: new Date(
+              rec.lastCareAtMs + PET_CARE_COOLDOWN_SECONDS * 1000
+            ).toISOString(),
+          }
+        : {}),
+    };
+  }
+
+  private toGrowthHomeDto(): GrowthHome {
+    const spec = HOME_TIER_SPECS[this.homeTier];
+    const nextSpec =
+      this.homeTier < 3
+        ? HOME_TIER_SPECS[(this.homeTier + 1) as 2 | 3]
+        : undefined;
+    return {
+      id: this.myHomeSpaceId,
+      tier: spec.tier,
+      width: spec.width,
+      height: spec.height,
+      ...(nextSpec
+        ? {
+            next_cost: {
+              coins: nextSpec.costCoins,
+              wood: nextSpec.costWood,
+            },
+          }
+        : {}),
+    };
+  }
+
+  async listQuests(): Promise<QuestPage> {
+    let totalXp = 0;
+    for (const v of this.skillXp.values()) {
+      totalXp += v;
+    }
+
+    const coreSkills = [
+      "foraging",
+      "farming",
+      "fishing",
+      "cooking",
+      "woodwork",
+    ];
+    const skills: SkillSummary[] = coreSkills.map((k) => {
+      const xp = this.skillXp.get(k) ?? 0;
+      return {
+        skill: k,
+        xp,
+        level: 1 + Math.floor(xp / SKILL_XP_PER_LEVEL),
+      };
+    });
+
+    const festival: FestivalProgress = {
+      target: 30,
+      contributions: this.festivalContributions,
+      mine: this.festivalMine,
+      ends_at: new Date(this.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+
+    const page: QuestPage = {
+      day: this.getKstDayKey(this.now()),
+      items: this.questDefs.map((d) => this.toQuestDto(d)),
+      xp: totalXp,
+      level: 1 + Math.floor(totalXp / 100),
+      skills,
+      ...(this.petRecord ? { pet: this.toPetDto(this.petRecord) } : {}),
+      home: this.toGrowthHomeDto(),
+      festival,
+    };
+    return this.clone(page);
+  }
+
+  async claimQuest(questId: string, opts?: WriteOptions): Promise<Quest> {
     return this.withIdempotency("claimQuest", { questId }, opts, () => {
-      const q = this.quests.find((item) => item.id === questId);
-      if (!q) {
+      const def = this.questDefs.find((d) => d.id === questId);
+      if (!def) {
         throw new ApiClientError(404, {
           code: "not_found",
           message: "퀘스트를 찾을 수 없습니다.",
         });
       }
-      if (q.status === "claimed") {
+      const current = this.toQuestDto(def);
+      if (current.status === "claimed") {
         throw new ApiClientError(409, {
           code: "quest_already_claimed",
           message: "이미 보상을 수령한 퀘스트입니다.",
         });
       }
-      if (q.status !== "completed") {
+      if (current.status !== "ready") {
         throw new ApiClientError(422, {
-          code: "quest_not_completed",
+          code: "quest_not_ready",
           message: "아직 퀘스트 목표를 달성하지 못했습니다.",
         });
       }
 
-      q.status = "claimed";
+      const claimKey = `${def.id}:${this.getQuestPeriod(def)}`;
+      this.claimedQuests.add(claimKey);
+
       const journalId = createIdempotencyKey();
+      // Per docs/api-contract.yaml: quest reward coins are non-redeemable COIN
       const coin = this.getOrCreateBalance("COIN", "coin");
-      coin.total += q.reward_coins;
-      coin.redeemable += q.reward_coins;
+      coin.total += def.reward.coins;
       this.addLedger({
         journal_id: journalId,
-        kind: "reward",
+        kind: "transfer",
         asset: "COIN",
-        quantity: q.reward_coins,
+        quantity: def.reward.coins,
         direction: "in",
-        redeemable_part: q.reward_coins,
+        redeemable_part: 0,
       });
 
-      if (q.reward_xp) {
-        this.recordSkillXp(q.reward_xp.skill, q.reward_xp.amount);
+      if (def.reward.item) {
+        this.adjustItem(def.reward.item, 1, journalId);
+      }
+      this.recordSkillXp("quest", def.reward.xp);
+      if (def.reward.recipe) {
+        this.unlockedSkills.add(def.reward.recipe);
       }
 
-      const questDto: Quest = {
-        id: q.id,
-        kind: q.kind,
-        title: q.title,
-        description: q.description,
-        progress: q.progress,
-        target: q.target,
-        status: q.status,
-        reward_coins: q.reward_coins,
-        reward_xp: q.reward_xp ? { ...q.reward_xp } : undefined,
-      };
-      return {
-        quest: questDto,
-        reward_coins: q.reward_coins,
-        reward_xp: q.reward_xp ? { ...q.reward_xp } : undefined,
-      };
+      return this.toQuestDto(def);
     });
   }
 
-  async listSkills(): Promise<{ items: SkillProgress[] }> {
-    const items = CORE_SKILL_META.map((m) =>
-      computeSkillProgress(m.skill, this.skillXp[m.skill])
-    );
-    return this.clone({ items });
-  }
-
-  async getPet(): Promise<PetState> {
-    return this.clone(this.pet);
-  }
-
-  async adoptPet(name: string, opts?: WriteOptions): Promise<PetState> {
-    return this.withIdempotency("adoptPet", { name }, opts, () => {
-      this.pet = {
-        adopted: true,
-        name: name.trim() || "해든이",
-        affinity: Math.max(20, this.pet.affinity),
-        hearts: Math.max(1, Math.min(5, Math.floor(Math.max(20, this.pet.affinity) / 20))),
-        mood: "꼬리를 흔들며 당신을 졸졸 따라다닙니다!",
-        interactions_today: this.pet.interactions_today,
-      };
-      return this.pet;
-    });
-  }
-
-  async interactPet(
-    kind: PetInteractionKind,
-    opts?: WriteOptions
-  ): Promise<PetInteractionResult> {
-    return this.withIdempotency("interactPet", { kind }, opts, () => {
-      if (!this.pet.adopted) {
-        throw new ApiClientError(422, {
-          code: "pet_not_adopted",
-          message: "먼저 마을 강아지를 입양해 주세요.",
-        });
-      }
-
-      const delta = kind === "feed" ? 20 : 15;
-      const nextAff = Math.min(100, this.pet.affinity + delta);
-      const mood =
-        kind === "feed"
-          ? "맛있게 간식을 먹고 행복해합니다!"
-          : kind === "pet"
-            ? "기분 좋게 배를 보이며 애교를 부립니다!"
-            : "신나게 마을을 함께 산책했습니다!";
-
-      this.pet = {
-        ...this.pet,
-        affinity: nextAff,
-        hearts: Math.min(5, Math.floor(nextAff / 20)),
-        mood,
-        interactions_today: this.pet.interactions_today + 1,
-      };
-      this.advanceQuestsForEvent("pet.interact");
-
-      return {
-        pet: this.clone(this.pet),
-        affinity_delta: delta,
-        message: `${this.pet.name}: ${mood} (친밀도 +${delta})`,
-      };
-    });
-  }
-
-  async getHomeExpansion(): Promise<HomeExpansionState> {
-    const spec = HOME_TIER_SPECS[this.homeTier];
-    return this.clone({
-      tier: spec.tier,
-      width: spec.width,
-      height: spec.height,
-      max_slots: spec.max_slots,
-    });
-  }
-
-  async upgradeHome(
-    targetTier: 2 | 3,
-    opts?: WriteOptions
-  ): Promise<HomeExpansionState> {
-    return this.withIdempotency("upgradeHome", { targetTier }, opts, () => {
-      if (targetTier <= this.homeTier) {
+  async adoptPet(body: AdoptPetRequest, opts?: WriteOptions): Promise<Pet> {
+    return this.withIdempotency("adoptPet", body, opts, () => {
+      if (this.petRecord) {
         throw new ApiClientError(409, {
-          code: "already_upgraded",
-          message: "이미 해당 단계 이상으로 마이홈이 확장되어 있습니다.",
+          code: "pet_already_adopted",
+          message: "이미 반려동물을 입양했습니다.",
         });
       }
-      if (targetTier !== this.homeTier + 1) {
+      if (body.species !== "dog" && body.species !== "cat") {
         throw new ApiClientError(422, {
-          code: "invalid_tier_step",
-          message: "마이홈은 1단계씩 순서대로 확장할 수 있습니다.",
+          code: "invalid_request",
+          message: "반려동물 종류는 dog 또는 cat만 선택할 수 있습니다.",
+        });
+      }
+      this.petRecord = {
+        id: createIdempotencyKey(),
+        species: body.species,
+        affinity: 0,
+        lastCareAtMs: null,
+      };
+      return this.toPetDto(this.petRecord);
+    });
+  }
+
+  async carePet(
+    petId: string,
+    body: CarePetRequest,
+    opts?: WriteOptions
+  ): Promise<Pet> {
+    return this.withIdempotency("carePet", { petId, ...body }, opts, () => {
+      if (!this.petRecord || this.petRecord.id !== petId) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "반려동물을 찾을 수 없습니다.",
+        });
+      }
+      const nowMs = this.now();
+      if (this.petRecord.lastCareAtMs !== null) {
+        const nextAtMs =
+          this.petRecord.lastCareAtMs + PET_CARE_COOLDOWN_SECONDS * 1000;
+        if (nextAtMs > nowMs) {
+          const remainingSec = Math.max(
+            1,
+            Math.ceil((nextAtMs - nowMs) / 1000)
+          );
+          throw new ApiClientError(429, {
+            code: "rate_limited",
+            message: `반려동물 돌보기는 ${remainingSec}초 후 다시 할 수 있습니다.`,
+            retry_after_seconds: remainingSec,
+          });
+        }
+      }
+
+      if (body.activity === "feed") {
+        const meal = this.getOrCreateBalance("ITEM_MEAL", "item");
+        if (meal.total < 1) {
+          throw new ApiClientError(422, {
+            code: "insufficient_balance",
+            message: "밥 주기에는 마을 식사(ITEM_MEAL) 1개가 필요합니다.",
+          });
+        }
+        const journalId = createIdempotencyKey();
+        this.adjustItem("ITEM_MEAL", -1, journalId);
+      }
+
+      this.petRecord.affinity += 10;
+      this.petRecord.lastCareAtMs = nowMs;
+      return this.toPetDto(this.petRecord);
+    });
+  }
+
+  async upgradeHome(opts?: WriteOptions): Promise<GrowthHome> {
+    return this.withIdempotency("upgradeHome", {}, opts, () => {
+      if (this.homeTier >= 3) {
+        throw new ApiClientError(409, {
+          code: "home_max_tier",
+          message: "이미 최고 단계(3단계)로 마이홈이 확장되어 있습니다.",
         });
       }
 
-      const spec = HOME_TIER_SPECS[targetTier];
+      const nextTier = (this.homeTier + 1) as 2 | 3;
+      const spec = HOME_TIER_SPECS[nextTier];
       const coin = this.getOrCreateBalance("COIN", "coin");
       const wood = this.getOrCreateBalance("ITEM_WOOD", "item");
 
@@ -2130,13 +2486,8 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       });
       this.adjustItem("ITEM_WOOD", -spec.costWood, journalId);
 
-      this.homeTier = targetTier;
-      return {
-        tier: spec.tier,
-        width: spec.width,
-        height: spec.height,
-        max_slots: spec.max_slots,
-      };
+      this.homeTier = nextTier;
+      return this.toGrowthHomeDto();
     });
   }
 }

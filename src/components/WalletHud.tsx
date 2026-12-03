@@ -13,6 +13,8 @@ export type ActiveModalKind =
   | "cook"
   | "errand"
   | "market"
+  | "forest"
+  | "beach"
   | "coupons"
   | "quests"
   | "profile"
