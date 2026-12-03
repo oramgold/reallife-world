@@ -26,6 +26,24 @@ it("backfills legacy SIM_COIN exactly once and enrolls existing users without ch
       await apply("0003_world_loop.sql");
       await apply("0004_review_limits.sql");
       await apply("0005_claims_coupons.sql");
+      const oldSpaces = "SELECT id,town_id,name,kind,resident_permissions,storage,tile_width,tile_height FROM world.spaces ORDER BY id";
+      const spacesBefore = (await db.query(oldSpaces)).rows;
+      const ids = spacesBefore.map(space => space.id);
+      const fixtures = "SELECT * FROM world.placements WHERE space_id=ANY($1) ORDER BY id";
+      const fixturesBefore = (await db.query(fixtures, [ids])).rows;
+
+      await apply("0006_expanded_life_activities.sql");
+      expect((await db.query(oldSpaces)).rows.filter(space => ids.includes(space.id))).toEqual(spacesBefore);
+      expect((await db.query(fixtures, [ids])).rows).toEqual(fixturesBefore);
+      await db.query("SELECT world.enroll($1)", [id]);
+      const homes = await db.query(`
+        SELECT s.kind,s.resident_permissions,g.permissions,a.purpose
+        FROM world.characters c JOIN world.spaces s ON s.home_character_id=c.id
+        JOIN world.space_grants g ON g.space_id=s.id AND g.character_id=c.id
+        JOIN economy.accounts a ON a.id=s.storage WHERE c.owner_id=$1`, [id]);
+      expect(homes.rows).toEqual([{
+        kind: "home", resident_permissions: [], permissions: ["enter", "act", "place", "host"], purpose: "storage",
+      }]);
       const replay = await db.query("SELECT * FROM economy.accept_simulated_meal($1,$2,$3,$4)", args);
       expect(replay.rows).toEqual(claim.rows);
       expect((await db.query("SELECT remaining::int,redeemable FROM economy.wallet_lots")).rows)
