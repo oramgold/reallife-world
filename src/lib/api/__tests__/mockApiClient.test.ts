@@ -797,4 +797,62 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
     expect(upgraded.width).toBe(16);
     expect(calls[3].body).toBe("{}");
   });
+
+  it("supports PR #15 Flea Market listings (list/buy/cancel/fee) and Neighbor Home Directory / Guestbook", async () => {
+    const api = new InMemoryMockApiAdapter();
+
+    // 1. Browse seeded neighbor listings and buy one (10% fee)
+    const activeListings = (await api.listListings("active")).items;
+    expect(activeListings.length).toBeGreaterThanOrEqual(4);
+    const neighborSofa = activeListings.find((l) => l.item.asset === "ITEM_SOFA")!;
+
+    const purchase = await api.buyListing(neighborSofa.id, {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(purchase.listing.status).toBe("sold");
+    expect(purchase.settlement.item_received).toEqual({ asset: "ITEM_SOFA", quantity: 1 });
+    expect(purchase.settlement.fee.quantity).toBe(18); // 10% of 180
+    expect(purchase.settlement.seller_payout.quantity).toBe(162);
+
+    // 2. List own item -> cannot buy own listing (409) -> cancel refunds item
+    const myListing = await api.createListing(
+      {
+        space_id: MARKET_STALL_SPACE_ID,
+        item: { asset: "ITEM_TABLE", quantity: 1 },
+        price: { asset: "COIN", quantity: 200 },
+        note: "테스트 진열",
+      },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(myListing.status).toBe("active");
+
+    await expect(
+      api.buyListing(myListing.id, { idempotencyKey: createIdempotencyKey() })
+    ).rejects.toMatchObject({ status: 409, code: "cannot_buy_own_listing" });
+
+    const cancelled = await api.cancelListing(myListing.id, {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(cancelled.status).toBe("cancelled");
+
+    // 3. Neighbor Home Directory & Guestbook
+    const directory = (await api.listHomeDirectory()).items;
+    expect(directory.length).toBeGreaterThanOrEqual(4);
+    const neighborHome = directory.find((h) => !h.is_mine)!;
+
+    const beforeCount = neighborHome.guestbook_count;
+    const entry = await api.writeGuestbook(
+      neighborHome.space_id,
+      { message: "집 인테리어가 정말 멋져요!" },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(entry.message).toBe("집 인테리어가 정말 멋져요!");
+
+    const guestbook = (await api.listGuestbook(neighborHome.space_id)).items;
+    expect(guestbook[0].id).toBe(entry.id);
+    const afterDir = (await api.listHomeDirectory()).items.find(
+      (h) => h.space_id === neighborHome.space_id
+    )!;
+    expect(afterDir.guestbook_count).toBe(beforeCount + 1);
+  });
 });

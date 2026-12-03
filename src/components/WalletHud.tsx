@@ -15,6 +15,8 @@ export type ActiveModalKind =
   | "market"
   | "forest"
   | "beach"
+  | "flea-market"
+  | "neighbor-visits"
   | "coupons"
   | "quests"
   | "profile"
@@ -163,6 +165,20 @@ export function WalletHud({
           className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800 shadow-xs transition hover:bg-rose-100"
         >
           🐶 {petAdopted ? `반려견 ♥${petHearts}` : "강아지 입양"}
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenModal("flea-market")}
+          className="rounded-xl border border-[#c8a97e] bg-[#fff3dc] px-2.5 py-1 text-[11px] font-bold text-[#5c4028] shadow-xs transition hover:bg-[#f5e3bf]"
+        >
+          🏪 플리마켓
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenModal("neighbor-visits")}
+          className="rounded-xl border border-[#84b89c] bg-[#eef8f2] px-2.5 py-1 text-[11px] font-bold text-[#245940] shadow-xs transition hover:bg-[#ddf0e5]"
+        >
+          🏡 이웃집 방문
         </button>
         <button
           type="button"

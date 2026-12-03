@@ -38,6 +38,7 @@ import { ROOMS, type RoomDefinition, type RoomId } from "../maps/interiors";
 export interface InteriorSceneInitData {
   roomId: RoomId;
   returnTo: { sceneKey: string; tx: number; ty: number };
+  visitTarget?: import("../bridge/worldEvents").VisitHomeTarget;
 }
 
 interface PlacedFurnitureItem {
@@ -55,7 +56,7 @@ const FADE_MS = 180;
 const EXIT_COOLDOWN_MS = 550;
 
 /**
- * Single data-driven InteriorScene for all 6 enterable buildings.
+ * Single data-driven InteriorScene for all 6 enterable buildings and visited neighbor homes.
  * Supports door mat return to WorldScene, interior facility clicks,
  * persisted placement sync on room re-entry, server-driven My Home sizing,
  * and My Home decorate mode.
@@ -110,7 +111,20 @@ export class InteriorScene extends Phaser.Scene {
 
   init(data: InteriorSceneInitData): void {
     const baseRoom = ROOMS[data.roomId];
-    if (baseRoom.id === "interior_my_home") {
+    if (data.visitTarget) {
+      const v = data.visitTarget;
+      this.room = {
+        ...baseRoom,
+        name: v.title,
+        subtitle: `${v.ownerName}의 집 방문 중 (${v.width}×${v.height}) · 방명록 남기기`,
+        width: v.width,
+        height: v.height,
+        spaceId: v.spaceId,
+        door: { tx: Math.floor(v.width / 2), ty: v.height - 1 },
+        decorate: false,
+        furniture: [],
+      };
+    } else if (baseRoom.id === "interior_my_home") {
       const saved = this.registry.get("homeLayout") as
         | { tier: number; width: number; height: number }
         | undefined;
@@ -681,6 +695,7 @@ export class InteriorScene extends Phaser.Scene {
     this.bridge.emitTelemetry({
       locationKind: "interior",
       locationId: this.room.id,
+      activeInteriorSpaceId: this.resolvedSpaceId,
       locationName: this.room.name,
       locationSubtitle: this.room.subtitle,
       canDecorate: Boolean(this.room.decorate),

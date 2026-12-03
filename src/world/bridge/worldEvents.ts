@@ -17,10 +17,19 @@ export type ActivityModalTarget =
   | "profile"
   | "pet";
 
+export interface VisitHomeTarget {
+  spaceId: string;
+  ownerName: string;
+  title: string;
+  width: number;
+  height: number;
+}
+
 export interface WorldTelemetry {
   locationKind: "outdoor" | "interior";
   locationId: string;
   zoneId?: OutdoorZoneId;
+  activeInteriorSpaceId?: string | null;
   locationName: string;
   locationSubtitle: string;
   canDecorate: boolean;
@@ -67,7 +76,7 @@ export type WorldCommand =
   | { type: "setPetAdopted"; adopted: boolean }
   | { type: "setHomeLayout"; tier: number; width: number; height: number }
   | { type: "playCelebration" }
-  | { type: "enterRoom"; roomId: RoomId }
+  | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
   | { type: "exitRoom" }
   | { type: "setDecorateMode"; enabled: boolean; asset?: string }
   | {

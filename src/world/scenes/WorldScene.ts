@@ -527,7 +527,8 @@ export class WorldScene extends Phaser.Scene {
 
   private enterInterior(
     roomId: RoomId,
-    returnTo: { tx: number; ty: number }
+    returnTo: { tx: number; ty: number },
+    visitTarget?: import("../bridge/worldEvents").VisitHomeTarget
   ): void {
     if (this.isTransitioning) return;
     this.isTransitioning = true;
@@ -542,6 +543,7 @@ export class WorldScene extends Phaser.Scene {
       this.scene.launch("InteriorScene", {
         roomId,
         returnTo: { sceneKey: "WorldScene", tx: returnTo.tx, ty: returnTo.ty },
+        visitTarget,
       });
     });
     cam.fadeOut(FADE_MS, 243, 234, 216);
@@ -601,7 +603,8 @@ export class WorldScene extends Phaser.Scene {
         cmd.roomId,
         doorEntry
           ? { tx: doorEntry.returnTx, ty: doorEntry.returnTy }
-          : this.player.getTile()
+          : this.player.getTile(),
+        cmd.visitTarget
       );
     }
   }
