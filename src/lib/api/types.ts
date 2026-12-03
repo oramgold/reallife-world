@@ -404,6 +404,13 @@ export interface ReallifeApiClient {
     opts?: WriteOptions
   ): Promise<GuestbookEntry>;
 
+  /** Village Codex / Collection & Milestone Rewards (/v1/codex, /v1/codex/{milestoneId}/claim). */
+  getCodex(): Promise<CodexPage>;
+  claimCodexMilestone(
+    milestoneId: string,
+    opts?: WriteOptions
+  ): Promise<CodexMilestone>;
+
   /** Resolves the authenticated character's My Home space UUID from GET /v1/quests home.id. */
   resolveMyHomeSpaceId(): Promise<string>;
 
@@ -540,5 +547,40 @@ export interface GuestbookEntry {
   author_name: string;
   message: string;
   created_at: string;
+}
+
+export type CodexCategory = "forage_fish" | "crops_cooking" | "furniture";
+export type CodexMilestoneStatus = "active" | "ready" | "claimed";
+
+export interface CodexEntry {
+  asset: string;
+  category: CodexCategory;
+  title: string;
+  discovered: boolean;
+  count: number;
+  first_discovered_at?: string | null;
+}
+
+export interface CodexMilestone {
+  id: string;
+  key: string;
+  title: string;
+  category?: CodexCategory | null;
+  target: number;
+  progress: number;
+  status: CodexMilestoneStatus;
+  reward: {
+    coins: number;
+    xp: number;
+    title_badge?: string;
+  };
+}
+
+export interface CodexPage {
+  discovered_count: number;
+  total_count: number;
+  entries: CodexEntry[];
+  milestones: CodexMilestone[];
+  titles: string[];
 }
 

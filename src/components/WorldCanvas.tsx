@@ -35,6 +35,7 @@ import type { RoomId } from "@/world/maps/interiors";
 import type { OutdoorZoneId } from "@/world/maps/villageMap";
 import { ActivityModal, type ActivityTab } from "./ActivityModal";
 import { AuthLoginModal } from "./AuthLoginModal";
+import { CodexModal } from "./CodexModal";
 import { CouponModal } from "./CouponModal";
 import { FleaMarketModal } from "./FleaMarketModal";
 import { GatherWoodModal } from "./GatherWoodModal";
@@ -786,6 +787,9 @@ export function WorldCanvas() {
           craftRuns={craftRuns}
           usedRunIds={usedRunIds}
           onCraftCompleted={(run) => setCraftRuns((prev) => [run, ...prev])}
+          onPerfectMiniGame={(label) =>
+            triggerCelebration(`✨ PERFECT! ${label} 손맛 대성공!`)
+          }
           onStateChanged={refreshPlayerState}
           onOpenOrderBoard={() => setActiveModal("order-board")}
           onClose={() => setActiveModal(null)}
@@ -859,7 +863,25 @@ export function WorldCanvas() {
           onErrandDeliverReadyUpdated={(readyAtMs) =>
             setErrandDeliverReadyAtMs(readyAtMs)
           }
+          onPerfectMiniGame={(label) =>
+            triggerCelebration(`✨ PERFECT! ${label} 손맛 대성공!`)
+          }
           onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "codex" && (
+        <CodexModal
+          api={api}
+          onMilestoneClaimed={async (m) => {
+            triggerCelebration(
+              `📖 도감 달성! +${m.reward.coins} COIN · +${m.reward.xp} XP${
+                m.reward.title_badge ? ` · 🏅 [${m.reward.title_badge}]` : ""
+              }`
+            );
+            await refreshPlayerState();
+          }}
           onClose={() => setActiveModal(null)}
         />
       )}

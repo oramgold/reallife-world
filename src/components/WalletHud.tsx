@@ -17,6 +17,7 @@ export type ActiveModalKind =
   | "beach"
   | "flea-market"
   | "neighbor-visits"
+  | "codex"
   | "coupons"
   | "quests"
   | "profile"
@@ -179,6 +180,13 @@ export function WalletHud({
           className="rounded-xl border border-[#84b89c] bg-[#eef8f2] px-2.5 py-1 text-[11px] font-bold text-[#245940] shadow-xs transition hover:bg-[#ddf0e5]"
         >
           🏡 이웃집 방문
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenModal("codex")}
+          className="rounded-xl border border-amber-400 bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-950 shadow-xs transition hover:bg-amber-200"
+        >
+          📖 마을 도감
         </button>
         <button
           type="button"

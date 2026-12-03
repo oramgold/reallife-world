@@ -13,6 +13,8 @@ import {
   type ReallifeApiClient,
 } from "@/lib/api";
 
+import { TimingMiniGame, type MiniGameGrade } from "./TimingMiniGame";
+
 interface WorkshopModalProps {
   api: ReallifeApiClient;
   inventory: Quantity[];
@@ -20,6 +22,7 @@ interface WorkshopModalProps {
   craftRuns: ActionRun[];
   usedRunIds: Set<string>;
   onCraftCompleted: (run: ActionRun) => void;
+  onPerfectMiniGame?: (label: string) => void;
   onStateChanged: () => Promise<void>;
   onOpenOrderBoard: () => void;
   onClose: () => void;
@@ -32,6 +35,7 @@ export function WorkshopModal({
   craftRuns,
   usedRunIds,
   onCraftCompleted,
+  onPerfectMiniGame,
   onStateChanged,
   onOpenOrderBoard,
   onClose,
@@ -41,6 +45,12 @@ export function WorkshopModal({
     null
   );
   const [busy, setBusy] = useState(false);
+  const [miniGameEnabled, setMiniGameEnabled] = useState(true);
+  const [pendingCraft, setPendingCraft] = useState<{
+    actionKey: string;
+    label: string;
+  } | null>(null);
+  const [lastGrade, setLastGrade] = useState<MiniGameGrade | null>(null);
   const [lastRun, setLastRun] = useState<ActionRun | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -79,7 +89,16 @@ export function WorkshopModal({
 
   const craftTableDef = actionDefs.find((d) => d.key === "craft.table");
 
-  async function handleCraft(actionKey: string) {
+  function triggerCraft(actionKey: string, label: string) {
+    if (miniGameEnabled) {
+      setErrorMsg(null);
+      setPendingCraft({ actionKey, label });
+    } else {
+      void handleCraft(actionKey);
+    }
+  }
+
+  async function handleCraft(actionKey: string, grade?: MiniGameGrade) {
     setErrorMsg(null);
     setBusy(true);
     try {
@@ -92,6 +111,10 @@ export function WorkshopModal({
         { idempotencyKey: createIdempotencyKey() }
       );
       setLastRun(run);
+      setLastGrade(grade ?? null);
+      if (grade === "perfect") {
+        onPerfectMiniGame?.(actionKey);
+      }
       if (actionKey === "craft.table") {
         onCraftCompleted(run);
       }
@@ -127,16 +150,42 @@ export function WorkshopModal({
               /v1/actions · craft.table & 가구 목공 제작 (woodwork.*)
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-2 py-1 text-xs font-semibold text-[#6d5038] hover:bg-[#ead9be]"
-          >
-            닫기
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMiniGameEnabled((v) => !v)}
+              className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                miniGameEnabled
+                  ? "bg-[#529b79] text-white"
+                  : "bg-[#ead9be] text-[#6d5038]"
+              }`}
+            >
+              🎮 미니게임 {miniGameEnabled ? "ON" : "OFF"}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-2 py-1 text-xs font-semibold text-[#6d5038] hover:bg-[#ead9be]"
+            >
+              닫기
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          {pendingCraft && (
+            <TimingMiniGame
+              theme="woodwork"
+              actionLabel={pendingCraft.label}
+              onComplete={(grade) => {
+                const target = pendingCraft;
+                setPendingCraft(null);
+                void handleCraft(target.actionKey, grade);
+              }}
+              onCancel={() => setPendingCraft(null)}
+            />
+          )}
+
           {errorMsg && (
             <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
               {errorMsg}
@@ -197,10 +246,10 @@ export function WorkshopModal({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void handleCraft("craft.table")}
+              onClick={() => triggerCraft("craft.table", "원목 식탁")}
               className="mt-3 w-full rounded-xl bg-[#7f5539] py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#68432b] disabled:opacity-50"
             >
-              {busy ? "제작 중..." : "원목 식탁 제작 실행"}
+              {busy ? "제작 중..." : "🪵 원목 식탁 제작 실행"}
             </button>
           </div>
 
@@ -218,7 +267,7 @@ export function WorkshopModal({
                     key={r.key}
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleCraft(r.key)}
+                    onClick={() => triggerCraft(r.key, r.title)}
                     className="rounded-lg border border-[#d9c3a3] bg-white p-2 text-left text-[11px] transition hover:bg-[#fff6e5] disabled:opacity-50"
                   >
                     <div className="font-bold text-[#3f2818]">{r.title}</div>
@@ -234,7 +283,13 @@ export function WorkshopModal({
           {/* XP & Result Feedback */}
           {lastRun && (
             <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900">
-              <div className="font-bold">제작 완료!</div>
+              <div className="font-bold">
+                {lastGrade === "perfect"
+                  ? "✨ PERFECT! 제작 완료!"
+                  : lastGrade === "good"
+                    ? "👍 GOOD! 제작 완료!"
+                    : "제작 완료!"}
+              </div>
               <div className="mt-1 space-y-0.5">
                 {lastRun.xp?.map((x) => (
                   <div key={x.skill}>

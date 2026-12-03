@@ -855,4 +855,50 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
     )!;
     expect(afterDir.guestbook_count).toBe(beforeCount + 1);
   });
+
+  it("tracks PR #17 Village Codex discoveries and awards non-redeemable COIN + title badges on milestone claim", async () => {
+    const api = new InMemoryMockApiAdapter();
+
+    // 1. Check initial codex catalog (15 entries, 4 milestones)
+    const initialCodex = await api.getCodex();
+    expect(initialCodex.total_count).toBe(15);
+    expect(initialCodex.entries.length).toBe(15);
+    expect(initialCodex.milestones.length).toBe(4);
+    expect(initialCodex.discovered_count).toBeGreaterThanOrEqual(3);
+
+    const first3 = initialCodex.milestones.find((m) => m.key === "codex.first3")!;
+    expect(first3.status).toBe("ready");
+
+    // 2. Claim ready milestone -> awards non-redeemable COIN (redeemable does NOT increase) + title badge
+    const walletBefore = (await api.getWallet()).balances.find((b) => b.asset === "COIN")!;
+    const claimed = await api.claimCodexMilestone(first3.id, {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(claimed.status).toBe("claimed");
+    expect(claimed.reward.title_badge).toBe("입문 수집가");
+
+    const walletAfter = (await api.getWallet()).balances.find((b) => b.asset === "COIN")!;
+    expect(walletAfter.total).toBe(walletBefore.total + claimed.reward.coins);
+    expect(walletAfter.redeemable).toBe(walletBefore.redeemable);
+
+    const codexAfterClaim = await api.getCodex();
+    expect(codexAfterClaim.titles).toContain("입문 수집가");
+
+    // 3. Repeat claim -> 409 milestone_already_claimed
+    await expect(
+      api.claimCodexMilestone(first3.id, {
+        idempotencyKey: createIdempotencyKey(),
+      })
+    ).rejects.toMatchObject({ status: 409, code: "milestone_already_claimed" });
+
+    // 4. Unready milestone -> 422 milestone_not_ready
+    const unready = codexAfterClaim.milestones.find((m) => m.status === "active");
+    if (unready) {
+      await expect(
+        api.claimCodexMilestone(unready.id, {
+          idempotencyKey: createIdempotencyKey(),
+        })
+      ).rejects.toMatchObject({ status: 422, code: "milestone_not_ready" });
+    }
+  });
 });

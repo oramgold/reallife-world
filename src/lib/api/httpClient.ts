@@ -473,6 +473,21 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     );
   }
 
+  getCodex(): Promise<import("./types").CodexPage> {
+    return this.request<import("./types").CodexPage>("GET", "/v1/codex");
+  }
+
+  claimCodexMilestone(
+    milestoneId: string,
+    opts?: WriteOptions
+  ): Promise<import("./types").CodexMilestone> {
+    return this.request<import("./types").CodexMilestone>(
+      "POST",
+      `/v1/codex/${milestoneId}/claim`,
+      { body: {}, writeOptions: opts }
+    );
+  }
+
   createSimulatedClaim(
     body: CreateSimulatedClaimRequest,
     opts?: WriteOptions

@@ -24,6 +24,12 @@ import {
   type ReallifeApiClient,
 } from "@/lib/api";
 
+import {
+  TimingMiniGame,
+  type MiniGameGrade,
+  type MiniGameTheme,
+} from "./TimingMiniGame";
+
 export type ActivityTab =
   | "farm"
   | "fish"
@@ -44,6 +50,7 @@ interface ActivityModalProps {
   onFishCooldownUpdated: (untilMs: number) => void;
   onFarmHarvestReadyUpdated: (readyAtMs: number) => void;
   onErrandDeliverReadyUpdated: (readyAtMs: number) => void;
+  onPerfectMiniGame?: (label: string) => void;
   onStateChanged: () => Promise<void>;
   onClose: () => void;
 }
@@ -69,6 +76,7 @@ export function ActivityModal({
   onFishCooldownUpdated,
   onFarmHarvestReadyUpdated,
   onErrandDeliverReadyUpdated,
+  onPerfectMiniGame,
   onStateChanged,
   onClose,
 }: ActivityModalProps) {
@@ -81,6 +89,13 @@ export function ActivityModal({
   const [forestForageUntilMs, setForestForageUntilMs] = useState(0);
   const [forestHardwoodUntilMs, setForestHardwoodUntilMs] = useState(0);
   const [beachShellUntilMs, setBeachShellUntilMs] = useState(0);
+  const [miniGameEnabled, setMiniGameEnabled] = useState(true);
+  const [pendingMiniGame, setPendingMiniGame] = useState<{
+    theme: MiniGameTheme;
+    actionKey: string;
+    spaceId: string;
+    label: string;
+  } | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -126,10 +141,26 @@ export function ActivityModal({
     return () => window.clearInterval(timer);
   }, [hasAnyTimer]);
 
+  function startWithOptionalMiniGame(
+    theme: MiniGameTheme,
+    actionKey: string,
+    spaceId: string,
+    label: string
+  ) {
+    if (miniGameEnabled) {
+      setErrorMsg(null);
+      setFeedback(null);
+      setPendingMiniGame({ theme, actionKey, spaceId, label });
+    } else {
+      void executeAction(actionKey, spaceId);
+    }
+  }
+
   async function executeAction(
     actionKey: string,
     spaceId: string,
-    inputs?: Quantity[]
+    inputs?: Quantity[],
+    miniGameGrade?: MiniGameGrade
   ) {
     setErrorMsg(null);
     setFeedback(null);
@@ -164,8 +195,17 @@ export function ActivityModal({
             `${x.skill} XP +${x.amount}${x.multiplier > 1 ? ` (×${x.multiplier})` : ""}`
         )
         .join(", ");
+      const gradePrefix =
+        miniGameGrade === "perfect"
+          ? "✨ PERFECT! "
+          : miniGameGrade === "good"
+            ? "👍 GOOD! "
+            : "";
+      if (miniGameGrade === "perfect") {
+        onPerfectMiniGame?.(actionKey);
+      }
       setFeedback(
-        `완료! ${producedText || "행동 처리됨"}${xpText ? ` · ${xpText}` : ""}`
+        `${gradePrefix}완료! ${producedText || "행동 처리됨"}${xpText ? ` · ${xpText}` : ""}`
       );
       await onStateChanged();
     } catch (err) {
@@ -212,13 +252,27 @@ export function ActivityModal({
               /v1/actions · 솔숲 · 해변 · 텃밭 · 낚시 · 요리 · 배달 · 노점
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-2 py-1 text-xs font-semibold text-[#6d5038] hover:bg-[#ead9be]"
-          >
-            닫기
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMiniGameEnabled((v) => !v)}
+              className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                miniGameEnabled
+                  ? "bg-[#529b79] text-white"
+                  : "bg-[#ead9be] text-[#6d5038]"
+              }`}
+              title="낚시·요리 실행 시 60fps 타이밍 미니게임 켜기/끄기"
+            >
+              🎮 미니게임 {miniGameEnabled ? "ON" : "OFF"}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-2 py-1 text-xs font-semibold text-[#6d5038] hover:bg-[#ead9be]"
+            >
+              닫기
+            </button>
+          </div>
         </div>
 
         {/* Tabs */}
@@ -229,6 +283,7 @@ export function ActivityModal({
               type="button"
               onClick={() => {
                 setTab(t.id);
+                setPendingMiniGame(null);
                 setErrorMsg(null);
                 setFeedback(null);
               }}
@@ -244,6 +299,18 @@ export function ActivityModal({
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
+          {pendingMiniGame && (
+            <TimingMiniGame
+              theme={pendingMiniGame.theme}
+              actionLabel={pendingMiniGame.label}
+              onComplete={(grade) => {
+                const target = pendingMiniGame;
+                setPendingMiniGame(null);
+                void executeAction(target.actionKey, target.spaceId, undefined, grade);
+              }}
+              onCancel={() => setPendingMiniGame(null)}
+            />
+          )}
           {errorMsg && (
             <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 font-medium text-rose-800">
               {errorMsg}
@@ -452,13 +519,18 @@ export function ActivityModal({
                 type="button"
                 disabled={busy || fishCooldownSec > 0}
                 onClick={() =>
-                  void executeAction("fish.cast", FISHING_PIER_SPACE_ID)
+                  startWithOptionalMiniGame(
+                    "fish",
+                    "fish.cast",
+                    FISHING_PIER_SPACE_ID,
+                    "강변 낚시"
+                  )
                 }
                 className="w-full rounded-xl bg-[#2d7ca8] py-2.5 font-bold text-white hover:bg-[#23658a] disabled:opacity-50"
               >
                 {fishCooldownSec > 0
                   ? `낚시 쿨다운 대기 (${fishCooldownSec}초)`
-                  : "낚시하기 (fish.cast · +15 COIN)"}
+                  : "🎣 낚시하기 (fish.cast · +15 COIN)"}
               </button>
             </div>
           )}
@@ -494,7 +566,12 @@ export function ActivityModal({
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    void executeAction("bake.bread", BAKERY_SPACE_ID)
+                    startWithOptionalMiniGame(
+                      "cook",
+                      "bake.bread",
+                      BAKERY_SPACE_ID,
+                      "빵 굽기"
+                    )
                   }
                   className="mt-2 w-full rounded-lg bg-[#d98445] py-1.5 font-semibold text-white hover:bg-[#bf7036] disabled:opacity-50"
                 >
@@ -513,7 +590,12 @@ export function ActivityModal({
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    void executeAction("cook.fish_stew", BURGER_SHOP_SPACE_ID)
+                    startWithOptionalMiniGame(
+                      "cook",
+                      "cook.fish_stew",
+                      BURGER_SHOP_SPACE_ID,
+                      "생선 스튜"
+                    )
                   }
                   className="mt-2 w-full rounded-lg bg-[#e35d49] py-1.5 font-semibold text-white hover:bg-[#c94735] disabled:opacity-50"
                 >
@@ -532,7 +614,12 @@ export function ActivityModal({
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    void executeAction("cook.mushroom_soup", BURGER_SHOP_SPACE_ID)
+                    startWithOptionalMiniGame(
+                      "cook",
+                      "cook.mushroom_soup",
+                      BURGER_SHOP_SPACE_ID,
+                      "버섯 수프"
+                    )
                   }
                   className="mt-2 w-full rounded-lg bg-[#7f5539] py-1.5 font-semibold text-white hover:bg-[#68432b] disabled:opacity-50"
                 >
