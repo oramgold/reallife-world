@@ -8,6 +8,11 @@ export type ActiveModalKind =
   | "workshop"
   | "kitchen-dining"
   | "gather-wood"
+  | "farm"
+  | "fish"
+  | "cook"
+  | "errand"
+  | "market"
   | "receipt-sim"
   | "auth-login"
   | null;
@@ -116,6 +121,13 @@ export function WalletHud({
 
       {/* Life-Loop Quick Open Buttons (also accessible by clicking buildings in Haedeun Village) */}
       <div className="flex flex-wrap items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onOpenModal("farm")}
+          className="rounded-xl border border-[#84b89c] bg-[#eef8f2] px-2.5 py-1 text-[11px] font-semibold text-[#245940] shadow-xs transition hover:bg-[#ddf0e5]"
+        >
+          텃밭·낚시·배달
+        </button>
         <button
           type="button"
           onClick={() => onOpenModal("gather-wood")}

@@ -1,6 +1,13 @@
 import {
+  BAKERY_SPACE_ID,
+  BURGER_SHOP_SPACE_ID,
+  CAFE_SPACE_ID,
+  DELIVERY_HUB_SPACE_ID,
   DEMO_CHARACTER_ID,
   DEMO_USER_ID,
+  FARM_SPACE_ID,
+  FISH_CAST_COOLDOWN_SECONDS,
+  FISHING_PIER_SPACE_ID,
   GATHER_WOOD_COIN_REWARD,
   GATHER_WOOD_COOLDOWN_SECONDS,
   GATHER_WOOD_DAILY_CAP_COINS,
@@ -9,7 +16,10 @@ import {
   HAEDEUN_SHOP_SPACE_ID,
   HAEDEUN_TOWN_ID,
   HAEDEUN_WORKSHOP_SPACE_ID,
+  MARKET_STALL_SPACE_ID,
+  MY_HOME_SPACE_ID,
   NEIGHBOR_CHARACTER_ID,
+  NEIGHBOR_HOUSE_SPACE_ID,
 } from "./constants";
 import { createIdempotencyKey } from "./idempotency";
 import {
@@ -62,7 +72,7 @@ export interface MockAdapterOptions {
 /**
  * In-memory mock adapter implementing the exact /v1 ReallifeApiClient contract
  * from docs/api-contract.yaml and synchronized with backend 0003_world_loop.sql /
- * 0004_review_limits.sql so the full life loop can be experienced locally.
+ * 0004_review_limits.sql + PR #10 extended spaces & activities.
  */
 export class InMemoryMockApiAdapter implements ReallifeApiClient {
   readonly mode = "mock" as const;
@@ -90,6 +100,10 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
   /** gather.wood cooldown & daily cap tracking (0004_review_limits.sql) */
   private lastGatherWoodAtMs: number | null = null;
   private gatherWoodCoinsByKstDay = new Map<string, number>();
+
+  /** Extended activity state (fishing cooldown & planted crops) */
+  private lastFishCastAtMs: number | null = null;
+  private plantedCrops = 0;
 
   /** Pre-seeded neighbor gathering id so join flow can be tested immediately. */
   readonly seedNeighborGatheringId = "50000000-0000-4000-8000-000000000001";
@@ -231,14 +245,14 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
     this.balances.set("ITEM_WOOD", {
       asset: "ITEM_WOOD",
       kind: "item",
-      total: 8,
+      total: 12,
       redeemable: 0,
       escrowed: 0,
     });
     this.balances.set("ITEM_TABLE", {
       asset: "ITEM_TABLE",
       kind: "item",
-      total: 0,
+      total: 1,
       redeemable: 0,
       escrowed: 0,
     });
@@ -249,8 +263,43 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       redeemable: 0,
       escrowed: 0,
     });
+    this.balances.set("ITEM_SEED", {
+      asset: "ITEM_SEED",
+      kind: "item",
+      total: 5,
+      redeemable: 0,
+      escrowed: 0,
+    });
+    this.balances.set("ITEM_BED", {
+      asset: "ITEM_BED",
+      kind: "item",
+      total: 1,
+      redeemable: 0,
+      escrowed: 0,
+    });
+    this.balances.set("ITEM_SOFA", {
+      asset: "ITEM_SOFA",
+      kind: "item",
+      total: 1,
+      redeemable: 0,
+      escrowed: 0,
+    });
+    this.balances.set("ITEM_BOOKSHELF", {
+      asset: "ITEM_BOOKSHELF",
+      kind: "item",
+      total: 1,
+      redeemable: 0,
+      escrowed: 0,
+    });
+    this.balances.set("ITEM_RUG", {
+      asset: "ITEM_RUG",
+      kind: "item",
+      total: 1,
+      redeemable: 0,
+      escrowed: 0,
+    });
 
-    // Server-owned action definitions synchronized with 0003_world_loop.sql
+    // Server-owned action definitions synchronized with 0003_world_loop.sql + PR #10 activities
     this.actionDefs = [
       {
         id: "00000000-0000-4000-8000-000000000201",
@@ -298,6 +347,141 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         base_xp: 0,
         grants_effect: true,
         duration_seconds: 3,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000210",
+        key: "farm.plant",
+        version: 1,
+        requires: { skill: null, facility: null },
+        consumes: [{ asset: "ITEM_SEED", quantity: 1 }],
+        produces: [],
+        base_xp: 5,
+        grants_effect: false,
+        duration_seconds: 2,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000211",
+        key: "farm.harvest",
+        version: 1,
+        requires: { skill: null, facility: null },
+        consumes: [],
+        produces: [{ asset: "ITEM_CROP", quantity: 2 }],
+        base_xp: 10,
+        grants_effect: false,
+        duration_seconds: 2,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000212",
+        key: "fish.cast",
+        version: 1,
+        requires: { skill: null, facility: null },
+        consumes: [],
+        produces: [{ asset: "ITEM_FISH", quantity: 1 }],
+        base_xp: 10,
+        grants_effect: false,
+        duration_seconds: FISH_CAST_COOLDOWN_SECONDS,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000213",
+        key: "bake.bread",
+        version: 1,
+        requires: { skill: null, facility: "stove" },
+        consumes: [{ asset: "ITEM_CROP", quantity: 1 }],
+        produces: [{ asset: "ITEM_BREAD", quantity: 1 }],
+        base_xp: 12,
+        grants_effect: false,
+        duration_seconds: 4,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000214",
+        key: "cook.fish_stew",
+        version: 1,
+        requires: { skill: null, facility: "stove" },
+        consumes: [
+          { asset: "ITEM_FISH", quantity: 1 },
+          { asset: "ITEM_CROP", quantity: 1 },
+        ],
+        produces: [{ asset: "ITEM_FISH_STEW", quantity: 1 }],
+        base_xp: 15,
+        grants_effect: false,
+        duration_seconds: 4,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000215",
+        key: "woodwork.chair",
+        version: 1,
+        requires: { skill: null, facility: "workbench" },
+        consumes: [{ asset: "ITEM_WOOD", quantity: 1 }],
+        produces: [{ asset: "ITEM_CHAIR", quantity: 1 }],
+        base_xp: 8,
+        grants_effect: false,
+        duration_seconds: 3,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000216",
+        key: "woodwork.bed",
+        version: 1,
+        requires: { skill: null, facility: "workbench" },
+        consumes: [{ asset: "ITEM_WOOD", quantity: 3 }],
+        produces: [{ asset: "ITEM_BED", quantity: 1 }],
+        base_xp: 18,
+        grants_effect: false,
+        duration_seconds: 5,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000217",
+        key: "woodwork.bookshelf",
+        version: 1,
+        requires: { skill: null, facility: "workbench" },
+        consumes: [{ asset: "ITEM_WOOD", quantity: 2 }],
+        produces: [{ asset: "ITEM_BOOKSHELF", quantity: 1 }],
+        base_xp: 14,
+        grants_effect: false,
+        duration_seconds: 4,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000218",
+        key: "woodwork.sofa",
+        version: 1,
+        requires: { skill: null, facility: "workbench" },
+        consumes: [{ asset: "ITEM_WOOD", quantity: 3 }],
+        produces: [{ asset: "ITEM_SOFA", quantity: 1 }],
+        base_xp: 18,
+        grants_effect: false,
+        duration_seconds: 5,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000219",
+        key: "errand.pickup",
+        version: 1,
+        requires: { skill: null, facility: null },
+        consumes: [],
+        produces: [{ asset: "ITEM_DELIVERY_PARCEL", quantity: 1 }],
+        base_xp: 5,
+        grants_effect: false,
+        duration_seconds: 2,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000220",
+        key: "errand.deliver",
+        version: 1,
+        requires: { skill: null, facility: null },
+        consumes: [{ asset: "ITEM_DELIVERY_PARCEL", quantity: 1 }],
+        produces: [{ asset: "COIN", quantity: 40 }],
+        base_xp: 15,
+        grants_effect: false,
+        duration_seconds: 3,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000221",
+        key: "market.sell_produce",
+        version: 1,
+        requires: { skill: null, facility: null },
+        consumes: [{ asset: "ITEM_CROP", quantity: 1 }],
+        produces: [{ asset: "COIN", quantity: 35 }],
+        base_xp: 8,
+        grants_effect: false,
+        duration_seconds: 2,
       },
     ];
 
@@ -358,6 +542,155 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       kind: "shop",
       name: "집·빈 점포",
       permissions: ["enter", "act", "place", "host"],
+      placements: [],
+    });
+
+    // Extended spaces synchronized for backend PR #10 (0201 ~ 0209)
+    this.spaces.set(MY_HOME_SPACE_ID, {
+      id: MY_HOME_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "home",
+      name: "마이홈 실내",
+      permissions: ["enter", "act", "place", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000201",
+          asset: "ITEM_BED",
+          facility_kind: "bed",
+          tile: { x: 1, y: 1, rotation: 0 },
+          owner_character_id: DEMO_CHARACTER_ID,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000202",
+          asset: "ITEM_BOOKSHELF",
+          facility_kind: "bookshelf",
+          tile: { x: 4, y: 1, rotation: 0 },
+          owner_character_id: DEMO_CHARACTER_ID,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000203",
+          asset: "ITEM_SOFA",
+          facility_kind: "sofa",
+          tile: { x: 6, y: 3, rotation: 0 },
+          owner_character_id: DEMO_CHARACTER_ID,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000204",
+          asset: "ITEM_RUG",
+          facility_kind: "rug",
+          tile: { x: 4, y: 5, rotation: 0 },
+          owner_character_id: DEMO_CHARACTER_ID,
+        },
+      ],
+    });
+
+    this.spaces.set(NEIGHBOR_HOUSE_SPACE_ID, {
+      id: NEIGHBOR_HOUSE_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "home",
+      name: "이웃 주민의 집",
+      permissions: ["enter", "act"],
+      placements: [],
+    });
+
+    this.spaces.set(BURGER_SHOP_SPACE_ID, {
+      id: BURGER_SHOP_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "kitchen",
+      name: "버거 골목 본점 실내",
+      permissions: ["enter", "act", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000205",
+          asset: "ITEM_STOVE",
+          facility_kind: "stove",
+          tile: { x: 1, y: 1, rotation: 0 },
+          owner_character_id: NEIGHBOR_CHARACTER_ID,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000206",
+          asset: "ITEM_TABLE",
+          facility_kind: "table",
+          tile: { x: 5, y: 4, rotation: 0 },
+          owner_character_id: NEIGHBOR_CHARACTER_ID,
+        },
+      ],
+    });
+
+    this.spaces.set(BAKERY_SPACE_ID, {
+      id: BAKERY_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "kitchen",
+      name: "써니 번 베이커리 실내",
+      permissions: ["enter", "act"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000207",
+          asset: "ITEM_STOVE",
+          facility_kind: "stove",
+          tile: { x: 2, y: 1, rotation: 0 },
+          owner_character_id: NEIGHBOR_CHARACTER_ID,
+        },
+      ],
+    });
+
+    this.spaces.set(CAFE_SPACE_ID, {
+      id: CAFE_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "shop",
+      name: "로스트 & 워크 카페 실내",
+      permissions: ["enter", "act", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000208",
+          asset: "ITEM_STOVE",
+          facility_kind: "stove",
+          tile: { x: 1, y: 1, rotation: 0 },
+          owner_character_id: NEIGHBOR_CHARACTER_ID,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000209",
+          asset: "ITEM_TABLE",
+          facility_kind: "table",
+          tile: { x: 5, y: 4, rotation: 0 },
+          owner_character_id: NEIGHBOR_CHARACTER_ID,
+        },
+      ],
+    });
+
+    this.spaces.set(FARM_SPACE_ID, {
+      id: FARM_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "field_stream",
+      name: "해든 텃밭",
+      permissions: ["enter", "act"],
+      placements: [],
+    });
+
+    this.spaces.set(FISHING_PIER_SPACE_ID, {
+      id: FISHING_PIER_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "field_stream",
+      name: "강변 낚시터",
+      permissions: ["enter", "act"],
+      placements: [],
+    });
+
+    this.spaces.set(DELIVERY_HUB_SPACE_ID, {
+      id: DELIVERY_HUB_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "market",
+      name: "배달 자전거 거점",
+      permissions: ["enter", "act"],
+      placements: [],
+    });
+
+    this.spaces.set(MARKET_STALL_SPACE_ID, {
+      id: MARKET_STALL_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "market",
+      name: "광장 농산물·생선 노점상",
+      permissions: ["enter", "act"],
       placements: [],
     });
 
@@ -815,6 +1148,40 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         }
       }
 
+      // Enforce fish.cast 20s cooldown
+      if (body.action_key === "fish.cast" && this.lastFishCastAtMs !== null) {
+        const elapsedMs = nowMs - this.lastFishCastAtMs;
+        const cooldownMs = FISH_CAST_COOLDOWN_SECONDS * 1000;
+        if (elapsedMs < cooldownMs) {
+          const remainingSec = Math.max(
+            1,
+            Math.ceil((cooldownMs - elapsedMs) / 1000)
+          );
+          throw new ApiClientError(429, {
+            code: "rate_limited",
+            message: `낚시 쿨다운 중입니다. ${remainingSec}초 후 다시 던져 주세요.`,
+            retry_after_seconds: remainingSec,
+          });
+        }
+      }
+
+      if (body.action_key === "farm.harvest" && this.plantedCrops <= 0) {
+        throw new ApiClientError(409, {
+          code: "nothing_to_harvest",
+          message: "수확할 작물이 없습니다. 먼저 씨앗 심기(farm.plant)를 실행해 주세요.",
+        });
+      }
+
+      if (body.action_key === "errand.pickup") {
+        const parcelBal = this.getOrCreateBalance("ITEM_DELIVERY_PARCEL", "item");
+        if (parcelBal.total > 0) {
+          throw new ApiClientError(409, {
+            code: "errand_already_active",
+            message: "이미 진행 중인 배달 꾸러미가 있습니다. 먼저 배달 완료를 눌러 주세요.",
+          });
+        }
+      }
+
       const requiredFacility =
         body.action_key === "meal.eat" && body.gathering_id
           ? "table"
@@ -834,7 +1201,10 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
 
       const journalId = createIdempotencyKey();
       const effectiveConsumes =
-        body.action_key === "meal.eat" && body.inputs && body.inputs.length > 0
+        (body.action_key === "meal.eat" ||
+          body.action_key === "market.sell_produce") &&
+        body.inputs &&
+        body.inputs.length > 0
           ? body.inputs
           : def.consumes;
 
@@ -875,9 +1245,43 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
           );
         }
         this.lastGatherWoodAtMs = nowMs;
+      } else if (body.action_key === "market.sell_produce") {
+        const soldAsset = effectiveConsumes[0]?.asset ?? "ITEM_CROP";
+        const unitPrice = soldAsset === "ITEM_FISH" ? 50 : 35;
+        const totalCoins = unitPrice * (effectiveConsumes[0]?.quantity ?? 1);
+        const coin = this.getOrCreateBalance("COIN", "coin");
+        coin.total += totalCoins;
+        this.addLedger({
+          journal_id: journalId,
+          kind: "reward",
+          asset: "COIN",
+          quantity: totalCoins,
+          direction: "in",
+        });
+        produced.push({ asset: "COIN", quantity: totalCoins });
       } else {
+        if (body.action_key === "farm.plant") {
+          this.plantedCrops += 1;
+        } else if (body.action_key === "farm.harvest") {
+          this.plantedCrops = Math.max(0, this.plantedCrops - 1);
+        } else if (body.action_key === "fish.cast") {
+          this.lastFishCastAtMs = nowMs;
+        }
+
         for (const prod of def.produces) {
-          this.adjustItem(prod.asset, prod.quantity, journalId);
+          if (prod.asset === "COIN") {
+            const coin = this.getOrCreateBalance("COIN", "coin");
+            coin.total += prod.quantity;
+            this.addLedger({
+              journal_id: journalId,
+              kind: "reward",
+              asset: "COIN",
+              quantity: prod.quantity,
+              direction: "in",
+            });
+          } else {
+            this.adjustItem(prod.asset, prod.quantity, journalId);
+          }
           produced.push({ ...prod });
         }
       }
@@ -922,6 +1326,18 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         "gather.wood": "foraging",
         "craft.table": "woodwork",
         "cook.meal": "cooking",
+        "farm.plant": "farming",
+        "farm.harvest": "farming",
+        "fish.cast": "fishing",
+        "bake.bread": "baking",
+        "cook.fish_stew": "cooking",
+        "woodwork.chair": "woodwork",
+        "woodwork.bed": "woodwork",
+        "woodwork.bookshelf": "woodwork",
+        "woodwork.sofa": "woodwork",
+        "errand.pickup": "errand",
+        "errand.deliver": "errand",
+        "market.sell_produce": "commerce",
       };
       const xpEntries =
         baseXp > 0 && skillByAction[body.action_key]
@@ -1011,10 +1427,19 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         const journalId = createIdempotencyKey();
         this.adjustItem(body.asset, -1, journalId);
 
+        const facilityByAsset: Record<string, string> = {
+          ITEM_TABLE: "table",
+          ITEM_BED: "bed",
+          ITEM_SOFA: "sofa",
+          ITEM_BOOKSHELF: "bookshelf",
+          ITEM_RUG: "rug",
+          ITEM_BENCH: "workbench",
+          ITEM_STOVE: "stove",
+        };
         const placement: Placement = {
           id: createIdempotencyKey(),
           asset: body.asset,
-          facility_kind: body.asset === "ITEM_TABLE" ? "table" : null,
+          facility_kind: facilityByAsset[body.asset] ?? null,
           tile: { ...body.tile, rotation: body.tile.rotation ?? 0 },
           owner_character_id: this.currentCharacterId,
         };

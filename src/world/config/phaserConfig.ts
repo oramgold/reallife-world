@@ -1,6 +1,7 @@
 import * as Phaser from "phaser";
-import { MAX_DPR, TARGET_FPS } from "./isoConstants";
+import { MAX_DPR, TARGET_FPS } from "./worldConstants";
 import { BootScene } from "../scenes/BootScene";
+import { InteriorScene } from "../scenes/InteriorScene";
 import { WorldScene } from "../scenes/WorldScene";
 
 export function getEffectiveDpr(): number {
@@ -21,7 +22,7 @@ export function createPhaserConfig(
     parent,
     width: Math.round(logicalW * dpr),
     height: Math.round(logicalH * dpr),
-    backgroundColor: "#f3ead8",
+    backgroundColor: "#d7e6c8",
     antialias: true,
     roundPixels: false,
     powerPreference: "high-performance",
@@ -41,7 +42,7 @@ export function createPhaserConfig(
       batchSize: 2048,
       maxTextures: 8,
     },
-    scene: [BootScene, WorldScene],
+    scene: [BootScene, WorldScene, InteriorScene],
     callbacks: {
       postBoot: (game) => {
         game.registry.set("dpr", dpr);

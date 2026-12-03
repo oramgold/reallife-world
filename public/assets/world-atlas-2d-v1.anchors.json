@@ -1,0 +1,538 @@
+{
+ "atlas": "world-atlas-2d-v1",
+ "projection": "topdown-3/4-orthographic",
+ "tileSize": 48,
+ "atlasPxPerLogicalPx": 3,
+ "displayScale": 0.3333333333333333,
+ "frames": {
+  "bldg_bakery": {
+   "originX": 0.5,
+   "originY": 0.9983,
+   "logicalW": 216.0,
+   "logicalH": 190.67,
+   "footprint": {
+    "w": 5,
+    "h": 2
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true,
+   "door": [
+    0.34,
+    1.0
+   ],
+   "interior": "interior_bakery",
+   "doorTile": {
+    "x": 1,
+    "y": 1,
+    "note": "tile column inside footprint (from left); player steps onto the tile directly below to enter"
+   }
+  },
+  "bldg_burger_shop": {
+   "originX": 0.5,
+   "originY": 0.9983,
+   "logicalW": 224.0,
+   "logicalH": 195.0,
+   "footprint": {
+    "w": 5,
+    "h": 2
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true,
+   "door": [
+    0.5,
+    1.0
+   ],
+   "interior": "interior_burger_shop",
+   "doorTile": {
+    "x": 2,
+    "y": 1,
+    "note": "tile column inside footprint (from left); player steps onto the tile directly below to enter"
+   }
+  },
+  "bldg_cafe": {
+   "originX": 0.5,
+   "originY": 0.9983,
+   "logicalW": 216.0,
+   "logicalH": 192.33,
+   "footprint": {
+    "w": 5,
+    "h": 2
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true,
+   "door": [
+    0.5,
+    1.0
+   ],
+   "interior": "interior_cafe",
+   "doorTile": {
+    "x": 2,
+    "y": 1,
+    "note": "tile column inside footprint (from left); player steps onto the tile directly below to enter"
+   }
+  },
+  "bldg_my_home": {
+   "originX": 0.5,
+   "originY": 0.9982,
+   "logicalW": 216.0,
+   "logicalH": 188.67,
+   "footprint": {
+    "w": 5,
+    "h": 2
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true,
+   "door": [
+    0.5,
+    1.0
+   ],
+   "interior": "interior_my_home",
+   "doorTile": {
+    "x": 2,
+    "y": 1,
+    "note": "tile column inside footprint (from left); player steps onto the tile directly below to enter"
+   }
+  },
+  "bldg_neighbor_house": {
+   "originX": 0.5,
+   "originY": 0.9982,
+   "logicalW": 216.0,
+   "logicalH": 190.33,
+   "footprint": {
+    "w": 5,
+    "h": 2
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true,
+   "door": [
+    0.5,
+    1.0
+   ],
+   "interior": "interior_neighbor_house",
+   "doorTile": {
+    "x": 2,
+    "y": 1,
+    "note": "tile column inside footprint (from left); player steps onto the tile directly below to enter"
+   }
+  },
+  "bldg_workshop": {
+   "originX": 0.5,
+   "originY": 0.9983,
+   "logicalW": 228.0,
+   "logicalH": 191.67,
+   "footprint": {
+    "w": 5,
+    "h": 2
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true,
+   "door": [
+    0.5,
+    1.0
+   ],
+   "interior": "interior_workshop",
+   "doorTile": {
+    "x": 2,
+    "y": 1,
+    "note": "tile column inside footprint (from left); player steps onto the tile directly below to enter"
+   }
+  },
+  "char_down": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 23.0,
+   "logicalH": 46.0,
+   "footprint": {
+    "w": 1,
+    "h": 1
+   },
+   "layer": "actor",
+   "ySort": true,
+   "collides": false
+  },
+  "char_left": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 21.33,
+   "logicalH": 46.0,
+   "footprint": {
+    "w": 1,
+    "h": 1
+   },
+   "layer": "actor",
+   "ySort": true,
+   "collides": false
+  },
+  "char_right": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 21.33,
+   "logicalH": 46.0,
+   "footprint": {
+    "w": 1,
+    "h": 1
+   },
+   "layer": "actor",
+   "ySort": true,
+   "collides": false
+  },
+  "char_up": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 21.0,
+   "logicalH": 46.0,
+   "footprint": {
+    "w": 1,
+    "h": 1
+   },
+   "layer": "actor",
+   "ySort": true,
+   "collides": false
+  },
+  "furn_bed": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 72.0,
+   "logicalH": 69.33,
+   "footprint": {
+    "w": 2,
+    "h": 2
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "furn_bookshelf": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 60.0,
+   "logicalH": 71.33,
+   "footprint": {
+    "w": 1,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "furn_rug": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 104.0,
+   "logicalH": 61.33,
+   "footprint": {
+    "w": 2,
+    "h": 1
+   },
+   "layer": "floor",
+   "ySort": false,
+   "collides": false
+  },
+  "furn_sofa": {
+   "originX": 0.5,
+   "originY": 0.9949,
+   "logicalW": 104.0,
+   "logicalH": 65.0,
+   "footprint": {
+    "w": 2,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "furn_stove": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 52.0,
+   "logicalH": 59.33,
+   "footprint": {
+    "w": 1,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "furn_workbench": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 100.0,
+   "logicalH": 61.0,
+   "footprint": {
+    "w": 2,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "fx_soft_shadow": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 96.0,
+   "logicalH": 40.0,
+   "kind": "fx"
+  },
+  "fx_sparkle": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 24.0,
+   "logicalH": 24.0,
+   "kind": "fx"
+  },
+  "npc_dog": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 24.67,
+   "logicalH": 26.0,
+   "footprint": {
+    "w": 1,
+    "h": 1
+   },
+   "layer": "actor",
+   "ySort": true,
+   "collides": false
+  },
+  "prop_delivery_bike": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 84.0,
+   "logicalH": 59.67,
+   "footprint": {
+    "w": 2,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "prop_dining_table": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 92.0,
+   "logicalH": 61.33,
+   "footprint": {
+    "w": 2,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "prop_farm_plot": {
+   "originX": 0.5,
+   "originY": 0.996,
+   "logicalW": 104.0,
+   "logicalH": 83.33,
+   "footprint": {
+    "w": 2,
+    "h": 2
+   },
+   "layer": "ground",
+   "ySort": false,
+   "collides": true
+  },
+  "prop_fishing_pier": {
+   "originX": 0.5,
+   "originY": 0.9961,
+   "logicalW": 88.0,
+   "logicalH": 85.33,
+   "footprint": {
+    "w": 2,
+    "h": 2
+   },
+   "layer": "ground",
+   "ySort": false,
+   "collides": false
+  },
+  "prop_mailbox": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 27.67,
+   "logicalH": 50.0,
+   "footprint": {
+    "w": 1,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "prop_market_stall": {
+   "originX": 0.5,
+   "originY": 0.9967,
+   "logicalW": 112.0,
+   "logicalH": 101.0,
+   "footprint": {
+    "w": 2,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "prop_quest_board": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 76.0,
+   "logicalH": 76.33,
+   "footprint": {
+    "w": 2,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "prop_street_lamp": {
+   "originX": 0.5,
+   "originY": 1.0,
+   "logicalW": 20.33,
+   "logicalH": 84.0,
+   "footprint": {
+    "w": 1,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "prop_tree_oak": {
+   "originX": 0.5,
+   "originY": 0.9975,
+   "logicalW": 108.0,
+   "logicalH": 134.0,
+   "footprint": {
+    "w": 1,
+    "h": 1
+   },
+   "layer": "object",
+   "ySort": true,
+   "collides": true
+  },
+  "tile_cobble": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "tile",
+   "walkable": true,
+   "layer": "ground",
+   "indoor": false,
+   "seamless": true
+  },
+  "tile_dirt": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "tile",
+   "walkable": true,
+   "layer": "ground",
+   "indoor": false,
+   "seamless": true
+  },
+  "tile_door_mat": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "tile",
+   "walkable": true,
+   "layer": "ground",
+   "indoor": true,
+   "seamless": false
+  },
+  "tile_grass": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "tile",
+   "walkable": true,
+   "layer": "ground",
+   "indoor": false,
+   "seamless": true
+  },
+  "tile_indoor_wall": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "tile",
+   "walkable": false,
+   "layer": "ground",
+   "indoor": true,
+   "seamless": true
+  },
+  "tile_portal": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "tile",
+   "walkable": true,
+   "layer": "ground",
+   "indoor": false,
+   "seamless": true
+  },
+  "tile_soil": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "tile",
+   "walkable": true,
+   "layer": "ground",
+   "indoor": false,
+   "seamless": true
+  },
+  "tile_tile_floor": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "tile",
+   "walkable": true,
+   "layer": "ground",
+   "indoor": true,
+   "seamless": true
+  },
+  "tile_water": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "tile",
+   "walkable": false,
+   "layer": "ground",
+   "indoor": false,
+   "seamless": true
+  },
+  "tile_wood_floor": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "tile",
+   "walkable": true,
+   "layer": "ground",
+   "indoor": true,
+   "seamless": true
+  },
+  "ui_tile_cursor": {
+   "originX": 0.5,
+   "originY": 0.5,
+   "logicalW": 48.0,
+   "logicalH": 48.0,
+   "kind": "ui"
+  }
+ }
+}

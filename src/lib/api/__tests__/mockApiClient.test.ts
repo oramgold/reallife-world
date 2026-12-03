@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  BAKERY_SPACE_ID,
+  BURGER_SHOP_SPACE_ID,
+  CAFE_SPACE_ID,
   createIdempotencyKey,
+  DELIVERY_HUB_SPACE_ID,
+  FARM_SPACE_ID,
+  FISH_CAST_COOLDOWN_SECONDS,
+  FISHING_PIER_SPACE_ID,
   GATHER_WOOD_COOLDOWN_SECONDS,
   HAEDEUN_KITCHEN_SPACE_ID,
   HAEDEUN_MARKET_SPACE_ID,
@@ -9,6 +16,9 @@ import {
   HAEDEUN_WORKSHOP_SPACE_ID,
   HttpReallifeApiClient,
   InMemoryMockApiAdapter,
+  MARKET_STALL_SPACE_ID,
+  MY_HOME_SPACE_ID,
+  NEIGHBOR_HOUSE_SPACE_ID,
 } from "../index";
 
 afterEach(() => {
@@ -379,5 +389,106 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
       "Bearer test-jwt-token",
       "Bearer test-jwt-token",
     ]);
+  });
+
+  it("supports PR #10 space UUIDs (0201~0209), extended activities, and My Home furniture placement", async () => {
+    expect(MY_HOME_SPACE_ID).toBe("00000000-0000-0000-0000-000000000201");
+    expect(NEIGHBOR_HOUSE_SPACE_ID).toBe("00000000-0000-0000-0000-000000000202");
+    expect(BURGER_SHOP_SPACE_ID).toBe("00000000-0000-0000-0000-000000000203");
+    expect(BAKERY_SPACE_ID).toBe("00000000-0000-0000-0000-000000000204");
+    expect(CAFE_SPACE_ID).toBe("00000000-0000-0000-0000-000000000205");
+    expect(FARM_SPACE_ID).toBe("00000000-0000-0000-0000-000000000206");
+    expect(FISHING_PIER_SPACE_ID).toBe("00000000-0000-0000-0000-000000000207");
+    expect(DELIVERY_HUB_SPACE_ID).toBe("00000000-0000-0000-0000-000000000208");
+    expect(MARKET_STALL_SPACE_ID).toBe("00000000-0000-0000-0000-000000000209");
+
+    let fakeNow = Date.parse("2026-12-03T03:00:00.000Z");
+    const api = new InMemoryMockApiAdapter({ now: () => fakeNow });
+
+    // Farm: plant -> harvest (+2 ITEM_CROP)
+    await api.runAction(
+      { action_key: "farm.plant", space_id: FARM_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    const harvest = await api.runAction(
+      { action_key: "farm.harvest", space_id: FARM_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(harvest.produced).toContainEqual({ asset: "ITEM_CROP", quantity: 2 });
+
+    // Fish: cast (+1 ITEM_FISH) & immediate retry hits 20s cooldown 429
+    const cast = await api.runAction(
+      { action_key: "fish.cast", space_id: FISHING_PIER_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(cast.produced).toContainEqual({ asset: "ITEM_FISH", quantity: 1 });
+
+    fakeNow += 5_000;
+    await expect(
+      api.runAction(
+        { action_key: "fish.cast", space_id: FISHING_PIER_SPACE_ID },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+      retryAfterSeconds: FISH_CAST_COOLDOWN_SECONDS - 5,
+    });
+
+    // Bakery & Fish Stew
+    const bread = await api.runAction(
+      { action_key: "bake.bread", space_id: BAKERY_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(bread.produced).toContainEqual({ asset: "ITEM_BREAD", quantity: 1 });
+
+    const stew = await api.runAction(
+      { action_key: "cook.fish_stew", space_id: BURGER_SHOP_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(stew.produced).toContainEqual({ asset: "ITEM_FISH_STEW", quantity: 1 });
+
+    // Woodwork furniture
+    const chair = await api.runAction(
+      { action_key: "woodwork.chair", space_id: HAEDEUN_WORKSHOP_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(chair.produced).toContainEqual({ asset: "ITEM_CHAIR", quantity: 1 });
+
+    // Errand bike delivery pickup -> deliver (+40 COIN)
+    await api.runAction(
+      { action_key: "errand.pickup", space_id: DELIVERY_HUB_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    const delivered = await api.runAction(
+      { action_key: "errand.deliver", space_id: DELIVERY_HUB_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(delivered.produced).toContainEqual({ asset: "COIN", quantity: 40 });
+
+    // Market produce stall sell
+    fakeNow += (FISH_CAST_COOLDOWN_SECONDS + 1) * 1000;
+    await api.runAction(
+      { action_key: "fish.cast", space_id: FISHING_PIER_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    const sold = await api.runAction(
+      {
+        action_key: "market.sell_produce",
+        space_id: MARKET_STALL_SPACE_ID,
+        inputs: [{ asset: "ITEM_FISH", quantity: 1 }],
+      },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(sold.produced).toContainEqual({ asset: "COIN", quantity: 50 });
+
+    // My Home decorate mode placeItem
+    const placedHome = await api.placeItem(
+      MY_HOME_SPACE_ID,
+      { asset: "ITEM_TABLE", tile: { x: 2, y: 4, rotation: 0 } },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(placedHome.asset).toBe("ITEM_TABLE");
+    expect(placedHome.tile).toEqual({ x: 2, y: 4, rotation: 0 });
   });
 });

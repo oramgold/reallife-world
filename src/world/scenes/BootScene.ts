@@ -1,6 +1,12 @@
 import * as Phaser from "phaser";
-import { ATLAS_IMAGE_URL, ATLAS_JSON_URL } from "../assets/proceduralAtlas";
-import { WORLD_ATLAS_KEY } from "../config/isoConstants";
+import { TILE_KEYS } from "../assets/worldAtlas2d";
+import {
+  ATLAS_IMAGE_URL,
+  ATLAS_JSON_URL,
+  ATLAS_TILE_PX,
+  TILESET_KEY,
+  WORLD_ATLAS_KEY,
+} from "../config/worldConstants";
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -16,6 +22,23 @@ export class BootScene extends Phaser.Scene {
     if (atlasTexture) {
       atlasTexture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
+
+    // Build single runtime orthogonal tileset canvas once per GEMINI-2D-GUIDE.md
+    if (!this.textures.exists(TILESET_KEY)) {
+      const tilesetCanvas = this.textures.createCanvas(
+        TILESET_KEY,
+        ATLAS_TILE_PX * TILE_KEYS.length,
+        ATLAS_TILE_PX
+      );
+      if (tilesetCanvas) {
+        TILE_KEYS.forEach((key, idx) => {
+          tilesetCanvas.drawFrame(WORLD_ATLAS_KEY, key, idx * ATLAS_TILE_PX, 0);
+        });
+        tilesetCanvas.refresh();
+        tilesetCanvas.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
     this.scene.start("WorldScene");
   }
 }

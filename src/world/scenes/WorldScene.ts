@@ -1,88 +1,79 @@
 import * as Phaser from "phaser";
-import { ATLAS_DISPLAY_SCALE } from "../assets/proceduralAtlas";
-import type { WorldCommand, WorldEventBridge } from "../bridge/worldEvents";
 import {
-  DEPTH_DECAL_BASE,
-  ISO_HALF_H,
-  ISO_HALF_W,
+  isTileIndexWalkable,
+  WORLD2D_FRAMES,
+} from "../assets/worldAtlas2d";
+import type {
+  ActivityModalTarget,
+  WorldCommand,
+  WorldEventBridge,
+} from "../bridge/worldEvents";
+import {
+  ATLAS_DISPLAY_SCALE,
+  ATLAS_TILE_PX,
+  BASE_ZOOM,
+  LAYER_DECAL,
+  LAYER_TILEMAP,
   MAX_ACTIVE_PARTICLES,
+  MAX_ZOOM,
+  MIN_ZOOM,
   TELEMETRY_EMIT_INTERVAL_MS,
+  TILE_SIZE,
+  TILESET_KEY,
   WORLD_ATLAS_KEY,
-} from "../config/isoConstants";
-import { PlayerAvatar } from "../entities/PlayerAvatar";
-import { WorldProp } from "../entities/WorldProp";
-import { gridToScreen, screenToTile } from "../iso/isoMath";
-import { findGridPath } from "../iso/pathfinding";
+} from "../config/worldConstants";
 import {
+  computeOrthoDepth,
   createPaddedViewport,
+  findOrthoPath,
+  footprintToFootPos,
   isWithinViewport,
+  tileToWorldCenter,
+  worldToTile,
   type CullableBounds,
-} from "../iso/viewportCuller";
-import { computeGroundDepth } from "../iso/ySort";
+} from "../engine/orthoMath";
+import { PlayerActor2D, VillageDog2D } from "../entities/Actor2D";
+import type { RoomId } from "../maps/interiors";
 import {
-  canTriggerPortal,
-  DEFAULT_MAP_ID,
-  findPortalAtTile,
-  getWorldMap,
-  PORTAL_COOLDOWN_MS,
-} from "../maps";
-import {
-  isTileKindWalkable,
-  type IsoMapDefinition,
-  type MapId,
-  type MapPropPlacement,
-  type PropKind,
-  type TileKind,
-} from "../maps/types";
+  HAEDEUN_VILLAGE_2D,
+  type MapObjectPlacement,
+  type OutdoorMap2D,
+} from "../maps/villageMap";
 
-interface TileInstance {
+interface RenderedProp2D {
+  placement: MapObjectPlacement;
   sprite: Phaser.GameObjects.Image;
+  shadow?: Phaser.GameObjects.Image;
   bounds: CullableBounds;
 }
 
-const TILE_FRAME_MAP: Record<TileKind, string> = {
-  road: "tile_road",
-  sidewalk: "tile_sidewalk",
-  plaza: "tile_plaza",
-  grass: "tile_grass",
-  crosswalk: "tile_crosswalk",
-  portal: "tile_portal",
-  dirt_path: "tile_dirt_path",
-  water: "tile_water",
-  garden_soil: "tile_garden_soil",
-};
+interface DoorTrigger {
+  roomId: RoomId;
+  tx: number;
+  ty: number;
+  returnTx: number;
+  returnTy: number;
+}
 
-const INTERACTIVE_PROP_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
-  "prop_quest_board",
-  "bldg_workshop",
-  "bldg_community_kitchen",
-  "prop_dining_table",
-  "prop_garden_bed",
-]);
-
-const DEFAULT_ZOOM = 1.25;
-const MIN_ZOOM = 0.75;
-const MAX_ZOOM = 2.0;
 const DRAG_THRESHOLD_PX = 8;
-const FADE_OUT_MS = 150;
-const FADE_IN_MS = 180;
-const FADE_COLOR_RGB = { r: 243, g: 234, b: 216 };
+const FADE_MS = 180;
+const DOOR_COOLDOWN_MS = 650;
 
 export class WorldScene extends Phaser.Scene {
-  private mapDef: IsoMapDefinition = getWorldMap(DEFAULT_MAP_ID);
-  private readonly originX = 0;
-  private readonly originY = 0;
+  private readonly mapDef: OutdoorMap2D = HAEDEUN_VILLAGE_2D;
 
-  private tiles: TileInstance[] = [];
-  private props: WorldProp[] = [];
+  private props: RenderedProp2D[] = [];
   private blockedTiles = new Set<string>();
-  private propLabelsByTile = new Map<string, string>();
-  private interactivePropsByTile = new Map<string, MapPropPlacement>();
+  private walkableOverrideTiles = new Set<string>();
+  private labelsByTile = new Map<string, string>();
+  private interactiveByTile = new Map<string, MapObjectPlacement>();
+  private doorTriggers = new Map<string, DoorTrigger>();
 
-  private player!: PlayerAvatar;
+  private player!: PlayerActor2D;
+  private dog!: VillageDog2D;
   private hoverCursor!: Phaser.GameObjects.Image;
   private targetCursor!: Phaser.GameObjects.Image;
-  private tapEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private sparkleEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
 
   private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd?: {
@@ -95,7 +86,7 @@ export class WorldScene extends Phaser.Scene {
   private bridge?: WorldEventBridge;
   private unsubscribeCommand?: () => void;
 
-  private logicalZoom = DEFAULT_ZOOM;
+  private logicalZoom = BASE_ZOOM;
   private cameraFollow = true;
   private isDragging = false;
   private pointerDownPos = { x: 0, y: 0 };
@@ -103,9 +94,7 @@ export class WorldScene extends Phaser.Scene {
   private hoveredLabel: string | null = null;
 
   private isTransitioning = false;
-  private portalCooldownMs = 0;
-
-  private visibleTiles = 0;
+  private doorCooldownMs = 0;
   private visibleProps = 0;
   private telemetryTimerMs = 0;
 
@@ -113,140 +102,188 @@ export class WorldScene extends Phaser.Scene {
     super({ key: "WorldScene" });
   }
 
+  private getDpr(): number {
+    return (this.registry.get("dpr") as number | undefined) ?? 1;
+  }
+
+  private tileKey(tx: number, ty: number): string {
+    return `${tx},${ty}`;
+  }
+
+  private isWalkable = (tx: number, ty: number): boolean => {
+    if (tx < 0 || ty < 0 || tx >= this.mapDef.width || ty >= this.mapDef.height) {
+      return false;
+    }
+    const key = this.tileKey(tx, ty);
+    if (this.blockedTiles.has(key)) return false;
+    if (this.walkableOverrideTiles.has(key)) return true;
+    return isTileIndexWalkable(this.mapDef.ground[ty][tx]);
+  };
+
   create(): void {
     this.bridge = this.registry.get("bridge") as WorldEventBridge | undefined;
 
-    this.buildTilemap();
-    this.buildProps();
-    this.buildPlayer();
+    this.buildGroundTilemap();
+    this.buildObjects();
+    this.buildActors();
     this.buildCursorsAndFx();
     this.setupCamera();
     this.setupInput();
 
     if (this.bridge) {
-      this.unsubscribeCommand = this.bridge.onCommand((cmd) =>
-        this.handleCommand(cmd)
-      );
+      this.unsubscribeCommand = this.bridge.onCommand((cmd) => {
+        if (!this.scene.isActive("WorldScene")) return;
+        this.handleCommand(cmd);
+      });
     }
+
+    // Handle returning from InteriorScene via scene.wake("WorldScene", { returnTo })
+    this.events.on(
+      Phaser.Scenes.Events.WAKE,
+      (
+        _sys: Phaser.Scenes.Systems,
+        data?: { returnTo?: { tx: number; ty: number } }
+      ) => {
+        this.isTransitioning = false;
+        this.doorCooldownMs = DOOR_COOLDOWN_MS;
+        if (data?.returnTo) {
+          this.player.setTile(data.returnTo.tx, data.returnTo.ty, "char_down");
+        }
+        const cam = this.cameras.main;
+        cam.setZoom(this.logicalZoom * this.getDpr());
+        cam.centerOn(this.player.sprite.x, this.player.sprite.y);
+        cam.fadeIn(FADE_MS, 243, 234, 216);
+        this.runViewportCulling();
+        this.emitTelemetry(16.67);
+      }
+    );
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubscribeCommand?.();
     });
 
-    // Initial culling & telemetry emission
     this.runViewportCulling();
     this.emitTelemetry(16.67);
   }
 
-  private tileKey(gx: number, gy: number): string {
-    return `${gx},${gy}`;
+  private buildGroundTilemap(): void {
+    const tilemap = this.make.tilemap({
+      data: this.mapDef.ground,
+      tileWidth: ATLAS_TILE_PX,
+      tileHeight: ATLAS_TILE_PX,
+    });
+    const tileset = tilemap.addTilesetImage(
+      TILESET_KEY,
+      TILESET_KEY,
+      ATLAS_TILE_PX,
+      ATLAS_TILE_PX,
+      0,
+      0
+    );
+    if (tileset) {
+      const layer = tilemap.createLayer(0, tileset, 0, 0);
+      layer?.setScale(ATLAS_DISPLAY_SCALE).setDepth(LAYER_TILEMAP);
+    }
   }
 
-  private isWalkable = (gx: number, gy: number): boolean => {
-    if (gx < 0 || gy < 0 || gx >= this.mapDef.width || gy >= this.mapDef.height) {
-      return false;
-    }
-    if (!isTileKindWalkable(this.mapDef.tiles[gy][gx])) {
-      return false;
-    }
-    return !this.blockedTiles.has(this.tileKey(gx, gy));
-  };
-
-  private getDpr(): number {
-    return (this.registry.get("dpr") as number | undefined) ?? 1;
-  }
-
-  private clearMapSprites(): void {
-    for (let i = 0; i < this.tiles.length; i++) {
-      this.tiles[i].sprite.destroy();
-    }
-    this.tiles = [];
-
-    for (let i = 0; i < this.props.length; i++) {
-      this.props[i].destroy();
-    }
+  private buildObjects(): void {
     this.props = [];
     this.blockedTiles.clear();
-    this.propLabelsByTile.clear();
-    this.interactivePropsByTile.clear();
-  }
+    this.walkableOverrideTiles.clear();
+    this.labelsByTile.clear();
+    this.interactiveByTile.clear();
+    this.doorTriggers.clear();
 
-  private buildTilemap(): void {
-    this.tiles = [];
-    for (let gy = 0; gy < this.mapDef.height; gy++) {
-      for (let gx = 0; gx < this.mapDef.width; gx++) {
-        const kind = this.mapDef.tiles[gy][gx];
-        const pos = gridToScreen(gx, gy, this.originX, this.originY);
-        const sprite = this.add.image(
-          pos.x,
-          pos.y,
-          WORLD_ATLAS_KEY,
-          TILE_FRAME_MAP[kind]
-        );
-        sprite.setOrigin(0.5, 0.5);
-        sprite.setScale(ATLAS_DISPLAY_SCALE);
-        sprite.setDepth(computeGroundDepth(gx, gy));
+    for (const placement of this.mapDef.objects) {
+      const anchor = WORLD2D_FRAMES[placement.frameKey];
+      if (!anchor) continue;
 
-        this.tiles.push({
-          sprite,
-          bounds: {
-            x: pos.x,
-            y: pos.y,
-            halfWidth: ISO_HALF_W,
-            halfHeight: ISO_HALF_H,
-          },
-        });
+      const fpW = anchor.footprint?.w ?? 1;
+      const fpH = anchor.footprint?.h ?? 1;
+      const foot = footprintToFootPos(placement.tx, placement.ty, fpW, fpH);
+      const depth = computeOrthoDepth(anchor.layer, foot.y);
+
+      let shadow: Phaser.GameObjects.Image | undefined;
+      if (anchor.layer === "object") {
+        const shadowScaleX = (fpW * TILE_SIZE * 0.9) / (WORLD2D_FRAMES.fx_soft_shadow.logicalW * 3);
+        const shadowScaleY = ATLAS_DISPLAY_SCALE * (fpW >= 4 ? 1.15 : 0.65);
+        shadow = this.add
+          .image(foot.x, foot.y - 2, WORLD_ATLAS_KEY, "fx_soft_shadow")
+          .setOrigin(0.5, 0.5)
+          .setScale(shadowScaleX, shadowScaleY)
+          .setAlpha(fpW >= 4 ? 0.32 : 0.28)
+          .setDepth(depth - 0.5);
       }
-    }
-  }
 
-  private buildProps(): void {
-    this.props = [];
-    this.blockedTiles.clear();
-    this.propLabelsByTile.clear();
-    this.interactivePropsByTile.clear();
+      const sprite = this.add
+        .image(foot.x, foot.y, WORLD_ATLAS_KEY, placement.frameKey)
+        .setOrigin(anchor.originX, anchor.originY)
+        .setScale(ATLAS_DISPLAY_SCALE)
+        .setDepth(depth);
 
-    for (const placement of this.mapDef.props) {
-      const entity = new WorldProp(this, placement, this.originX, this.originY);
-      this.props.push(entity);
-      const isInteractive = INTERACTIVE_PROP_KINDS.has(placement.kind);
+      const bounds: CullableBounds = {
+        x: foot.x + (0.5 - anchor.originX) * anchor.logicalW,
+        y: foot.y + (0.5 - anchor.originY) * anchor.logicalH,
+        halfWidth: anchor.logicalW * 0.5,
+        halfHeight: anchor.logicalH * 0.5,
+      };
 
-      for (let dy = 0; dy < placement.footprintY; dy++) {
-        for (let dx = 0; dx < placement.footprintX; dx++) {
-          const key = this.tileKey(placement.gx + dx, placement.gy + dy);
-          if (placement.solid !== false) {
+      this.props.push({ placement, sprite, shadow, bounds });
+
+      // Mark footprint tiles for collision, walkability override (pier), and click interaction
+      for (let dy = 0; dy < fpH; dy++) {
+        for (let dx = 0; dx < fpW; dx++) {
+          const tx = placement.tx + dx;
+          const ty = placement.ty + dy;
+          const key = this.tileKey(tx, ty);
+
+          if (anchor.collides) {
             this.blockedTiles.add(key);
+          } else if (placement.frameKey === "prop_fishing_pier") {
+            // Fishing pier extends over river water and is walkable
+            this.walkableOverrideTiles.add(key);
           }
+
           if (placement.label) {
-            this.propLabelsByTile.set(
-              key,
-              isInteractive ? `${placement.label} · 클릭하여 열기` : placement.label
-            );
+            this.labelsByTile.set(key, placement.label);
           }
-          if (isInteractive) {
-            this.interactivePropsByTile.set(key, placement);
+          if (placement.activity || placement.interior) {
+            this.interactiveByTile.set(key, placement);
           }
         }
       }
-    }
 
-    for (const portal of this.mapDef.portals) {
-      for (const tile of portal.tiles) {
-        const key = this.tileKey(tile.gx, tile.gy);
-        if (!this.propLabelsByTile.has(key)) {
-          this.propLabelsByTile.set(key, portal.label);
-        }
+      // Register building door entrance tile right below doorTile (tx + doorTile.x, ty + fpH)
+      if (placement.interior && anchor.doorTile) {
+        const doorTx = placement.tx + anchor.doorTile.x;
+        const doorTy = placement.ty + fpH;
+        const doorKey = this.tileKey(doorTx, doorTy);
+        this.doorTriggers.set(doorKey, {
+          roomId: placement.interior,
+          tx: doorTx,
+          ty: doorTy,
+          returnTx: doorTx,
+          returnTy: doorTy + 1,
+        });
+        this.labelsByTile.set(
+          doorKey,
+          placement.label ?? `${placement.interior} 입장`
+        );
       }
     }
   }
 
-  private buildPlayer(): void {
-    this.player = new PlayerAvatar(
+  private buildActors(): void {
+    this.player = new PlayerActor2D(
       this,
-      this.mapDef.spawn.gx,
-      this.mapDef.spawn.gy,
-      this.originX,
-      this.originY
+      this.mapDef.spawn.tx,
+      this.mapDef.spawn.ty,
+      "char_down"
+    );
+    this.dog = new VillageDog2D(
+      this,
+      this.mapDef.dogSpawn.tx,
+      this.mapDef.dogSpawn.ty
     );
   }
 
@@ -255,7 +292,7 @@ export class WorldScene extends Phaser.Scene {
       .image(0, 0, WORLD_ATLAS_KEY, "ui_tile_cursor")
       .setOrigin(0.5, 0.5)
       .setScale(ATLAS_DISPLAY_SCALE)
-      .setDepth(DEPTH_DECAL_BASE)
+      .setDepth(LAYER_DECAL)
       .setAlpha(0.75)
       .setVisible(false);
 
@@ -263,30 +300,35 @@ export class WorldScene extends Phaser.Scene {
       .image(0, 0, WORLD_ATLAS_KEY, "ui_tile_cursor")
       .setOrigin(0.5, 0.5)
       .setScale(ATLAS_DISPLAY_SCALE)
-      .setDepth(DEPTH_DECAL_BASE + 1)
+      .setDepth(LAYER_DECAL + 0.1)
       .setTint(0x6be0b8)
       .setVisible(false);
 
-    // Strictly capped lightweight particle emitter sharing the exact same v2 atlas texture
-    this.tapEmitter = this.add.particles(0, 0, WORLD_ATLAS_KEY, {
+    this.sparkleEmitter = this.add.particles(0, 0, WORLD_ATLAS_KEY, {
       frame: "fx_sparkle",
-      speed: { min: 14, max: 38 },
+      speed: { min: 14, max: 40 },
       angle: { min: 220, max: 320 },
-      scale: { start: 0.75 * ATLAS_DISPLAY_SCALE, end: 0 },
+      scale: { start: 0.7 * ATLAS_DISPLAY_SCALE, end: 0 },
       alpha: { start: 0.9, end: 0 },
       lifespan: 360,
       maxAliveParticles: MAX_ACTIVE_PARTICLES,
       emitting: false,
     });
-    this.tapEmitter.setDepth(DEPTH_DECAL_BASE + 2);
+    this.sparkleEmitter.setDepth(99999);
   }
 
   private setupCamera(): void {
     const cam = this.cameras.main;
+    const worldW = this.mapDef.width * TILE_SIZE;
+    const worldH = this.mapDef.height * TILE_SIZE;
+
+    cam.roundPixels = false;
+    cam.setBounds(0, 0, worldW, worldH);
     cam.setZoom(this.logicalZoom * this.getDpr());
-    cam.startFollow(this.player.sprite, true, 0.14, 0.14);
+    cam.startFollow(this.player.sprite, false, 0.12, 0.12);
 
     this.scale.on("resize", () => {
+      if (!this.scene.isActive("WorldScene")) return;
       this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
       this.runViewportCulling();
     });
@@ -312,23 +354,18 @@ export class WorldScene extends Phaser.Scene {
 
     this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
       const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      const tile = screenToTile(
-        worldPoint.x,
-        worldPoint.y,
-        this.originX,
-        this.originY
-      );
+      const tile = worldToTile(worldPoint.x, worldPoint.y);
 
       if (
-        tile.gx >= 0 &&
-        tile.gy >= 0 &&
-        tile.gx < this.mapDef.width &&
-        tile.gy < this.mapDef.height
+        tile.tx >= 0 &&
+        tile.ty >= 0 &&
+        tile.tx < this.mapDef.width &&
+        tile.ty < this.mapDef.height
       ) {
-        const snap = gridToScreen(tile.gx, tile.gy, this.originX, this.originY);
-        this.hoverCursor.setPosition(snap.x, snap.y).setVisible(true);
+        const center = tileToWorldCenter(tile.tx, tile.ty);
+        this.hoverCursor.setPosition(center.x, center.y).setVisible(true);
         this.hoveredLabel =
-          this.propLabelsByTile.get(this.tileKey(tile.gx, tile.gy)) ?? null;
+          this.labelsByTile.get(this.tileKey(tile.tx, tile.ty)) ?? null;
       } else {
         this.hoverCursor.setVisible(false);
         this.hoveredLabel = null;
@@ -358,49 +395,55 @@ export class WorldScene extends Phaser.Scene {
         this.isDragging = false;
         return;
       }
-
       if (this.isDragging) {
         this.isDragging = false;
         return;
       }
 
       const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      const goal = screenToTile(
-        worldPoint.x,
-        worldPoint.y,
-        this.originX,
-        this.originY
-      );
+      const goal = worldToTile(worldPoint.x, worldPoint.y);
+      const key = this.tileKey(goal.tx, goal.ty);
 
-      const interactiveProp = this.interactivePropsByTile.get(
-        this.tileKey(goal.gx, goal.gy)
-      );
-      if (interactiveProp && this.bridge) {
-        const dest = gridToScreen(goal.gx, goal.gy, this.originX, this.originY);
-        this.tapEmitter.emitParticleAt(dest.x, dest.y - 8, 4);
+      // Clicking a building or door tile enters its interior directly
+      const clickedObj = this.interactiveByTile.get(key);
+      if (clickedObj?.interior) {
+        const doorEntry = Array.from(this.doorTriggers.values()).find(
+          (d) => d.roomId === clickedObj.interior
+        );
+        this.enterInterior(
+          clickedObj.interior,
+          doorEntry
+            ? { tx: doorEntry.returnTx, ty: doorEntry.returnTy }
+            : this.player.getTile()
+        );
+        return;
+      }
+
+      // Clicking an activity hotspot opens its modal + plays sparkle
+      if (clickedObj?.activity && this.bridge) {
+        const center = tileToWorldCenter(goal.tx, goal.ty);
+        this.sparkleEmitter.emitParticleAt(center.x, center.y - 6, 4);
         this.bridge.emitInteraction({
-          mapId: this.mapDef.id,
-          propId: interactiveProp.id,
-          propKind: interactiveProp.kind,
-          label: interactiveProp.label ?? interactiveProp.kind,
+          kind: "activity",
+          activity: clickedObj.activity as ActivityModalTarget,
+          label: clickedObj.label,
         });
         return;
       }
 
-      const path = findGridPath(
+      // Normal click-to-move 4-way BFS pathfinding
+      const path = findOrthoPath(
         this.player.getTile(),
         goal,
         this.mapDef.width,
         this.mapDef.height,
         this.isWalkable
       );
-
       if (path.length > 0) {
         this.player.setPath(path);
-        const dest = gridToScreen(goal.gx, goal.gy, this.originX, this.originY);
+        const dest = tileToWorldCenter(goal.tx, goal.ty);
         this.targetCursor.setPosition(dest.x, dest.y).setVisible(true);
-        // Cap burst at 4 particles (respects global MAX_ACTIVE_PARTICLES = 16)
-        this.tapEmitter.emitParticleAt(dest.x, dest.y - 4, 4);
+        this.sparkleEmitter.emitParticleAt(dest.x, dest.y - 4, 4);
       }
     });
 
@@ -408,74 +451,42 @@ export class WorldScene extends Phaser.Scene {
       "wheel",
       (
         _pointer: Phaser.Input.Pointer,
-        _currentlyOver: Phaser.GameObjects.GameObject[],
+        _over: Phaser.GameObjects.GameObject[],
         _deltaX: number,
         deltaY: number
       ) => {
-        const step = deltaY > 0 ? -0.12 : 0.12;
-        this.adjustZoom(step);
+        this.adjustZoom(deltaY > 0 ? -0.15 : 0.15);
       }
     );
   }
 
-  private transitionToMap(
-    targetMapId: MapId,
-    spawnOverride?: { gx: number; gy: number }
+  private enterInterior(
+    roomId: RoomId,
+    returnTo: { tx: number; ty: number }
   ): void {
     if (this.isTransitioning) return;
-
-    const nextMap = getWorldMap(targetMapId);
-    const arrival = spawnOverride ?? nextMap.spawn;
-
     this.isTransitioning = true;
     this.player.clearPath();
     this.targetCursor.setVisible(false);
     this.hoverCursor.setVisible(false);
-    this.hoveredLabel = null;
     this.emitTelemetry(16.67);
 
     const cam = this.cameras.main;
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      this.clearMapSprites();
-      this.mapDef = nextMap;
-      this.buildTilemap();
-      this.buildProps();
-      this.player.setTilePosition(arrival.gx, arrival.gy);
-
-      // Snap camera onto player immediately so there is no jarring pan after fade-in
-      cam.centerOn(this.player.sprite.x, this.player.sprite.y);
-      this.setCameraFollow(true);
-      this.runViewportCulling();
-
-      // Anti-retrigger cooldown after arrival
-      this.portalCooldownMs = PORTAL_COOLDOWN_MS;
-      this.emitTelemetry(16.67);
-
-      cam.once(Phaser.Cameras.Scene2D.Events.FADE_IN_COMPLETE, () => {
-        this.isTransitioning = false;
-        this.emitTelemetry(16.67);
+      this.scene.sleep("WorldScene");
+      this.scene.launch("InteriorScene", {
+        roomId,
+        returnTo: { sceneKey: "WorldScene", tx: returnTo.tx, ty: returnTo.ty },
       });
-      cam.fadeIn(
-        FADE_IN_MS,
-        FADE_COLOR_RGB.r,
-        FADE_COLOR_RGB.g,
-        FADE_COLOR_RGB.b
-      );
     });
-
-    cam.fadeOut(
-      FADE_OUT_MS,
-      FADE_COLOR_RGB.r,
-      FADE_COLOR_RGB.g,
-      FADE_COLOR_RGB.b
-    );
+    cam.fadeOut(FADE_MS, 243, 234, 216);
   }
 
   private setCameraFollow(enabled: boolean): void {
     this.cameraFollow = enabled;
     const cam = this.cameras.main;
     if (enabled) {
-      cam.startFollow(this.player.sprite, true, 0.14, 0.14);
+      cam.startFollow(this.player.sprite, false, 0.12, 0.12);
     } else {
       cam.stopFollow();
     }
@@ -494,15 +505,21 @@ export class WorldScene extends Phaser.Scene {
     if (cmd.type === "zoom") {
       this.adjustZoom(cmd.delta);
     } else if (cmd.type === "resetCamera") {
-      this.logicalZoom = DEFAULT_ZOOM;
+      this.logicalZoom = BASE_ZOOM;
       this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
       this.setCameraFollow(true);
     } else if (cmd.type === "toggleFollow") {
       this.setCameraFollow(!this.cameraFollow);
-    } else if (cmd.type === "travelToMap") {
-      if (cmd.mapId !== this.mapDef.id) {
-        this.transitionToMap(cmd.mapId);
-      }
+    } else if (cmd.type === "enterRoom") {
+      const doorEntry = Array.from(this.doorTriggers.values()).find(
+        (d) => d.roomId === cmd.roomId
+      );
+      this.enterInterior(
+        cmd.roomId,
+        doorEntry
+          ? { tx: doorEntry.returnTx, ty: doorEntry.returnTy }
+          : this.player.getTile()
+      );
     }
   }
 
@@ -520,42 +537,32 @@ export class WorldScene extends Phaser.Scene {
     const view = this.cameras.main.worldView;
     const padded = createPaddedViewport(view.x, view.y, view.width, view.height);
 
-    let visTiles = 0;
-    for (let i = 0; i < this.tiles.length; i++) {
-      const tile = this.tiles[i];
-      const visible = isWithinViewport(tile.bounds, padded);
-      if (tile.sprite.visible !== visible) {
-        tile.sprite.setVisible(visible);
-      }
-      if (visible) visTiles++;
-    }
-
-    let visProps = 0;
+    let visibleCount = 0;
     for (let i = 0; i < this.props.length; i++) {
-      const prop = this.props[i];
-      const visible = isWithinViewport(prop.bounds, padded);
-      prop.setVisible(visible);
-      if (visible) visProps++;
+      const p = this.props[i];
+      const vis = isWithinViewport(p.bounds, padded);
+      if (p.sprite.visible !== vis) p.sprite.setVisible(vis);
+      if (p.shadow && p.shadow.visible !== vis) p.shadow.setVisible(vis);
+      if (vis) visibleCount++;
     }
-
-    this.visibleTiles = visTiles;
-    this.visibleProps = visProps;
+    this.visibleProps = visibleCount;
   }
 
   private emitTelemetry(deltaMs: number): void {
     if (!this.bridge) return;
     this.bridge.emitTelemetry({
-      mapId: this.mapDef.id,
-      mapName: this.mapDef.name,
-      mapSubtitle: this.mapDef.subtitle,
+      locationKind: "outdoor",
+      locationId: this.mapDef.id,
+      locationName: this.mapDef.name,
+      locationSubtitle: this.mapDef.subtitle,
+      canDecorate: false,
+      decorateMode: false,
       isTransitioning: this.isTransitioning,
       fps: Math.round(this.game.loop.actualFps),
       frameTimeMs: Number(deltaMs.toFixed(1)),
-      visibleTiles: this.visibleTiles,
-      totalTiles: this.tiles.length,
       visibleProps: this.visibleProps,
       totalProps: this.props.length,
-      activeParticles: this.tapEmitter.getAliveParticleCount(),
+      activeParticles: this.sparkleEmitter.getAliveParticleCount(),
       playerTile: this.player.getTile(),
       playerDepth: Math.round(this.player.getDepth()),
       zoom: Number(this.logicalZoom.toFixed(2)),
@@ -565,33 +572,31 @@ export class WorldScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    if (this.portalCooldownMs > 0) {
-      this.portalCooldownMs = Math.max(0, this.portalCooldownMs - delta);
+    if (this.doorCooldownMs > 0) {
+      this.doorCooldownMs = Math.max(0, this.doorCooldownMs - delta);
     }
 
     if (!this.isTransitioning) {
       const dir = this.readKeyboardDir();
       this.player.update(delta, dir, this.isWalkable);
+      this.dog.update(delta, this.isWalkable);
 
-      if (
-        this.targetCursor.visible &&
-        Math.hypot(
-          this.player.sprite.x - this.targetCursor.x,
-          this.player.sprite.y - this.targetCursor.y
-        ) < 4
-      ) {
-        this.targetCursor.setVisible(false);
+      if (this.targetCursor.visible) {
+        const p = this.player.getPosition();
+        if (Math.hypot(p.x - this.targetCursor.x, p.y - this.targetCursor.y) < 10) {
+          this.targetCursor.setVisible(false);
+        }
       }
 
-      if (canTriggerPortal(this.isTransitioning, this.portalCooldownMs)) {
-        const currentTile = this.player.getTile();
-        const portal = findPortalAtTile(
-          this.mapDef,
-          currentTile.gx,
-          currentTile.gy
-        );
-        if (portal) {
-          this.transitionToMap(portal.targetMapId, portal.targetSpawn);
+      // Check building door entrance trigger
+      if (this.doorCooldownMs <= 0) {
+        const curTile = this.player.getTile();
+        const trigger = this.doorTriggers.get(this.tileKey(curTile.tx, curTile.ty));
+        if (trigger) {
+          this.enterInterior(trigger.roomId, {
+            tx: trigger.returnTx,
+            ty: trigger.returnTy,
+          });
         }
       }
     }
