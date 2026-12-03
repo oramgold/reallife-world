@@ -156,6 +156,7 @@ export function KitchenDiningModal({
           space_id: HAEDEUN_KITCHEN_SPACE_ID,
           placement_id: tablePlacement?.id ?? null,
           gathering_id: selectedGatheringId || null,
+          inputs: [{ asset: "ITEM_MEAL_BURGER", quantity: 1 }],
         },
         { idempotencyKey: createIdempotencyKey() }
       );

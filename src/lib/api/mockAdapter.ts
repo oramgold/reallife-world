@@ -1,8 +1,12 @@
 import {
   DEMO_CHARACTER_ID,
   DEMO_USER_ID,
-  HAEDEUN_HOME_SPACE_ID,
+  GATHER_WOOD_COIN_REWARD,
+  GATHER_WOOD_COOLDOWN_SECONDS,
+  GATHER_WOOD_DAILY_CAP_COINS,
   HAEDEUN_KITCHEN_SPACE_ID,
+  HAEDEUN_MARKET_SPACE_ID,
+  HAEDEUN_SHOP_SPACE_ID,
   HAEDEUN_TOWN_ID,
   HAEDEUN_WORKSHOP_SPACE_ID,
   NEIGHBOR_CHARACTER_ID,
@@ -46,19 +50,26 @@ const ORDER_FEE_BPS = 2000; // 20% default per docs/api-contract.yaml
 
 interface IdempotencyRecord {
   fingerprint: string;
-  response: unknown;
+  response?: unknown;
+  error?: { status: number; code: string; message: string; retryAfterSeconds?: number };
+}
+
+export interface MockAdapterOptions {
+  /** Custom clock (epoch ms) for deterministic cooldown & daily-cap tests. */
+  now?: () => number;
 }
 
 /**
  * In-memory mock adapter implementing the exact /v1 ReallifeApiClient contract
- * from docs/api-contract.yaml so the full life loop can be experienced locally
- * before the remote backend is attached.
+ * from docs/api-contract.yaml and synchronized with backend 0003_world_loop.sql /
+ * 0004_review_limits.sql so the full life loop can be experienced locally.
  */
 export class InMemoryMockApiAdapter implements ReallifeApiClient {
   readonly mode = "mock" as const;
   readonly currentCharacterId = DEMO_CHARACTER_ID;
   readonly currentUserId = DEMO_USER_ID;
 
+  private readonly now: () => number;
   private cursorSeq = 1;
   private idempotencyStore = new Map<string, IdempotencyRecord>();
 
@@ -76,11 +87,28 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
   private couponOffers: CouponOffer[] = [];
   private redemptions = new Map<string, Redemption>();
 
+  /** gather.wood cooldown & daily cap tracking (0004_review_limits.sql) */
+  private lastGatherWoodAtMs: number | null = null;
+  private gatherWoodCoinsByKstDay = new Map<string, number>();
+
   /** Pre-seeded neighbor gathering id so join flow can be tested immediately. */
   readonly seedNeighborGatheringId = "50000000-0000-4000-8000-000000000001";
 
-  constructor() {
+  constructor(options?: MockAdapterOptions) {
+    this.now = options?.now ?? (() => Date.now());
     this.seedInitialState();
+  }
+
+  private getKstDayKey(epochMs: number): string {
+    const kst = new Date(epochMs + 9 * 60 * 60 * 1000);
+    return kst.toISOString().slice(0, 10);
+  }
+
+  private secondsUntilNextKstDay(epochMs: number): number {
+    const kstMs = epochMs + 9 * 60 * 60 * 1000;
+    const msInDay = 24 * 60 * 60 * 1000;
+    const remainder = msInDay - (kstMs % msInDay);
+    return Math.max(1, Math.ceil(remainder / 1000));
   }
 
   private nextCursor(): string {
@@ -110,15 +138,43 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
             "동일한 Idempotency-Key로 다른 요청 본문을 보낼 수 없습니다.",
         });
       }
+      if (existing.error) {
+        throw new ApiClientError(existing.error.status, {
+          code: existing.error.code,
+          message: existing.error.message,
+          retry_after_seconds: existing.error.retryAfterSeconds,
+        });
+      }
       return this.clone(existing.response as T);
     }
 
-    const result = executor();
-    this.idempotencyStore.set(storeKey, {
-      fingerprint,
-      response: this.clone(result),
-    });
-    return this.clone(result);
+    try {
+      const result = executor();
+      this.idempotencyStore.set(storeKey, {
+        fingerprint,
+        response: this.clone(result),
+      });
+      return this.clone(result);
+    } catch (err) {
+      // Match backend world.table_loop_command: cache domain rejections (4xx) in command_receipts
+      if (
+        err instanceof ApiClientError &&
+        err.status >= 400 &&
+        err.status < 500 &&
+        err.status !== 429
+      ) {
+        this.idempotencyStore.set(storeKey, {
+          fingerprint,
+          error: {
+            status: err.status,
+            code: err.code,
+            message: err.message,
+            retryAfterSeconds: err.retryAfterSeconds,
+          },
+        });
+      }
+      throw err;
+    }
   }
 
   private getOrCreateBalance(asset: string, kind: Balance["kind"]): Balance {
@@ -134,7 +190,7 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
     this.ledger.unshift({
       ...entry,
       id: this.nextCursor(),
-      created_at: new Date().toISOString(),
+      created_at: new Date(this.now()).toISOString(),
     });
   }
 
@@ -194,79 +250,113 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       escrowed: 0,
     });
 
-    // Server-owned action definitions
+    // Server-owned action definitions synchronized with 0003_world_loop.sql
     this.actionDefs = [
       {
-        id: "act-craft-table-v1",
+        id: "00000000-0000-4000-8000-000000000201",
+        key: "gather.wood",
+        version: 1,
+        requires: { skill: null, facility: null },
+        consumes: [],
+        produces: [
+          { asset: "ITEM_WOOD", quantity: 1 },
+          { asset: "COIN", quantity: GATHER_WOOD_COIN_REWARD },
+        ],
+        base_xp: 5,
+        grants_effect: false,
+        duration_seconds: GATHER_WOOD_COOLDOWN_SECONDS,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000202",
         key: "craft.table",
         version: 1,
-        requires: { skill: "carpentry", facility: "workbench" },
+        requires: { skill: null, facility: "workbench" },
         consumes: [{ asset: "ITEM_WOOD", quantity: 2 }],
         produces: [{ asset: "ITEM_TABLE", quantity: 1 }],
-        base_xp: 40,
+        base_xp: 10,
         grants_effect: false,
         duration_seconds: 5,
       },
       {
-        id: "act-meal-eat-v1",
+        id: "00000000-0000-4000-8000-000000000203",
+        key: "cook.meal",
+        version: 1,
+        requires: { skill: null, facility: "stove" },
+        consumes: [],
+        produces: [{ asset: "ITEM_MEAL", quantity: 1 }],
+        base_xp: 5,
+        grants_effect: false,
+        duration_seconds: 3,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000204",
         key: "meal.eat",
         version: 1,
-        requires: { skill: null, facility: "table" },
+        requires: { skill: null, facility: null },
         consumes: [{ asset: "ITEM_MEAL_BURGER", quantity: 1 }],
         produces: [],
-        base_xp: 15,
+        base_xp: 0,
         grants_effect: true,
         duration_seconds: 3,
       },
     ];
 
-    // Haedeun Village spaces
-    this.spaces.set(HAEDEUN_WORKSHOP_SPACE_ID, {
-      id: HAEDEUN_WORKSHOP_SPACE_ID,
-      town_id: HAEDEUN_TOWN_ID,
-      kind: "workshop",
-      name: "해든 공방",
-      permissions: ["enter", "act", "place"],
-      placements: [
-        {
-          id: "60000000-0000-4000-8000-000000000001",
-          asset: "FACILITY_WORKBENCH",
-          facility_kind: "workbench",
-          tile: { x: 11, y: 3, rotation: 0 },
-          owner_character_id: DEMO_CHARACTER_ID,
-        },
-      ],
-    });
-
+    // Seeded spaces synchronized 1:1 with backend 0003_world_loop.sql
     this.spaces.set(HAEDEUN_KITCHEN_SPACE_ID, {
       id: HAEDEUN_KITCHEN_SPACE_ID,
       town_id: HAEDEUN_TOWN_ID,
       kind: "kitchen",
-      name: "공동 부엌 · 마을 식당",
+      name: "공동 부엌·식당",
       permissions: ["enter", "act", "place", "host"],
       placements: [
         {
           id: "60000000-0000-4000-8000-000000000002",
-          asset: "FACILITY_STOVE",
+          asset: "ITEM_STOVE",
           facility_kind: "stove",
-          tile: { x: 10, y: 10, rotation: 0 },
+          tile: { x: 0, y: 0, rotation: 0 },
           owner_character_id: NEIGHBOR_CHARACTER_ID,
         },
         {
           id: "60000000-0000-4000-8000-000000000003",
           asset: "ITEM_TABLE",
           facility_kind: "table",
-          tile: { x: 9, y: 9, rotation: 0 },
+          tile: { x: 1, y: 0, rotation: 0 },
           owner_character_id: NEIGHBOR_CHARACTER_ID,
         },
       ],
     });
 
-    this.spaces.set(HAEDEUN_HOME_SPACE_ID, {
-      id: HAEDEUN_HOME_SPACE_ID,
+    this.spaces.set(HAEDEUN_MARKET_SPACE_ID, {
+      id: HAEDEUN_MARKET_SPACE_ID,
       town_id: HAEDEUN_TOWN_ID,
-      kind: "home",
-      name: "마이홈",
+      kind: "market",
+      name: "시장·광장",
+      permissions: ["enter", "act", "host"],
+      placements: [],
+    });
+
+    this.spaces.set(HAEDEUN_WORKSHOP_SPACE_ID, {
+      id: HAEDEUN_WORKSHOP_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "workshop",
+      name: "공방",
+      permissions: ["enter", "act", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000001",
+          asset: "ITEM_BENCH",
+          facility_kind: "workbench",
+          tile: { x: 0, y: 0, rotation: 0 },
+          owner_character_id: DEMO_CHARACTER_ID,
+        },
+      ],
+    });
+
+    this.spaces.set(HAEDEUN_SHOP_SPACE_ID, {
+      id: HAEDEUN_SHOP_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "shop",
+      name: "집·빈 점포",
       permissions: ["enter", "act", "place", "host"],
       placements: [],
     });
@@ -670,7 +760,7 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       const def = this.actionDefs.find((d) => d.key === body.action_key);
       if (!def) {
         throw new ApiClientError(422, {
-          code: "unknown_action",
+          code: "invalid_action",
           message: `정의되지 않은 행동(${body.action_key})입니다.`,
         });
       }
@@ -683,22 +773,73 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         });
       }
 
-      if (def.requires.facility) {
+      // Enforce gather.wood 30s cooldown & 300 COIN daily cap (0004_review_limits.sql)
+      const nowMs = this.now();
+      const kstDay = this.getKstDayKey(nowMs);
+      let gatherCoinAward = 0;
+
+      if (body.action_key === "gather.wood") {
+        if (space.kind !== "market") {
+          throw new ApiClientError(422, {
+            code: "invalid_action",
+            message: "목재 채집(gather.wood)은 시장·광장(market) 공간에서만 실행할 수 있습니다.",
+          });
+        }
+
+        const earnedToday = this.gatherWoodCoinsByKstDay.get(kstDay) ?? 0;
+        const remainingCap = Math.max(0, GATHER_WOOD_DAILY_CAP_COINS - earnedToday);
+        gatherCoinAward = Math.min(GATHER_WOOD_COIN_REWARD, remainingCap);
+
+        if (gatherCoinAward <= 0) {
+          throw new ApiClientError(429, {
+            code: "rate_limited",
+            message: `목재 채집 일일 코인 상한(${GATHER_WOOD_DAILY_CAP_COINS}코인)에 도달했습니다. 내일(KST 자정) 다시 시도해 주세요.`,
+            retry_after_seconds: this.secondsUntilNextKstDay(nowMs),
+          });
+        }
+
+        if (this.lastGatherWoodAtMs !== null) {
+          const elapsedMs = nowMs - this.lastGatherWoodAtMs;
+          const cooldownMs = GATHER_WOOD_COOLDOWN_SECONDS * 1000;
+          if (elapsedMs < cooldownMs) {
+            const remainingSec = Math.max(
+              1,
+              Math.ceil((cooldownMs - elapsedMs) / 1000)
+            );
+            throw new ApiClientError(429, {
+              code: "rate_limited",
+              message: `목재 채집 쿨다운 중입니다. ${remainingSec}초 후 다시 시도해 주세요.`,
+              retry_after_seconds: remainingSec,
+            });
+          }
+        }
+      }
+
+      const requiredFacility =
+        body.action_key === "meal.eat" && body.gathering_id
+          ? "table"
+          : def.requires.facility;
+
+      if (requiredFacility) {
         const hasFacility = space.placements.some(
-          (p) => p.facility_kind === def.requires.facility
+          (p) => p.facility_kind === requiredFacility
         );
         if (!hasFacility) {
-          throw new ApiClientError(409, {
-            code: "missing_facility",
-            message: `이 공간에 필요한 시설(${def.requires.facility})이 배치되어 있지 않습니다.`,
+          throw new ApiClientError(422, {
+            code: "invalid_facility",
+            message: `이 공간에 필요한 시설(${requiredFacility})이 배치되어 있지 않습니다.`,
           });
         }
       }
 
       const journalId = createIdempotencyKey();
+      const effectiveConsumes =
+        body.action_key === "meal.eat" && body.inputs && body.inputs.length > 0
+          ? body.inputs
+          : def.consumes;
 
       // Validate consumables before mutating
-      for (const req of def.consumes) {
+      for (const req of effectiveConsumes) {
         const bal = this.getOrCreateBalance(req.asset, "item");
         if (bal.total < req.quantity) {
           throw new ApiClientError(422, {
@@ -708,19 +849,46 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         }
       }
 
-      for (const req of def.consumes) {
+      for (const req of effectiveConsumes) {
         this.adjustItem(req.asset, -req.quantity, journalId);
       }
-      for (const prod of def.produces) {
-        this.adjustItem(prod.asset, prod.quantity, journalId);
+
+      const produced: Quantity[] = [];
+      if (body.action_key === "gather.wood") {
+        this.adjustItem("ITEM_WOOD", 1, journalId);
+        produced.push({ asset: "ITEM_WOOD", quantity: 1 });
+
+        if (gatherCoinAward > 0) {
+          const coin = this.getOrCreateBalance("COIN", "coin");
+          coin.total += gatherCoinAward;
+          this.addLedger({
+            journal_id: journalId,
+            kind: "reward",
+            asset: "COIN",
+            quantity: gatherCoinAward,
+            direction: "in",
+          });
+          produced.push({ asset: "COIN", quantity: gatherCoinAward });
+          this.gatherWoodCoinsByKstDay.set(
+            kstDay,
+            (this.gatherWoodCoinsByKstDay.get(kstDay) ?? 0) + gatherCoinAward
+          );
+        }
+        this.lastGatherWoodAtMs = nowMs;
+      } else {
+        for (const prod of def.produces) {
+          this.adjustItem(prod.asset, prod.quantity, journalId);
+          produced.push({ ...prod });
+        }
       }
 
       const effectsUsed: string[] = [];
       const effectsCreated: Effect[] = [];
       let xpMultiplier = 1;
+      const baseXp = def.base_xp ?? 0;
 
-      // Consume 1 use from the front-most active xp_boost effect on crafting actions
-      if (body.action_key !== "meal.eat" && this.effects.length > 0) {
+      // Consume 1 use from the front-most active xp_boost effect on XP-granting actions
+      if (baseXp > 0 && this.effects.length > 0) {
         const active = this.effects[0];
         xpMultiplier = active.multiplier;
         active.remaining_uses -= 1;
@@ -733,33 +901,46 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         }
       }
 
-      // Eating a meal grants an xp_boost growth effect
+      // Eating a meal grants an xp_boost growth effect per 0003_world_loop.sql food_rules
       if (def.grants_effect) {
-        const isSharedMeal = Boolean(body.gathering_id);
-        const newEffect: Effect = {
-          id: createIdempotencyKey(),
-          kind: "xp_boost",
-          multiplier: isSharedMeal ? 1.5 : 1.25,
-          remaining_uses: isSharedMeal ? 3 : 2,
-          source_asset: def.consumes[0]?.asset ?? "ITEM_MEAL_BURGER",
-          queued_position: this.effects.length,
-        };
-        this.effects.push(newEffect);
-        effectsCreated.push(newEffect);
+        const eatenAsset = effectiveConsumes[0]?.asset ?? "ITEM_MEAL_BURGER";
+        if (eatenAsset === "ITEM_MEAL_BURGER") {
+          const newEffect: Effect = {
+            id: createIdempotencyKey(),
+            kind: "xp_boost",
+            multiplier: 2,
+            remaining_uses: 3,
+            source_asset: eatenAsset,
+            queued_position: this.effects.length,
+          };
+          this.effects.push(newEffect);
+          effectsCreated.push(newEffect);
+        }
       }
 
-      const baseXp = def.base_xp ?? 20;
-      const skillName =
-        body.action_key === "craft.table" ? "carpentry" : "dining";
-      const xpAmount = Math.round(baseXp * xpMultiplier);
+      const skillByAction: Record<string, string> = {
+        "gather.wood": "foraging",
+        "craft.table": "woodwork",
+        "cook.meal": "cooking",
+      };
+      const xpEntries =
+        baseXp > 0 && skillByAction[body.action_key]
+          ? [
+              {
+                skill: skillByAction[body.action_key],
+                amount: Math.round(baseXp * xpMultiplier),
+                multiplier: xpMultiplier,
+              },
+            ]
+          : [];
 
       const run: ActionRun = {
         id: createIdempotencyKey(),
         status: "completed",
         action_key: body.action_key,
-        consumed: this.clone(def.consumes),
-        produced: this.clone(def.produces),
-        xp: [{ skill: skillName, amount: xpAmount, multiplier: xpMultiplier }],
+        consumed: this.clone(effectiveConsumes),
+        produced,
+        xp: xpEntries,
         effects_created: effectsCreated,
         effects_used: effectsUsed,
         journal_id: journalId,

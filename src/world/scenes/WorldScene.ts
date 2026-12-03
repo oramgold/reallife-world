@@ -56,6 +56,7 @@ const INTERACTIVE_PROP_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
   "bldg_workshop",
   "bldg_community_kitchen",
   "prop_dining_table",
+  "prop_garden_bed",
 ]);
 
 const MIN_ZOOM = 0.75;
