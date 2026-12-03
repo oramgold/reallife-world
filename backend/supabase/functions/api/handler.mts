@@ -15,7 +15,13 @@ export interface Backend {
   authenticate(token: string): Promise<boolean>;
   rpc(
     token: string,
-    name: "table_loop_command" | "table_loop_read" | "reward_command" | "reward_read",
+    name:
+      | "table_loop_command"
+      | "table_loop_read"
+      | "reward_command"
+      | "reward_read"
+      | "growth_command"
+      | "growth_read",
     args: RpcArgs,
   ): Promise<unknown>;
 }
@@ -52,6 +58,10 @@ const statusByCode: Record<string, number> = {
   evidence_already_used: 409,
   price_changed: 409,
   offer_unavailable: 409,
+  quest_not_ready: 409,
+  quest_already_claimed: 409,
+  pet_already_adopted: 409,
+  home_max_tier: 409,
   rate_limited: 429,
 };
 function failure(status: number, code: string, retryAfter?: number) {
@@ -114,7 +124,12 @@ export function createHandler(backend: Backend, internal?: InternalApi) {
         const params = route.query.safeParse(Object.fromEntries(url.searchParams));
         if (!params.success) return failure(422, "invalid_request");
         const rewards = ["getClaim", "listClaims", "listCouponOffers", "getRedemption"].includes(route.op);
-        data = await backend.rpc(token, rewards ? "reward_read" : "table_loop_read", {
+        const reader = route.op === "listQuests"
+          ? "growth_read"
+          : rewards
+          ? "reward_read"
+          : "table_loop_read";
+        data = await backend.rpc(token, reader, {
           op: route.op,
           target,
           params: params.data,
@@ -132,8 +147,10 @@ export function createHandler(backend: Backend, internal?: InternalApi) {
         const parsed = route.body.safeParse(input);
         if (!parsed.success) return failure(422, "invalid_request");
         const rewards = ["createEvidenceUpload", "createClaim", "createRedemption"].includes(route.op);
+        const growth = ["claimQuest", "adoptPet", "carePet", "upgradeHome"].includes(route.op);
+        const command = growth ? "growth_command" : rewards ? "reward_command" : "table_loop_command";
         const result = envelope.parse(
-          await backend.rpc(token, rewards ? "reward_command" : "table_loop_command", {
+          await backend.rpc(token, command, {
             op: route.op,
             ...(rewards ? {} : { target }),
             body: parsed.data,

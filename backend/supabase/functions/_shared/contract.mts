@@ -405,6 +405,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/quests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** KST daily missions, story milestones, growth and this week’s town festival */
+        get: operations["listQuests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/quests/{questId}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim the current daily period or a one-time story reward */
+        post: operations["claimQuest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pets/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adopt one dog or cat per character */
+        post: operations["adoptPet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pets/{petId}/care": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Walk or feed one ITEM_MEAL. Both activities share a 30-second cooldown */
+        post: operations["carePet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/home/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pay the next tier cost and expand the authenticated character’s home */
+        post: operations["upgradeHome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -662,6 +747,71 @@ export interface components {
             code?: string | null;
             /** Format: date-time */
             expires_at?: string | null;
+        };
+        Quest: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            title: string;
+            story_step?: number;
+            progress: number;
+            target: number;
+            /** @enum {string} */
+            status: "locked" | "active" | "ready" | "claimed";
+            reward: {
+                xp: number;
+                /** @description Nonredeemable COIN */
+                coins: number;
+                /** @description One unit of this asset */
+                item?: string;
+                /** @description Unlock granted on claim */
+                recipe?: string;
+            };
+        };
+        Pet: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            species: "dog" | "cat";
+            level: number;
+            affinity: number;
+            /** Format: date-time */
+            next_care_at?: string;
+        };
+        GrowthHome: {
+            /** Format: uuid */
+            id: string;
+            tier: number;
+            width: number;
+            height: number;
+            next_cost?: {
+                coins: number;
+                wood: number;
+            };
+        };
+        QuestPage: {
+            /**
+             * Format: date
+             * @description Asia/Seoul business day
+             */
+            day: string;
+            items: components["schemas"]["Quest"][];
+            xp: number;
+            level: number;
+            skills: {
+                skill: string;
+                xp: number;
+                level: number;
+            }[];
+            pet?: components["schemas"]["Pet"];
+            home: components["schemas"]["GrowthHome"];
+            festival: {
+                target: number;
+                contributions: number;
+                mine: number;
+                /** Format: date-time */
+                ends_at: string;
+            };
         };
     };
     responses: {
@@ -1503,6 +1653,169 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listQuests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current state or original command result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    claimQuest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                questId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Current state or original command result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    adoptPet: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    species: "dog" | "cat";
+                };
+            };
+        };
+        responses: {
+            /** @description Current state or original command result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pet"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    carePet: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                petId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    activity: "feed" | "walk";
+                };
+            };
+        };
+        responses: {
+            /** @description Current state or original command result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    upgradeHome: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Current state or original command result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthHome"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
         };
     };
