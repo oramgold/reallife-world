@@ -43,6 +43,10 @@ import {
   type CarePetRequest,
   type Claim,
   type ClaimPage,
+  type CodexCategory,
+  type CodexEntry,
+  type CodexMilestone,
+  type CodexPage,
   type CouponOffer,
   type CreateClaim,
   type CreateGatheringRequest,
@@ -300,6 +304,9 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       });
     }
     bal.total += delta;
+    if (delta > 0) {
+      this.recordCodexDiscovery(asset, delta);
+    }
     this.addLedger({
       journal_id: journalId,
       kind: delta > 0 ? "reward" : "consumption",
@@ -2938,6 +2945,207 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
         list.push(entry);
         this.guestbookBySpace.set(spaceId, list);
         return entry;
+      }
+    );
+  }
+
+  /** PR #17 (0009 planned): Village Codex / Collections */
+  private codexCounts = new Map<string, number>();
+  private codexFirstAt = new Map<string, string>();
+  private claimedCodexMilestones = new Set<string>();
+
+  private static readonly CODEX_CATALOG: Array<{
+    asset: string;
+    category: CodexCategory;
+    title: string;
+  }> = [
+    // forage_fish (5)
+    { asset: "ITEM_WOOD", category: "forage_fish", title: "원목 목재" },
+    { asset: "ITEM_HARDWOOD", category: "forage_fish", title: "단단한 원목" },
+    { asset: "ITEM_MUSHROOM", category: "forage_fish", title: "솔숲 버섯" },
+    { asset: "ITEM_FISH", category: "forage_fish", title: "강변 생선" },
+    { asset: "ITEM_SHELL", category: "forage_fish", title: "바다 조개" },
+    // crops_cooking (5)
+    { asset: "ITEM_CARROT", category: "crops_cooking", title: "당근" },
+    { asset: "ITEM_BREAD", category: "crops_cooking", title: "갓 구운 빵" },
+    { asset: "ITEM_FISH_STEW", category: "crops_cooking", title: "생선 스튜" },
+    { asset: "ITEM_MUSHROOM_SOUP", category: "crops_cooking", title: "버섯 수프" },
+    { asset: "ITEM_MEAL_BURGER", category: "crops_cooking", title: "수제버거 식사" },
+    // furniture (5)
+    { asset: "ITEM_TABLE", category: "furniture", title: "원목 식탁" },
+    { asset: "ITEM_CHAIR", category: "furniture", title: "원목 의자" },
+    { asset: "ITEM_SHELL_CHAIR", category: "furniture", title: "조개 의자" },
+    { asset: "ITEM_BED", category: "furniture", title: "아늑한 침대" },
+    { asset: "ITEM_SOFA", category: "furniture", title: "패브릭 소파" },
+  ];
+
+  private static readonly CODEX_MILESTONES: Array<{
+    id: string;
+    key: string;
+    title: string;
+    category: CodexCategory | null;
+    target: number;
+    reward: { coins: number; xp: number; title_badge: string };
+  }> = [
+    {
+      id: "91000000-0000-4000-8000-000000000001",
+      key: "codex.first3",
+      title: "해든 마을 입문 수집가",
+      category: null,
+      target: 3,
+      reward: { coins: 15, xp: 15, title_badge: "입문 수집가" },
+    },
+    {
+      id: "91000000-0000-4000-8000-000000000002",
+      key: "codex.forage3",
+      title: "숲과 바다의 탐험가",
+      category: "forage_fish",
+      target: 3,
+      reward: { coins: 20, xp: 20, title_badge: "자연 탐험가" },
+    },
+    {
+      id: "91000000-0000-4000-8000-000000000003",
+      key: "codex.cooking3",
+      title: "해든 마을 미식가",
+      category: "crops_cooking",
+      target: 3,
+      reward: { coins: 20, xp: 20, title_badge: "해든 미식가" },
+    },
+    {
+      id: "91000000-0000-4000-8000-000000000004",
+      key: "codex.furniture3",
+      title: "아늑한 인테리어 장인",
+      category: "furniture",
+      target: 3,
+      reward: { coins: 25, xp: 25, title_badge: "인테리어 장인" },
+    },
+  ];
+
+  private recordCodexDiscovery(asset: string, delta: number): void {
+    const prev = this.codexCounts.get(asset) ?? 0;
+    this.codexCounts.set(asset, prev + delta);
+    if (!this.codexFirstAt.has(asset)) {
+      this.codexFirstAt.set(asset, new Date(this.now()).toISOString());
+    }
+  }
+
+  private buildCodexEntries(): CodexEntry[] {
+    const myHomePlacements = this.spaces.get(this.myHomeSpaceId)?.placements ?? [];
+    return InMemoryMockApiAdapter.CODEX_CATALOG.map((item) => {
+      const earnedCount = this.codexCounts.get(item.asset) ?? 0;
+      const ownedQty = this.balances.get(item.asset)?.total ?? 0;
+      const placedQty = myHomePlacements.filter((p) => p.asset === item.asset).length;
+      const count = Math.max(earnedCount, ownedQty + placedQty);
+      const discovered = count > 0;
+      return {
+        asset: item.asset,
+        category: item.category,
+        title: item.title,
+        discovered,
+        count,
+        first_discovered_at: discovered
+          ? this.codexFirstAt.get(item.asset) ?? new Date(this.now()).toISOString()
+          : null,
+      };
+    });
+  }
+
+  private buildCodexMilestoneDto(
+    def: (typeof InMemoryMockApiAdapter.CODEX_MILESTONES)[number],
+    entries: CodexEntry[]
+  ): CodexMilestone {
+    const relevant = def.category
+      ? entries.filter((e) => e.category === def.category)
+      : entries;
+    const progress = Math.min(
+      def.target,
+      relevant.filter((e) => e.discovered).length
+    );
+    const status = this.claimedCodexMilestones.has(def.id)
+      ? "claimed"
+      : progress >= def.target
+        ? "ready"
+        : "active";
+
+    return {
+      id: def.id,
+      key: def.key,
+      title: def.title,
+      category: def.category,
+      target: def.target,
+      progress,
+      status,
+      reward: { ...def.reward },
+    };
+  }
+
+  async getCodex(): Promise<CodexPage> {
+    const entries = this.buildCodexEntries();
+    const milestones = InMemoryMockApiAdapter.CODEX_MILESTONES.map((def) =>
+      this.buildCodexMilestoneDto(def, entries)
+    );
+    const titles = milestones
+      .filter((m) => m.status === "claimed" && m.reward.title_badge)
+      .map((m) => m.reward.title_badge!);
+
+    return this.clone({
+      discovered_count: entries.filter((e) => e.discovered).length,
+      total_count: entries.length,
+      entries,
+      milestones,
+      titles,
+    });
+  }
+
+  async claimCodexMilestone(
+    milestoneId: string,
+    opts?: WriteOptions
+  ): Promise<CodexMilestone> {
+    return this.withIdempotency(
+      "claimCodexMilestone",
+      { milestoneId },
+      opts,
+      () => {
+        const def = InMemoryMockApiAdapter.CODEX_MILESTONES.find(
+          (m) => m.id === milestoneId
+        );
+        if (!def) {
+          throw new ApiClientError(404, {
+            code: "not_found",
+            message: "도감 마일스톤을 찾을 수 없습니다.",
+          });
+        }
+        const entries = this.buildCodexEntries();
+        const current = this.buildCodexMilestoneDto(def, entries);
+        if (current.status === "claimed") {
+          throw new ApiClientError(409, {
+            code: "milestone_already_claimed",
+            message: "이미 보상을 수령한 도감 마일스톤입니다.",
+          });
+        }
+        if (current.status !== "ready") {
+          throw new ApiClientError(422, {
+            code: "milestone_not_ready",
+            message: "아직 도감 수집 목표를 달성하지 못했습니다.",
+          });
+        }
+
+        this.claimedCodexMilestones.add(def.id);
+        const journalId = createIdempotencyKey();
+        // Non-redeemable COIN reward (strict anti-inflation rule)
+        const coin = this.getOrCreateBalance("COIN", "coin");
+        coin.total += def.reward.coins;
+        this.addLedger({
+          journal_id: journalId,
+          kind: "transfer",
+          asset: "COIN",
+          quantity: def.reward.coins,
+          direction: "in",
+          redeemable_part: 0,
+        });
+        this.recordSkillXp("codex", def.reward.xp);
+
+        return this.buildCodexMilestoneDto(def, entries);
       }
     );
   }
