@@ -43,6 +43,7 @@ function validator(schema: Shape, query = false): string {
       return "z.array(" + validator(schema.items) + ")";
     case "string": {
       let base = "z.string()";
+      if (schema.format === "uri") base = "z.url()";
       if (schema.format === "uuid") base = "z.guid()";
       if (schema.format === "date-time") base = "z.iso.datetime({ offset: true })";
       return base + (schema.maxLength !== undefined ? ".max(" + schema.maxLength + ")" : "");
@@ -70,7 +71,7 @@ function validator(schema: Shape, query = false): string {
 const routes: string[] = [];
 for (const [path, methods] of Object.entries<Record<string, Shape>>(spec.paths)) {
   for (const [method, op] of Object.entries(methods)) {
-    if (!op.tags.some((t: string) => ["wallet", "orders", "actions", "world"].includes(t))) continue;
+    const auth = Object.keys((op.security ?? spec.security)[0])[0];
     const parameters = (op.parameters ?? []).map((p: Shape) =>
       p.$ref ? spec.components.parameters[p.$ref.split("/").at(-1)] : p
     );
@@ -80,13 +81,14 @@ for (const [path, methods] of Object.entries<Record<string, Shape>>(spec.paths))
       properties: Object.fromEntries(query.map((p: Shape) => [p.name, p.schema])),
     }, true);
     const body = validator(op.requestBody?.content["application/json"].schema ?? { type: "object" });
-    const success = op.responses["201"] ?? op.responses["200"];
-    const response = validator(success.content["application/json"].schema);
+    const first = op.responses["201"] ? 201 : op.responses["202"] ? 202 : 200;
+    const success = op.responses[first];
+    const response = success.content ? validator(success.content["application/json"].schema) : "z.null()";
     routes.push(
-      `  { op: "${op.operationId}", path: "${path}", method: "${method.toUpperCase()}",\n` +
-        `    query: ${querySchema}, body: ${body}, response: ${response}, first: ${
-          op.responses["201"] ? 201 : 200
-        }, replay: ${op.responses["200"] ? 200 : 201} },`,
+      `  { op: "${op.operationId}", path: "${path}", method: "${method.toUpperCase()}", auth: "${auth}",\n` +
+        `    query: ${querySchema}, body: ${body}, response: ${response}, first: ${first}, replay: ${
+          op.responses["200"] ? 200 : first
+        } },`,
     );
   }
 }
@@ -94,7 +96,7 @@ lines.push(
   "export const routes = [",
   ...routes,
   "] as const satisfies ReadonlyArray<{",
-  "  op: keyof operations; path: string; method: string; query: z.ZodType; body: z.ZodType;",
+  '  op: keyof operations; path: string; method: string; auth: "serviceKey" | "partnerSignature" | "bearerAuth"; query: z.ZodType; body: z.ZodType;',
   "  response: z.ZodType; first: number; replay: number;",
   "}>;",
   "",

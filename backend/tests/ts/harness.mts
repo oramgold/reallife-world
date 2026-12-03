@@ -1,3 +1,4 @@
+import { internalApi } from "../../supabase/functions/api/internal.mts";
 import pg from "pg";
 import { expect } from "vitest";
 import { createHandler, DatabaseError, type RpcArgs } from "../../supabase/functions/api/handler.mts";
@@ -56,6 +57,20 @@ export async function asUser<T>(user: string, fn: (c: pg.PoolClient) => Promise<
 async function rpc(token: string, name: string, args: RpcArgs) {
   try {
     return await asUser(sessions.get(token)!, async (client) => {
+      if (name === "reward_command") {
+        return (await client.query("SELECT public.reward_command($1,$2,$3) AS value", [
+          args.op,
+          args.body,
+          args.request_key,
+        ])).rows[0].value;
+      }
+      if (name === "reward_read") {
+        return (await client.query("SELECT public.reward_read($1,$2,$3) AS value", [
+          args.op,
+          args.target,
+          args.params,
+        ])).rows[0].value;
+      }
       const cmd = name === "table_loop_command";
       const sql = cmd
         ? "SELECT public.table_loop_command($1,$2,$3,$4) AS value"
@@ -72,7 +87,47 @@ async function rpc(token: string, name: string, args: RpcArgs) {
 }
 
 // HTTP Request/Response and routing are real; only the Auth/PostgREST transport is replaced.
-const handle = createHandler({ authenticate: async (token) => sessions.has(token), rpc });
+export const testSecrets = {
+  simulatorKey: "local-simulator",
+  receiptSecret: "local-receipt-test-key-at-least-32-bytes",
+  partnerKeys: { prototype: "local-partner-key" },
+};
+export const handle = createHandler(
+  {
+    authenticate: async (token) => sessions.has(token),
+    rpc,
+    evidenceUploadUrl: (path) => "http://storage.local/storage/v1/object/reward-evidence/" + path,
+  },
+  internalApi({
+    ...testSecrets,
+    async call(name, args) {
+      const client = await db.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL ROLE service_role");
+        const result = name === "simulated_reward"
+          ? await client.query("SELECT public.simulated_reward($1,$2,$3,$4) AS value", [
+            args.actor,
+            args.request_key,
+            args.proof_key,
+            args.event_time,
+          ])
+          : await client.query("SELECT public.apply_reward_event($1,$2) AS value", [
+            args.merchant,
+            args.body,
+          ]);
+        await client.query("COMMIT");
+        return result.rows[0].value;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        const e = error as pg.DatabaseError;
+        throw new DatabaseError(e.code!, e.message);
+      } finally {
+        client.release();
+      }
+    },
+  }),
+);
 export function request(p: Player, path: string, body?: unknown, key = crypto.randomUUID()) {
   const headers: Record<string, string> = { Authorization: "Bearer " + p.token };
   if (body !== undefined) headers["Idempotency-Key"] = key;

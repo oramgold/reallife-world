@@ -10,7 +10,11 @@ const LedgerEntry = z.strictObject({ id: z.string(), journal_id: z.guid(), kind:
 
 const LedgerEntryPage = z.strictObject({ items: z.array(LedgerEntry), next_cursor: z.string().nullable().optional() });
 
+const CreateClaim = z.strictObject({ action: z.union([z.literal("meal.burger"), z.literal("meal.cafe"), z.literal("walk.steps")]), evidence_ref: z.string() });
+
 const Quantity = z.strictObject({ asset: z.string(), quantity: z.int().min(1) });
+
+const Claim = z.strictObject({ id: z.guid(), status: z.union([z.literal("pending_verification"), z.literal("pending_review"), z.literal("approved"), z.literal("rejected"), z.literal("cancelled")]), action: z.string(), accepted_at: z.iso.datetime({ offset: true }), awarded: z.array(Quantity).optional(), effect_ids: z.array(z.guid()).optional(), zero_reason: z.union([z.literal("daily_cap"), z.literal("expired"), z.literal(null)]).nullable().optional(), rules_version: z.int().optional() });
 
 const CreateOrder = z.strictObject({ space_id: z.guid(), action_key: z.string(), target: Quantity, reward: Quantity, expires_at: z.iso.datetime({ offset: true }), note: z.string().max(140).optional() });
 
@@ -36,40 +40,62 @@ const Space = z.strictObject({ id: z.guid(), town_id: z.guid(), kind: z.union([z
 
 const Gathering = z.strictObject({ id: z.guid(), space_id: z.guid(), host_character_id: z.guid(), title: z.string(), starts_at: z.iso.datetime({ offset: true }), capacity: z.int(), participants: z.array(z.strictObject({ character_id: z.guid(), state: z.union([z.literal("invited"), z.literal("joined"), z.literal("declined")]) })) });
 
+const CouponOffer = z.strictObject({ id: z.guid(), title: z.string(), face_value_krw: z.int().optional(), price: Quantity, price_version: z.int(), available_now: z.int(), expires_at: z.iso.datetime({ offset: true }).nullable().optional() });
+
+const Redemption = z.strictObject({ id: z.guid(), offer_id: z.guid(), status: z.union([z.literal("reserved"), z.literal("issuing"), z.literal("issued"), z.literal("failed"), z.literal("used"), z.literal("expired")]), code: z.string().nullable().optional(), expires_at: z.iso.datetime({ offset: true }).nullable().optional() });
+
 export const routes = [
-  { op: "getWallet", path: "/v1/wallet", method: "GET",
+  { op: "getWallet", path: "/v1/wallet", method: "GET", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Wallet, first: 200, replay: 200 },
-  { op: "listWalletEntries", path: "/v1/wallet/entries", method: "GET",
+  { op: "listWalletEntries", path: "/v1/wallet/entries", method: "GET", auth: "bearerAuth",
     query: z.strictObject({ cursor: z.string().optional(), limit: z.string().regex(/^-?[0-9]+$/).transform(Number).pipe(z.int().min(1).max(100)).optional() }), body: z.strictObject({  }), response: LedgerEntryPage, first: 200, replay: 200 },
-  { op: "createOrder", path: "/v1/orders", method: "POST",
+  { op: "createEvidenceUpload", path: "/v1/evidence/uploads", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({ content_type: z.union([z.literal("image/jpeg"), z.literal("image/png"), z.literal("image/webp")]) }), response: z.strictObject({ evidence_ref: z.string(), upload_url: z.url(), expires_at: z.iso.datetime({ offset: true }) }), first: 201, replay: 201 },
+  { op: "createClaim", path: "/v1/claims", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: CreateClaim, response: Claim, first: 202, replay: 200 },
+  { op: "listClaims", path: "/v1/claims", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({ cursor: z.string().optional(), limit: z.string().regex(/^-?[0-9]+$/).transform(Number).pipe(z.int().min(1).max(100)).optional() }), body: z.strictObject({  }), response: z.strictObject({ items: z.array(Claim), next_cursor: z.string().nullable().optional() }), first: 200, replay: 200 },
+  { op: "getClaim", path: "/v1/claims/{claimId}", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: Claim, first: 200, replay: 200 },
+  { op: "createOrder", path: "/v1/orders", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: CreateOrder, response: Order, first: 201, replay: 200 },
-  { op: "listOrders", path: "/v1/orders", method: "GET",
+  { op: "listOrders", path: "/v1/orders", method: "GET", auth: "bearerAuth",
     query: z.strictObject({ town_id: z.guid().optional(), status: OrderStatus.optional(), mine: z.enum(["true","false"]).transform(v => v === "true").optional(), cursor: z.string().optional(), limit: z.string().regex(/^-?[0-9]+$/).transform(Number).pipe(z.int().min(1).max(100)).optional() }), body: z.strictObject({  }), response: z.strictObject({ items: z.array(Order), next_cursor: z.string().nullable().optional() }), first: 200, replay: 200 },
-  { op: "getOrder", path: "/v1/orders/{orderId}", method: "GET",
+  { op: "getOrder", path: "/v1/orders/{orderId}", method: "GET", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Order, first: 200, replay: 200 },
-  { op: "acceptOrder", path: "/v1/orders/{orderId}/accept", method: "POST",
+  { op: "acceptOrder", path: "/v1/orders/{orderId}/accept", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Order, first: 200, replay: 200 },
-  { op: "deliverOrder", path: "/v1/orders/{orderId}/deliver", method: "POST",
+  { op: "deliverOrder", path: "/v1/orders/{orderId}/deliver", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({ action_run_id: z.guid() }), response: Delivery, first: 200, replay: 200 },
-  { op: "cancelOrder", path: "/v1/orders/{orderId}/cancel", method: "POST",
+  { op: "cancelOrder", path: "/v1/orders/{orderId}/cancel", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Order, first: 200, replay: 200 },
-  { op: "listActionDefs", path: "/v1/action-defs", method: "GET",
+  { op: "listActionDefs", path: "/v1/action-defs", method: "GET", auth: "bearerAuth",
     query: z.strictObject({ space_id: z.guid().optional() }), body: z.strictObject({  }), response: z.strictObject({ items: z.array(ActionDef) }), first: 200, replay: 200 },
-  { op: "runAction", path: "/v1/actions", method: "POST",
+  { op: "runAction", path: "/v1/actions", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: RunAction, response: ActionRun, first: 201, replay: 200 },
-  { op: "getInventory", path: "/v1/inventory", method: "GET",
+  { op: "getInventory", path: "/v1/inventory", method: "GET", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: z.strictObject({ items: z.array(Quantity) }), first: 200, replay: 200 },
-  { op: "listEffects", path: "/v1/effects", method: "GET",
+  { op: "listEffects", path: "/v1/effects", method: "GET", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: z.strictObject({ items: z.array(Effect) }), first: 200, replay: 200 },
-  { op: "getSpace", path: "/v1/spaces/{spaceId}", method: "GET",
+  { op: "getSpace", path: "/v1/spaces/{spaceId}", method: "GET", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Space, first: 200, replay: 200 },
-  { op: "placeItem", path: "/v1/spaces/{spaceId}/placements", method: "POST",
+  { op: "placeItem", path: "/v1/spaces/{spaceId}/placements", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({ asset: z.string(), tile: Tile }), response: Placement, first: 201, replay: 201 },
-  { op: "createGathering", path: "/v1/gatherings", method: "POST",
+  { op: "createGathering", path: "/v1/gatherings", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({ space_id: z.guid(), title: z.string().max(60), starts_at: z.iso.datetime({ offset: true }), capacity: z.int().min(2).max(12), invitee_character_ids: z.array(z.guid()).optional() }), response: Gathering, first: 201, replay: 201 },
-  { op: "joinGathering", path: "/v1/gatherings/{gatheringId}/join", method: "POST",
+  { op: "joinGathering", path: "/v1/gatherings/{gatheringId}/join", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Gathering, first: 200, replay: 200 },
+  { op: "listCouponOffers", path: "/v1/coupon-offers", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: z.strictObject({ items: z.array(CouponOffer) }), first: 200, replay: 200 },
+  { op: "createRedemption", path: "/v1/redemptions", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({ offer_id: z.guid(), price_version: z.int() }), response: Redemption, first: 201, replay: 200 },
+  { op: "getRedemption", path: "/v1/redemptions/{redemptionId}", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: Redemption, first: 200, replay: 200 },
+  { op: "createSimulatedClaim", path: "/v1/internal/simulated-claims", method: "POST", auth: "serviceKey",
+    query: z.strictObject({  }), body: z.strictObject({ user_id: z.guid(), merchant_id: z.string(), transaction_id: z.string(), purchased_at: z.iso.datetime({ offset: true }) }), response: Claim, first: 201, replay: 201 },
+  { op: "receivePartnerEvent", path: "/v1/internal/partner-events", method: "POST", auth: "partnerSignature",
+    query: z.strictObject({  }), body: z.strictObject({ event_id: z.string(), type: z.union([z.literal("purchase.completed"), z.literal("purchase.cancelled"), z.literal("coupon.used")]), occurred_at: z.iso.datetime({ offset: true }), reference: z.string() }), response: z.null(), first: 200, replay: 200 },
 ] as const satisfies ReadonlyArray<{
-  op: keyof operations; path: string; method: string; query: z.ZodType; body: z.ZodType;
+  op: keyof operations; path: string; method: string; auth: "serviceKey" | "partnerSignature" | "bearerAuth"; query: z.ZodType; body: z.ZodType;
   response: z.ZodType; first: number; replay: number;
 }>;
