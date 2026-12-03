@@ -586,6 +586,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/codex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal village collection, milestones and earned titles */
+        get: operations["getCodex"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/codex/{milestoneId}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim a collection milestone once for ordinary COIN, XP and a title */
+        post: operations["claimCodexMilestone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -973,6 +1007,41 @@ export interface components {
             message: string;
             /** Format: date-time */
             created_at: string;
+        };
+        CodexEntry: {
+            asset: string;
+            /** @enum {string} */
+            category: "forage_fish" | "crops_cooking" | "furniture";
+            title: string;
+            discovered: boolean;
+            /** @description Lifetime wallet credits or inventory plus personal-home placements, whichever is greater. */
+            count: number;
+            /** Format: date-time */
+            first_discovered_at: string | null;
+        };
+        CodexMilestone: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            title: string;
+            /** @enum {string|null} */
+            category: "forage_fish" | "crops_cooking" | "furniture" | null;
+            target: number;
+            progress: number;
+            /** @enum {string} */
+            status: "active" | "ready" | "claimed";
+            reward: {
+                coins: number;
+                xp: number;
+                title_badge: string;
+            };
+        };
+        CodexPage: {
+            discovered_count: number;
+            total_count: number;
+            entries: components["schemas"]["CodexEntry"][];
+            milestones: components["schemas"]["CodexMilestone"][];
+            titles: string[];
         };
     };
     responses: {
@@ -2188,6 +2257,77 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    getCodex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog order is stable. Counts retain historical wallet receipts after spending. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodexPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    claimCodexMilestone: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                milestoneId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Claimed milestone, including on replay of the original successful request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodexMilestone"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description milestone_already_claimed or request_payload_conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description milestone_not_ready or invalid_request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }

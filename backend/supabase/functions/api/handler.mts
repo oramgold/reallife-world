@@ -1,7 +1,7 @@
 import type { InternalApi } from "./internal.mts";
 import { z } from "zod";
 import { routes } from "../_shared/routes.mts";
-import type { components } from "../_shared/contract.mts";
+import type { components, operations } from "../_shared/contract.mts";
 
 export interface RpcArgs {
   op: string;
@@ -23,7 +23,9 @@ export interface Backend {
       | "growth_command"
       | "growth_read"
       | "market_command"
-      | "market_read",
+      | "market_read"
+      | "codex_read"
+      | "codex_command",
     args: RpcArgs,
   ): Promise<unknown>;
 }
@@ -32,6 +34,35 @@ export class DatabaseError extends Error {
     super(message);
   }
 }
+
+type Operation = keyof operations;
+const readRpc: Partial<Record<Operation, "reward_read" | "growth_read" | "market_read" | "codex_read">> = {
+  getClaim: "reward_read",
+  listClaims: "reward_read",
+  listCouponOffers: "reward_read",
+  getRedemption: "reward_read",
+  listQuests: "growth_read",
+  listListings: "market_read",
+  listHomeDirectory: "market_read",
+  listGuestbook: "market_read",
+  getCodex: "codex_read",
+};
+const commandRpc: Partial<
+  Record<Operation, "reward_command" | "growth_command" | "market_command" | "codex_command">
+> = {
+  createEvidenceUpload: "reward_command",
+  createClaim: "reward_command",
+  createRedemption: "reward_command",
+  claimQuest: "growth_command",
+  adoptPet: "growth_command",
+  carePet: "growth_command",
+  upgradeHome: "growth_command",
+  createListing: "market_command",
+  buyListing: "market_command",
+  cancelListing: "market_command",
+  writeGuestbook: "market_command",
+  claimCodexMilestone: "codex_command",
+};
 
 const statusByCode: Record<string, number> = {
   unauthorized: 401,
@@ -63,6 +94,8 @@ const statusByCode: Record<string, number> = {
   price_changed: 409,
   offer_unavailable: 409,
   quest_not_ready: 409,
+  milestone_not_ready: 422,
+  milestone_already_claimed: 409,
   quest_already_claimed: 409,
   pet_already_adopted: 409,
   home_max_tier: 409,
@@ -127,15 +160,7 @@ export function createHandler(backend: Backend, internal?: InternalApi) {
       if (req.method === "GET") {
         const params = route.query.safeParse(Object.fromEntries(url.searchParams));
         if (!params.success) return failure(422, "invalid_request");
-        const rewards = ["getClaim", "listClaims", "listCouponOffers", "getRedemption"].includes(route.op);
-        const market = ["listListings", "listHomeDirectory", "listGuestbook"].includes(route.op);
-        const reader = market
-          ? "market_read"
-          : route.op === "listQuests"
-          ? "growth_read"
-          : rewards
-          ? "reward_read"
-          : "table_loop_read";
+        const reader = readRpc[route.op] ?? "table_loop_read";
         const args = { op: route.op, target, params: params.data };
         try {
           data = await backend.rpc(token, reader, args);
@@ -157,20 +182,11 @@ export function createHandler(backend: Backend, internal?: InternalApi) {
         }
         const parsed = route.body.safeParse(input);
         if (!parsed.success) return failure(422, "invalid_request");
-        const rewards = ["createEvidenceUpload", "createClaim", "createRedemption"].includes(route.op);
-        const growth = ["claimQuest", "adoptPet", "carePet", "upgradeHome"].includes(route.op);
-        const market = ["createListing", "buyListing", "cancelListing", "writeGuestbook"].includes(route.op);
-        const command = market
-          ? "market_command"
-          : growth
-          ? "growth_command"
-          : rewards
-          ? "reward_command"
-          : "table_loop_command";
+        const command = commandRpc[route.op] ?? "table_loop_command";
         const result = envelope.parse(
           await backend.rpc(token, command, {
             op: route.op,
-            ...(rewards ? {} : { target }),
+            ...(command === "reward_command" ? {} : { target }),
             body: parsed.data,
             request_key: key.data,
           }),

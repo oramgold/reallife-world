@@ -905,6 +905,48 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /v1/codex:
+    get:
+      operationId: getCodex
+      summary: Personal village collection, milestones and earned titles
+      responses:
+        "200":
+          description: Catalog order is stable. Counts retain historical wallet receipts after spending.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodexPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/codex/{milestoneId}/claim:
+    post:
+      operationId: claimCodexMilestone
+      summary: Claim a collection milestone once for ordinary COIN, XP and a title
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { name: milestoneId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "200":
+          description: Claimed milestone, including on replay of the original successful request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodexMilestone" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: milestone_already_claimed or request_payload_conflict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: milestone_not_ready or invalid_request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1453,3 +1495,40 @@ components:
         created_at:
           type: string
           format: date-time
+    CodexEntry:
+      type: object
+      required: [asset, category, title, discovered, count, first_discovered_at]
+      properties:
+        asset: { type: string }
+        category: { type: string, enum: [forage_fish, crops_cooking, furniture] }
+        title: { type: string }
+        discovered: { type: boolean }
+        count: { type: integer, minimum: 0, description: "Lifetime wallet credits or inventory plus personal-home placements, whichever is greater." }
+        first_discovered_at: { type: [string, "null"], format: date-time }
+    CodexMilestone:
+      type: object
+      required: [id, key, title, category, target, progress, status, reward]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        title: { type: string }
+        category: { type: [string, "null"], enum: [forage_fish, crops_cooking, furniture, null] }
+        target: { type: integer, minimum: 1 }
+        progress: { type: integer, minimum: 0 }
+        status: { type: string, enum: [active, ready, claimed] }
+        reward:
+          type: object
+          required: [coins, xp, title_badge]
+          properties:
+            coins: { type: integer, minimum: 1 }
+            xp: { type: integer, minimum: 1 }
+            title_badge: { type: string }
+    CodexPage:
+      type: object
+      required: [discovered_count, total_count, entries, milestones, titles]
+      properties:
+        discovered_count: { type: integer, minimum: 0 }
+        total_count: { type: integer, minimum: 0 }
+        entries: { type: array, items: { $ref: "#/components/schemas/CodexEntry" } }
+        milestones: { type: array, items: { $ref: "#/components/schemas/CodexMilestone" } }
+        titles: { type: array, items: { type: string } }
