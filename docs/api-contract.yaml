@@ -568,6 +568,121 @@ paths:
           description: Processed or duplicate (same result)
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/quests:
+    get:
+      operationId: listQuests
+      summary: KST daily missions, story milestones, growth and this week’s town festival
+      responses:
+        "200":
+          description: Current state or original command result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QuestPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/quests/{questId}/claim:
+    post:
+      operationId: claimQuest
+      summary: Claim the current daily period or a one-time story reward
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { name: questId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: Current state or original command result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Quest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/pets/adopt:
+    post:
+      operationId: adoptPet
+      summary: Adopt one dog or cat per character
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [species]
+              properties:
+                species: {type: string, enum: [dog, cat]}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pet" }
+        "200":
+          description: Current state or original command result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pet" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/pets/{petId}/care:
+    post:
+      operationId: carePet
+      summary: Walk or feed one ITEM_MEAL. Both activities share a 30-second cooldown
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { name: petId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [activity]
+              properties:
+                activity: {type: string, enum: [feed, walk]}
+      responses:
+        "200":
+          description: Current state or original command result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pet" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/home/upgrade:
+    post:
+      operationId: upgradeHome
+      summary: Pay the next tier cost and expand the authenticated character’s home
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: Current state or original command result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GrowthHome" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
 components:
   securitySchemes:
     bearerAuth:
@@ -872,3 +987,73 @@ components:
         status: { type: string, enum: [reserved, issuing, issued, failed, used, expired] }
         code: { type: [string, "null"], description: Delivered only to the owner after issue }
         expires_at: { type: [string, "null"], format: date-time }
+
+    Quest:
+      type: object
+      required: [id, key, title, progress, target, status, reward]
+      properties:
+        id: {type: string, format: uuid}
+        key: {type: string}
+        title: {type: string}
+        story_step: {type: integer, minimum: 1, maximum: 5}
+        progress: {type: integer}
+        target: {type: integer}
+        status: {type: string, enum: [locked, active, ready, claimed]}
+        reward:
+          type: object
+          required: [xp, coins]
+          properties:
+            xp: {type: integer}
+            coins: {type: integer, description: Nonredeemable COIN}
+            item: {type: string, description: One unit of this asset}
+            recipe: {type: string, description: Unlock granted on claim}
+    Pet:
+      type: object
+      required: [id, species, level, affinity]
+      properties:
+        id: {type: string, format: uuid}
+        species: {type: string, enum: [dog, cat]}
+        level: {type: integer}
+        affinity: {type: integer}
+        next_care_at: {type: string, format: date-time}
+    GrowthHome:
+      type: object
+      required: [id, tier, width, height]
+      properties:
+        id: {type: string, format: uuid}
+        tier: {type: integer}
+        width: {type: integer}
+        height: {type: integer}
+        next_cost:
+          type: object
+          required: [coins, wood]
+          properties:
+            coins: {type: integer}
+            wood: {type: integer}
+    QuestPage:
+      type: object
+      required: [day, items, xp, level, skills, home, festival]
+      properties:
+        day: {type: string, format: date, description: Asia/Seoul business day}
+        items: {type: array, items: {$ref: "#/components/schemas/Quest"}}
+        xp: {type: integer}
+        level: {type: integer}
+        skills:
+          type: array
+          items:
+            type: object
+            required: [skill, xp, level]
+            properties:
+              skill: {type: string}
+              xp: {type: integer}
+              level: {type: integer}
+        pet: {$ref: "#/components/schemas/Pet"}
+        home: {$ref: "#/components/schemas/GrowthHome"}
+        festival:
+          type: object
+          required: [target, contributions, mine, ends_at]
+          properties:
+            target: {type: integer}
+            contributions: {type: integer}
+            mine: {type: integer}
+            ends_at: {type: string, format: date-time}

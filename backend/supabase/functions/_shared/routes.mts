@@ -44,6 +44,14 @@ const CouponOffer = z.strictObject({ id: z.guid(), title: z.string(), face_value
 
 const Redemption = z.strictObject({ id: z.guid(), offer_id: z.guid(), status: z.union([z.literal("reserved"), z.literal("issuing"), z.literal("issued"), z.literal("failed"), z.literal("used"), z.literal("expired")]), code: z.string().nullable().optional(), expires_at: z.iso.datetime({ offset: true }).nullable().optional() });
 
+const Quest = z.strictObject({ id: z.guid(), key: z.string(), title: z.string(), story_step: z.int().min(1).max(5).optional(), progress: z.int(), target: z.int(), status: z.union([z.literal("locked"), z.literal("active"), z.literal("ready"), z.literal("claimed")]), reward: z.strictObject({ xp: z.int(), coins: z.int(), item: z.string().optional(), recipe: z.string().optional() }) });
+
+const Pet = z.strictObject({ id: z.guid(), species: z.union([z.literal("dog"), z.literal("cat")]), level: z.int(), affinity: z.int(), next_care_at: z.iso.datetime({ offset: true }).optional() });
+
+const GrowthHome = z.strictObject({ id: z.guid(), tier: z.int(), width: z.int(), height: z.int(), next_cost: z.strictObject({ coins: z.int(), wood: z.int() }).optional() });
+
+const QuestPage = z.strictObject({ day: z.string(), items: z.array(Quest), xp: z.int(), level: z.int(), skills: z.array(z.strictObject({ skill: z.string(), xp: z.int(), level: z.int() })), pet: Pet.optional(), home: GrowthHome, festival: z.strictObject({ target: z.int(), contributions: z.int(), mine: z.int(), ends_at: z.iso.datetime({ offset: true }) }) });
+
 export const routes = [
   { op: "getWallet", path: "/v1/wallet", method: "GET", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Wallet, first: 200, replay: 200 },
@@ -95,6 +103,16 @@ export const routes = [
     query: z.strictObject({  }), body: z.strictObject({ user_id: z.guid(), merchant_id: z.string(), transaction_id: z.string(), purchased_at: z.iso.datetime({ offset: true }) }), response: Claim, first: 201, replay: 201 },
   { op: "receivePartnerEvent", path: "/v1/internal/partner-events", method: "POST", auth: "partnerSignature",
     query: z.strictObject({  }), body: z.strictObject({ event_id: z.string(), type: z.union([z.literal("purchase.completed"), z.literal("purchase.cancelled"), z.literal("coupon.used")]), occurred_at: z.iso.datetime({ offset: true }), reference: z.string() }), response: z.null(), first: 200, replay: 200 },
+  { op: "listQuests", path: "/v1/quests", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: QuestPage, first: 200, replay: 200 },
+  { op: "claimQuest", path: "/v1/quests/{questId}/claim", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: Quest, first: 200, replay: 200 },
+  { op: "adoptPet", path: "/v1/pets/adopt", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({ species: z.union([z.literal("dog"), z.literal("cat")]) }), response: Pet, first: 201, replay: 200 },
+  { op: "carePet", path: "/v1/pets/{petId}/care", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({ activity: z.union([z.literal("feed"), z.literal("walk")]) }), response: Pet, first: 200, replay: 200 },
+  { op: "upgradeHome", path: "/v1/home/upgrade", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: GrowthHome, first: 200, replay: 200 },
 ] as const satisfies ReadonlyArray<{
   op: keyof operations; path: string; method: string; auth: "serviceKey" | "partnerSignature" | "bearerAuth"; query: z.ZodType; body: z.ZodType;
   response: z.ZodType; first: number; replay: number;
