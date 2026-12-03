@@ -35,6 +35,15 @@ it("backfills legacy SIM_COIN exactly once and enrolls existing users without ch
       await apply("0006_expanded_life_activities.sql");
       await apply("0007_world_quests_growth.sql");
       await apply("0008_flea_market_visits.sql");
+      // Imported home furniture can predate any item transfer to its owner's wallet.
+      await db.query(`INSERT INTO world.placements(space_id,asset,x,y)
+        SELECT s.id,'ITEM_SOFA',0,0 FROM world.spaces s JOIN world.characters c ON c.id=s.home_character_id
+        WHERE c.owner_id=$1`, [id]);
+      await apply("0009_collections_codex.sql");
+      const legacyFind = await db.query(`SELECT e.quantity::int, e.first_at
+        FROM world.characters c CROSS JOIN LATERAL world.codex_entries(c) e
+        WHERE c.owner_id=$1 AND e.asset='ITEM_SOFA'`, [id]);
+      expect(legacyFind.rows).toEqual([{quantity:1,first_at:expect.any(Date)}]);
       expect((await db.query(oldSpaces)).rows.filter(space => ids.includes(space.id))).toEqual(spacesBefore);
       expect((await db.query(fixtures, [ids])).rows).toEqual(fixturesBefore);
       await db.query("SELECT world.enroll($1)", [id]);

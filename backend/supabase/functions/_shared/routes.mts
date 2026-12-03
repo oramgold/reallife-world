@@ -72,6 +72,12 @@ const HomeDirectoryEntry = z.strictObject({ space_id: z.guid(), owner_character_
 
 const GuestbookEntry = z.strictObject({ id: z.guid(), space_id: z.guid(), author_character_id: z.guid(), author_name: z.string(), message: boundedText(1, 140), created_at: z.iso.datetime({ offset: true }) });
 
+const CodexEntry = z.strictObject({ asset: z.string(), category: z.union([z.literal("forage_fish"), z.literal("crops_cooking"), z.literal("furniture")]), title: z.string(), discovered: z.boolean(), count: z.int().min(0), first_discovered_at: z.iso.datetime({ offset: true }).nullable() });
+
+const CodexMilestone = z.strictObject({ id: z.guid(), key: z.string(), title: z.string(), category: z.union([z.literal("forage_fish"), z.literal("crops_cooking"), z.literal("furniture"), z.literal(null)]).nullable(), target: z.int().min(1), progress: z.int().min(0), status: z.union([z.literal("active"), z.literal("ready"), z.literal("claimed")]), reward: z.strictObject({ coins: z.int().min(1), xp: z.int().min(1), title_badge: z.string() }) });
+
+const CodexPage = z.strictObject({ discovered_count: z.int().min(0), total_count: z.int().min(0), entries: z.array(CodexEntry), milestones: z.array(CodexMilestone), titles: z.array(z.string()) });
+
 export const routes = [
   { op: "getWallet", path: "/v1/wallet", method: "GET", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Wallet, first: 200, replay: 200 },
@@ -147,6 +153,10 @@ export const routes = [
     query: z.strictObject({  }), body: z.strictObject({  }), response: z.strictObject({ items: z.array(GuestbookEntry) }), first: 200, replay: 200 },
   { op: "writeGuestbook", path: "/v1/spaces/{spaceId}/guestbook", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({ message: boundedText(1, 140) }), response: GuestbookEntry, first: 201, replay: 201 },
+  { op: "getCodex", path: "/v1/codex", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: CodexPage, first: 200, replay: 200 },
+  { op: "claimCodexMilestone", path: "/v1/codex/{milestoneId}/claim", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: CodexMilestone, first: 200, replay: 200 },
 ] as const satisfies ReadonlyArray<{
   op: keyof operations; path: string; method: string; auth: "serviceKey" | "partnerSignature" | "bearerAuth"; query: z.ZodType; body: z.ZodType;
   response: z.ZodType; first: number; replay: number;
