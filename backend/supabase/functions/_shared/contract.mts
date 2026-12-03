@@ -620,6 +620,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/npcs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List residents, today's interactions in Korea and unlocked story chapters */
+        get: operations["listNpcs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/npcs/{npcId}/talk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Talk for 10 affinity and 5 community XP once per resident per KST day */
+        post: operations["talkToNpc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/npcs/{npcId}/gift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give one inventory item for affinity and community XP once per resident per KST day */
+        post: operations["giftToNpc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1042,6 +1093,58 @@ export interface components {
             entries: components["schemas"]["CodexEntry"][];
             milestones: components["schemas"]["CodexMilestone"][];
             titles: string[];
+        };
+        NpcStoryChapter: {
+            level: number;
+            title: string;
+            /** @description Locked chapters show their unlock requirement. */
+            body: string;
+            unlocked: boolean;
+        };
+        NpcSummary: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+            role: string;
+            location_label: string;
+            affinity: number;
+            level: number;
+            /** @enum {integer} */
+            max_level: 3;
+            hearts: number;
+            talked_today: boolean;
+            gifted_today: boolean;
+            favorite_assets: string[];
+            greeting: string;
+            story_chapters: components["schemas"]["NpcStoryChapter"][];
+        };
+        NpcListPage: {
+            /** Format: date */
+            day: string;
+            items: components["schemas"]["NpcSummary"][];
+        };
+        NpcTalkResult: {
+            npc: components["schemas"]["NpcSummary"];
+            /** @enum {integer} */
+            affinity_gained: 10;
+            dialogue: string;
+            /** @enum {integer} */
+            reward_xp: 5;
+        };
+        NpcGiftRequest: {
+            asset: string;
+            /** @enum {integer} */
+            quantity: 1;
+        };
+        NpcGiftResult: {
+            npc: components["schemas"]["NpcSummary"];
+            /** @enum {integer} */
+            affinity_gained: 10 | 25;
+            is_favorite: boolean;
+            reaction: string;
+            /** @enum {integer} */
+            reward_xp: 5 | 10;
         };
     };
     responses: {
@@ -2320,6 +2423,126 @@ export interface operations {
                 };
             };
             /** @description milestone_not_ready or invalid_request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listNpcs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Residents in the authenticated character's town */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NpcListPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    talkToNpc: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                npcId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Updated resident and interaction outcome, including on replay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NpcTalkResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description already_talked_today or request_payload_conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    giftToNpc: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                npcId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NpcGiftRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated resident and interaction outcome, including on replay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NpcGiftResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description already_gifted_today or request_payload_conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_gift_quantity, insufficient_inventory or invalid_request */
             422: {
                 headers: {
                     [name: string]: unknown;

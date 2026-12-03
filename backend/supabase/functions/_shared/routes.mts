@@ -78,6 +78,18 @@ const CodexMilestone = z.strictObject({ id: z.guid(), key: z.string(), title: z.
 
 const CodexPage = z.strictObject({ discovered_count: z.int().min(0), total_count: z.int().min(0), entries: z.array(CodexEntry), milestones: z.array(CodexMilestone), titles: z.array(z.string()) });
 
+const NpcStoryChapter = z.strictObject({ level: z.int().min(1).max(3), title: z.string(), body: z.string(), unlocked: z.boolean() });
+
+const NpcSummary = z.strictObject({ id: z.guid(), key: z.string(), name: z.string(), role: z.string(), location_label: z.string(), affinity: z.int().min(0), level: z.int().min(1).max(3), max_level: z.union([z.literal(3)]), hearts: z.int().min(0).max(5), talked_today: z.boolean(), gifted_today: z.boolean(), favorite_assets: z.array(z.string()), greeting: z.string(), story_chapters: z.array(NpcStoryChapter) });
+
+const NpcListPage = z.strictObject({ day: z.string(), items: z.array(NpcSummary) });
+
+const NpcTalkResult = z.strictObject({ npc: NpcSummary, affinity_gained: z.union([z.literal(10)]), dialogue: z.string(), reward_xp: z.union([z.literal(5)]) });
+
+const NpcGiftRequest = z.strictObject({ asset: z.string(), quantity: z.union([z.literal(1)]) });
+
+const NpcGiftResult = z.strictObject({ npc: NpcSummary, affinity_gained: z.union([z.literal(10), z.literal(25)]), is_favorite: z.boolean(), reaction: z.string(), reward_xp: z.union([z.literal(5), z.literal(10)]) });
+
 export const routes = [
   { op: "getWallet", path: "/v1/wallet", method: "GET", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Wallet, first: 200, replay: 200 },
@@ -157,6 +169,12 @@ export const routes = [
     query: z.strictObject({  }), body: z.strictObject({  }), response: CodexPage, first: 200, replay: 200 },
   { op: "claimCodexMilestone", path: "/v1/codex/{milestoneId}/claim", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: CodexMilestone, first: 200, replay: 200 },
+  { op: "listNpcs", path: "/v1/npcs", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: NpcListPage, first: 200, replay: 200 },
+  { op: "talkToNpc", path: "/v1/npcs/{npcId}/talk", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: NpcTalkResult, first: 200, replay: 200 },
+  { op: "giftToNpc", path: "/v1/npcs/{npcId}/gift", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: NpcGiftRequest, response: NpcGiftResult, first: 200, replay: 200 },
 ] as const satisfies ReadonlyArray<{
   op: keyof operations; path: string; method: string; auth: "serviceKey" | "partnerSignature" | "bearerAuth"; query: z.ZodType; body: z.ZodType;
   response: z.ZodType; first: number; replay: number;
