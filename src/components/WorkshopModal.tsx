@@ -79,31 +79,40 @@ export function WorkshopModal({
 
   const craftTableDef = actionDefs.find((d) => d.key === "craft.table");
 
-  async function handleCraftTable() {
+  async function handleCraft(actionKey: string) {
     setErrorMsg(null);
     setBusy(true);
     try {
       const run = await api.runAction(
         {
-          action_key: "craft.table",
+          action_key: actionKey,
           space_id: HAEDEUN_WORKSHOP_SPACE_ID,
           placement_id: workbenchPlacementId,
         },
         { idempotencyKey: createIdempotencyKey() }
       );
       setLastRun(run);
-      onCraftCompleted(run);
+      if (actionKey === "craft.table") {
+        onCraftCompleted(run);
+      }
       await onStateChanged();
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
           ? `[${err.status} ${err.code}] ${err.message}`
-          : "식탁 제작 실행 중 오류가 발생했습니다."
+          : "제작 실행 중 오류가 발생했습니다."
       );
     } finally {
       setBusy(false);
     }
   }
+
+  const furnitureRecipes = [
+    { key: "woodwork.chair", title: "원목 의자", wood: 1, xp: 8, asset: "ITEM_CHAIR" },
+    { key: "woodwork.bookshelf", title: "원목 책장", wood: 2, xp: 14, asset: "ITEM_BOOKSHELF" },
+    { key: "woodwork.bed", title: "아늑한 침대", wood: 3, xp: 18, asset: "ITEM_BED" },
+    { key: "woodwork.sofa", title: "패브릭 소파", wood: 3, xp: 18, asset: "ITEM_SOFA" },
+  ];
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#2c1d12]/45 p-3 backdrop-blur-[1px]">
@@ -111,9 +120,9 @@ export function WorkshopModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#ead9be] bg-[#f7ecda] px-4 py-3">
           <div>
-            <h2 className="text-base font-bold">해든 공방 (작업대)</h2>
+            <h2 className="text-base font-bold">해든 목공방 (작업대)</h2>
             <p className="text-[11px] text-[#7a5d43]">
-              /v1/actions · craft.table 제작 및 목공 스킬 XP 획득
+              /v1/actions · craft.table & 가구 목공 제작 (woodwork.*)
             </p>
           </div>
           <button
@@ -151,22 +160,16 @@ export function WorkshopModal({
             </div>
           )}
 
-          {/* Recipe Card */}
+          {/* Primary Recipe Card: craft.table */}
           <div className="rounded-xl border border-[#e5d2b5] bg-white p-3.5 shadow-2xs">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold">원목 식탁 제작 (craft.table)</h3>
               <span className="rounded-full bg-[#f5e7cf] px-2 py-0.5 text-[10px] font-semibold text-[#6d5038]">
-                기본 XP +{craftTableDef?.base_xp ?? 40}
+                기본 XP +{craftTableDef?.base_xp ?? 10}
               </span>
             </div>
 
             <div className="mt-2 space-y-1 text-xs text-[#5c4028]">
-              <div>
-                필요 시설:{" "}
-                <strong className="font-mono">
-                  {craftTableDef?.requires.facility ?? "workbench"}
-                </strong>
-              </div>
               <div>
                 재료 소모:{" "}
                 {(craftTableDef?.consumes ?? [{ asset: "ITEM_WOOD", quantity: 2 }]).map(
@@ -192,11 +195,38 @@ export function WorkshopModal({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void handleCraftTable()}
+              onClick={() => void handleCraft("craft.table")}
               className="mt-3 w-full rounded-xl bg-[#7f5539] py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#68432b] disabled:opacity-50"
             >
               {busy ? "제작 중..." : "원목 식탁 제작 실행"}
             </button>
+          </div>
+
+          {/* Furniture Woodwork Recipes (for My Home Decorate Mode) */}
+          <div className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-3">
+            <div className="mb-2 text-xs font-bold">
+              마이홈 꾸미기 가구 제작 (woodwork.*)
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {furnitureRecipes.map((r) => {
+                const owned =
+                  inventory.find((i) => i.asset === r.asset)?.quantity ?? 0;
+                return (
+                  <button
+                    key={r.key}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleCraft(r.key)}
+                    className="rounded-lg border border-[#d9c3a3] bg-white p-2 text-left text-[11px] transition hover:bg-[#fff6e5] disabled:opacity-50"
+                  >
+                    <div className="font-bold text-[#3f2818]">{r.title}</div>
+                    <div className="text-[10px] text-[#7a5d43]">
+                      목재 {r.wood} · XP +{r.xp} · 보유 {owned}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* XP & Result Feedback */}

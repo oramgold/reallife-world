@@ -1,36 +1,63 @@
-import type { MapId, PropKind } from "../maps/types";
+import type { RoomId } from "../maps/interiors";
+
+export type ActivityModalTarget =
+  | "order-board"
+  | "workshop"
+  | "kitchen-dining"
+  | "gather-wood"
+  | "farm"
+  | "fish"
+  | "cook"
+  | "errand"
+  | "market";
 
 export interface WorldTelemetry {
-  mapId: MapId;
-  mapName: string;
-  mapSubtitle: string;
+  locationKind: "outdoor" | "interior";
+  locationId: string;
+  locationName: string;
+  locationSubtitle: string;
+  canDecorate: boolean;
+  decorateMode: boolean;
   isTransitioning: boolean;
   fps: number;
   frameTimeMs: number;
-  visibleTiles: number;
-  totalTiles: number;
   visibleProps: number;
   totalProps: number;
   activeParticles: number;
-  playerTile: { gx: number; gy: number };
+  playerTile: { tx: number; ty: number };
   playerDepth: number;
   zoom: number;
   cameraFollow: boolean;
   hoveredLabel: string | null;
 }
 
-export interface WorldInteractionEvent {
-  mapId: MapId;
-  propId: string;
-  propKind: PropKind;
-  label: string;
-}
+export type WorldInteractionEvent =
+  | {
+      kind: "activity";
+      activity: ActivityModalTarget;
+      spaceId?: string;
+      label?: string;
+    }
+  | {
+      kind: "placeFurniture";
+      spaceId: string;
+      asset: string;
+      tx: number;
+      ty: number;
+    };
 
 export type WorldCommand =
   | { type: "zoom"; delta: number }
   | { type: "resetCamera" }
   | { type: "toggleFollow" }
-  | { type: "travelToMap"; mapId: MapId };
+  | { type: "enterRoom"; roomId: RoomId }
+  | { type: "exitRoom" }
+  | { type: "setDecorateMode"; enabled: boolean; asset?: string }
+  | {
+      type: "furniturePlaced";
+      spaceId: string;
+      placement: { id: string; asset: string; tx: number; ty: number };
+    };
 
 type TelemetryListener = (telemetry: WorldTelemetry) => void;
 type CommandListener = (command: WorldCommand) => void;

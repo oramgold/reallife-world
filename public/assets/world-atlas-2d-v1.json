@@ -1,0 +1,795 @@
+{
+ "frames": {
+  "bldg_bakery": {
+   "frame": {
+    "x": 1340,
+    "y": 587,
+    "w": 648,
+    "h": 572
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 648,
+    "h": 572
+   },
+   "sourceSize": {
+    "w": 648,
+    "h": 572
+   }
+  },
+  "bldg_burger_shop": {
+   "frame": {
+    "x": 4,
+    "y": 4,
+    "w": 672,
+    "h": 585
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 672,
+    "h": 585
+   },
+   "sourceSize": {
+    "w": 672,
+    "h": 585
+   }
+  },
+  "bldg_cafe": {
+   "frame": {
+    "x": 684,
+    "y": 4,
+    "w": 648,
+    "h": 577
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 648,
+    "h": 577
+   },
+   "sourceSize": {
+    "w": 648,
+    "h": 577
+   }
+  },
+  "bldg_my_home": {
+   "frame": {
+    "x": 4,
+    "y": 597,
+    "w": 648,
+    "h": 566
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 648,
+    "h": 566
+   },
+   "sourceSize": {
+    "w": 648,
+    "h": 566
+   }
+  },
+  "bldg_neighbor_house": {
+   "frame": {
+    "x": 684,
+    "y": 589,
+    "w": 648,
+    "h": 571
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 648,
+    "h": 571
+   },
+   "sourceSize": {
+    "w": 648,
+    "h": 571
+   }
+  },
+  "bldg_workshop": {
+   "frame": {
+    "x": 1340,
+    "y": 4,
+    "w": 684,
+    "h": 575
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 684,
+    "h": 575
+   },
+   "sourceSize": {
+    "w": 684,
+    "h": 575
+   }
+  },
+  "char_down": {
+   "frame": {
+    "x": 764,
+    "y": 1624,
+    "w": 69,
+    "h": 138
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 69,
+    "h": 138
+   },
+   "sourceSize": {
+    "w": 69,
+    "h": 138
+   }
+  },
+  "char_left": {
+   "frame": {
+    "x": 841,
+    "y": 1742,
+    "w": 64,
+    "h": 138
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 138
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 138
+   }
+  },
+  "char_right": {
+   "frame": {
+    "x": 913,
+    "y": 1742,
+    "w": 64,
+    "h": 138
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 138
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 138
+   }
+  },
+  "char_up": {
+   "frame": {
+    "x": 4,
+    "y": 1746,
+    "w": 63,
+    "h": 138
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 63,
+    "h": 138
+   },
+   "sourceSize": {
+    "w": 63,
+    "h": 138
+   }
+  },
+  "furn_bed": {
+   "frame": {
+    "x": 428,
+    "y": 1171,
+    "w": 216,
+    "h": 208
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 216,
+    "h": 208
+   },
+   "sourceSize": {
+    "w": 216,
+    "h": 208
+   }
+  },
+  "furn_bookshelf": {
+   "frame": {
+    "x": 240,
+    "y": 1171,
+    "w": 180,
+    "h": 214
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 180,
+    "h": 214
+   },
+   "sourceSize": {
+    "w": 180,
+    "h": 214
+   }
+  },
+  "furn_rug": {
+   "frame": {
+    "x": 1001,
+    "y": 1426,
+    "w": 312,
+    "h": 184
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 312,
+    "h": 184
+   },
+   "sourceSize": {
+    "w": 312,
+    "h": 184
+   }
+  },
+  "furn_sofa": {
+   "frame": {
+    "x": 240,
+    "y": 1393,
+    "w": 312,
+    "h": 195
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 312,
+    "h": 195
+   },
+   "sourceSize": {
+    "w": 312,
+    "h": 195
+   }
+  },
+  "furn_stove": {
+   "frame": {
+    "x": 4,
+    "y": 1408,
+    "w": 156,
+    "h": 178
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 156,
+    "h": 178
+   },
+   "sourceSize": {
+    "w": 156,
+    "h": 178
+   }
+  },
+  "furn_workbench": {
+   "frame": {
+    "x": 1672,
+    "y": 1478,
+    "w": 300,
+    "h": 183
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 183
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 183
+   }
+  },
+  "fx_soft_shadow": {
+   "frame": {
+    "x": 75,
+    "y": 1748,
+    "w": 288,
+    "h": 120
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 288,
+    "h": 120
+   },
+   "sourceSize": {
+    "w": 288,
+    "h": 120
+   }
+  },
+  "fx_sparkle": {
+   "frame": {
+    "x": 1300,
+    "y": 1764,
+    "w": 72,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 72
+   }
+  },
+  "npc_dog": {
+   "frame": {
+    "x": 371,
+    "y": 1748,
+    "w": 74,
+    "h": 78
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 74,
+    "h": 78
+   },
+   "sourceSize": {
+    "w": 74,
+    "h": 78
+   }
+  },
+  "prop_delivery_bike": {
+   "frame": {
+    "x": 1321,
+    "y": 1577,
+    "w": 252,
+    "h": 179
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 252,
+    "h": 179
+   },
+   "sourceSize": {
+    "w": 252,
+    "h": 179
+   }
+  },
+  "prop_dining_table": {
+   "frame": {
+    "x": 560,
+    "y": 1432,
+    "w": 276,
+    "h": 184
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 276,
+    "h": 184
+   },
+   "sourceSize": {
+    "w": 276,
+    "h": 184
+   }
+  },
+  "prop_farm_plot": {
+   "frame": {
+    "x": 1001,
+    "y": 1168,
+    "w": 312,
+    "h": 250
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 312,
+    "h": 250
+   },
+   "sourceSize": {
+    "w": 312,
+    "h": 250
+   }
+  },
+  "prop_fishing_pier": {
+   "frame": {
+    "x": 660,
+    "y": 1168,
+    "w": 264,
+    "h": 256
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 264,
+    "h": 256
+   },
+   "sourceSize": {
+    "w": 264,
+    "h": 256
+   }
+  },
+  "prop_mailbox": {
+   "frame": {
+    "x": 844,
+    "y": 1432,
+    "w": 83,
+    "h": 150
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 150
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 150
+   }
+  },
+  "prop_market_stall": {
+   "frame": {
+    "x": 1672,
+    "y": 1167,
+    "w": 336,
+    "h": 303
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 336,
+    "h": 303
+   },
+   "sourceSize": {
+    "w": 336,
+    "h": 303
+   }
+  },
+  "prop_quest_board": {
+   "frame": {
+    "x": 4,
+    "y": 1171,
+    "w": 228,
+    "h": 229
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 228,
+    "h": 229
+   },
+   "sourceSize": {
+    "w": 228,
+    "h": 229
+   }
+  },
+  "prop_street_lamp": {
+   "frame": {
+    "x": 932,
+    "y": 1168,
+    "w": 61,
+    "h": 252
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 61,
+    "h": 252
+   },
+   "sourceSize": {
+    "w": 61,
+    "h": 252
+   }
+  },
+  "prop_tree_oak": {
+   "frame": {
+    "x": 1340,
+    "y": 1167,
+    "w": 324,
+    "h": 402
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 324,
+    "h": 402
+   },
+   "sourceSize": {
+    "w": 324,
+    "h": 402
+   }
+  },
+  "tile_cobble": {
+   "frame": {
+    "x": 4,
+    "y": 1594,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  },
+  "tile_dirt": {
+   "frame": {
+    "x": 156,
+    "y": 1596,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  },
+  "tile_door_mat": {
+   "frame": {
+    "x": 1733,
+    "y": 1669,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  },
+  "tile_grass": {
+   "frame": {
+    "x": 844,
+    "y": 1590,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  },
+  "tile_indoor_wall": {
+   "frame": {
+    "x": 1581,
+    "y": 1669,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  },
+  "tile_portal": {
+   "frame": {
+    "x": 1148,
+    "y": 1618,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  },
+  "tile_soil": {
+   "frame": {
+    "x": 996,
+    "y": 1618,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  },
+  "tile_tile_floor": {
+   "frame": {
+    "x": 612,
+    "y": 1624,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  },
+  "tile_water": {
+   "frame": {
+    "x": 308,
+    "y": 1596,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  },
+  "tile_wood_floor": {
+   "frame": {
+    "x": 460,
+    "y": 1624,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  },
+  "ui_tile_cursor": {
+   "frame": {
+    "x": 1885,
+    "y": 1669,
+    "w": 144,
+    "h": 144
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 144,
+    "h": 144
+   },
+   "sourceSize": {
+    "w": 144,
+    "h": 144
+   }
+  }
+ },
+ "meta": {
+  "app": "reallife-world sprites-2d-v1",
+  "version": "1.0",
+  "image": "world-atlas-2d-v1.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 2048,
+   "h": 2048
+  },
+  "scale": "1"
+ }
+}
