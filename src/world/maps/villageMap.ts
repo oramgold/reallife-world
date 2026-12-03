@@ -15,6 +15,8 @@ export type OutdoorActivityKind =
   | "fish"
   | "errand"
   | "market"
+  | "forest"
+  | "beach"
   | "quests"
   | "pet";
 
@@ -454,22 +456,22 @@ export const PINE_FOREST_2D: OutdoorMap2D = {
       label: "숲속 쉼터 식탁 (함께 식사)",
       activity: "kitchen-dining",
     },
-    // Mushroom / herb foraging patches (using prop_farm_plot for foraging soil visual)
+    // Mushroom / herb foraging patches (0007 forest.forage / forest.hardwood)
     {
       id: "forest-mushroom-n",
       frameKey: "prop_farm_plot",
       tx: 6,
       ty: 4,
-      label: "솔숲 버섯·약초 채집지 (목재·채집 활동)",
-      activity: "gather-wood",
+      label: "솔숲 버섯·단단한 원목 채집지 (forest.forage)",
+      activity: "forest",
     },
     {
       id: "forest-mushroom-s",
       frameKey: "prop_farm_plot",
       tx: 14,
       ty: 11,
-      label: "이끼 버섯 군락지 (채집 활동)",
-      activity: "gather-wood",
+      label: "이끼 버섯 군락지 (forest.forage)",
+      activity: "forest",
     },
     // Dense harvestable forest trees
     { id: "ftree-1", frameKey: "prop_tree_oak", tx: 3, ty: 2, label: "솔숲 고목 (목재 채집)", activity: "gather-wood" },
@@ -582,8 +584,8 @@ export const COASTAL_WALK_2D: OutdoorMap2D = {
       frameKey: "prop_market_stall",
       tx: 16,
       ty: 2,
-      label: "해변 수산·농산물 가판대",
-      activity: "market",
+      label: "해변 조개 가판대 (beach.sell_shell)",
+      activity: "beach",
     },
     {
       id: "beach-bench-west",
@@ -606,16 +608,16 @@ export const COASTAL_WALK_2D: OutdoorMap2D = {
       frameKey: "prop_farm_plot",
       tx: 4,
       ty: 10,
-      label: "모래사장 조개 채집지 (채집 활동)",
-      activity: "gather-wood",
+      label: "모래사장 조개 채집지 (beach.gather_shell)",
+      activity: "beach",
     },
     {
       id: "beach-shells-e",
       frameKey: "prop_farm_plot",
       tx: 17,
       ty: 10,
-      label: "해변 바지락·조개 포인트 (낚시/채집)",
-      activity: "fish",
+      label: "해변 바지락·조개 포인트 (beach.gather_shell)",
+      activity: "beach",
     },
     { id: "blamp-1", frameKey: "prop_street_lamp", tx: 4, ty: 2 },
     { id: "blamp-2", frameKey: "prop_street_lamp", tx: 19, ty: 2 },

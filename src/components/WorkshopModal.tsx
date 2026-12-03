@@ -108,10 +108,12 @@ export function WorkshopModal({
   }
 
   const furnitureRecipes = [
-    { key: "woodwork.chair", title: "원목 의자", wood: 1, coins: 10, xp: 5, asset: "ITEM_CHAIR" },
-    { key: "woodwork.bookshelf", title: "원목 책장", wood: 3, coins: 20, xp: 10, asset: "ITEM_BOOKSHELF" },
-    { key: "woodwork.bed", title: "아늑한 침대", wood: 3, coins: 20, xp: 10, asset: "ITEM_BED" },
-    { key: "woodwork.sofa", title: "패브릭 소파", wood: 4, coins: 25, xp: 12, asset: "ITEM_SOFA" },
+    { key: "woodwork.chair", title: "원목 의자", cost: "목재 1", coins: 10, xp: 5, asset: "ITEM_CHAIR" },
+    { key: "woodwork.bookshelf", title: "원목 책장", cost: "목재 3", coins: 20, xp: 10, asset: "ITEM_BOOKSHELF" },
+    { key: "woodwork.bed", title: "아늑한 침대", cost: "목재 3", coins: 20, xp: 10, asset: "ITEM_BED" },
+    { key: "woodwork.sofa", title: "패브릭 소파", cost: "목재 4", coins: 25, xp: 12, asset: "ITEM_SOFA" },
+    { key: "woodwork.shell_chair", title: "조개 의자 (스토리 4장)", cost: "조개 1+목재 1", coins: 0, xp: 10, asset: "ITEM_SHELL_CHAIR" },
+    { key: "woodwork.carved_sofa", title: "조각 소파 (목공 Lv.3)", cost: "단단한 원목 1", coins: 0, xp: 10, asset: "ITEM_SOFA" },
   ];
 
   return (
@@ -221,7 +223,7 @@ export function WorkshopModal({
                   >
                     <div className="font-bold text-[#3f2818]">{r.title}</div>
                     <div className="text-[10px] text-[#7a5d43]">
-                      목재 {r.wood} · +{r.coins}C · XP +{r.xp} · 보유 {owned}
+                      {r.cost}{r.coins > 0 ? ` · +${r.coins}C` : ""} · XP +{r.xp} · 보유 {owned}
                     </div>
                   </button>
                 );

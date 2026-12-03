@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import {
   ApiClientError,
   BAKERY_SPACE_ID,
+  BEACH_SHELL_COOLDOWN_SECONDS,
+  BEACH_WALK_SPACE_ID,
   BURGER_SHOP_SPACE_ID,
   createIdempotencyKey,
   ERRAND_DELIVER_WAIT_SECONDS,
@@ -11,6 +13,9 @@ import {
   FARM_SPACE_ID,
   FISH_CAST_COOLDOWN_SECONDS,
   FISHING_PIER_SPACE_ID,
+  FOREST_FORAGE_COOLDOWN_SECONDS,
+  FOREST_HARDWOOD_COOLDOWN_SECONDS,
+  FOREST_TRAIL_SPACE_ID,
   formatAssetLabel,
   MARKET_STALL_SPACE_ID,
   NEIGHBOR_HOUSE_SPACE_ID,
@@ -19,7 +24,14 @@ import {
   type ReallifeApiClient,
 } from "@/lib/api";
 
-export type ActivityTab = "farm" | "fish" | "cook" | "errand" | "market";
+export type ActivityTab =
+  | "farm"
+  | "fish"
+  | "cook"
+  | "errand"
+  | "market"
+  | "forest"
+  | "beach";
 
 interface ActivityModalProps {
   api: ReallifeApiClient;
@@ -37,6 +49,8 @@ interface ActivityModalProps {
 }
 
 const TABS: Array<{ id: ActivityTab; label: string }> = [
+  { id: "forest", label: "🌲 솔숲" },
+  { id: "beach", label: "🌊 해변" },
   { id: "farm", label: "텃밭" },
   { id: "fish", label: "낚시터" },
   { id: "cook", label: "베이커리·요리" },
@@ -64,6 +78,9 @@ export function ActivityModal({
   const [deliverTarget, setDeliverTarget] = useState<"neighbor" | "my_home">(
     "neighbor"
   );
+  const [forestForageUntilMs, setForestForageUntilMs] = useState(0);
+  const [forestHardwoodUntilMs, setForestHardwoodUntilMs] = useState(0);
+  const [beachShellUntilMs, setBeachShellUntilMs] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -82,7 +99,26 @@ export function ActivityModal({
     0,
     Math.ceil((errandDeliverReadyAtMs - nowMs) / 1000)
   );
-  const hasAnyTimer = fishCooldownSec > 0 || farmWaitSec > 0 || errandWaitSec > 0;
+  const forageCooldownSec = Math.max(
+    0,
+    Math.ceil((forestForageUntilMs - nowMs) / 1000)
+  );
+  const hardwoodCooldownSec = Math.max(
+    0,
+    Math.ceil((forestHardwoodUntilMs - nowMs) / 1000)
+  );
+  const shellCooldownSec = Math.max(
+    0,
+    Math.ceil((beachShellUntilMs - nowMs) / 1000)
+  );
+
+  const hasAnyTimer =
+    fishCooldownSec > 0 ||
+    farmWaitSec > 0 ||
+    errandWaitSec > 0 ||
+    forageCooldownSec > 0 ||
+    hardwoodCooldownSec > 0 ||
+    shellCooldownSec > 0;
 
   useEffect(() => {
     if (!hasAnyTimer) return;
@@ -111,6 +147,12 @@ export function ActivityModal({
         onFarmHarvestReadyUpdated(now + FARM_HARVEST_WAIT_SECONDS * 1000);
       } else if (actionKey === "errand.pickup") {
         onErrandDeliverReadyUpdated(now + ERRAND_DELIVER_WAIT_SECONDS * 1000);
+      } else if (actionKey === "forest.forage") {
+        setForestForageUntilMs(now + FOREST_FORAGE_COOLDOWN_SECONDS * 1000);
+      } else if (actionKey === "forest.hardwood") {
+        setForestHardwoodUntilMs(now + FOREST_HARDWOOD_COOLDOWN_SECONDS * 1000);
+      } else if (actionKey === "beach.gather_shell") {
+        setBeachShellUntilMs(now + BEACH_SHELL_COOLDOWN_SECONDS * 1000);
       }
 
       const producedText = run.produced
@@ -137,6 +179,12 @@ export function ActivityModal({
             onFarmHarvestReadyUpdated(now + err.retryAfterSeconds * 1000);
           } else if (actionKey === "errand.deliver") {
             onErrandDeliverReadyUpdated(now + err.retryAfterSeconds * 1000);
+          } else if (actionKey === "forest.forage") {
+            setForestForageUntilMs(now + err.retryAfterSeconds * 1000);
+          } else if (actionKey === "forest.hardwood") {
+            setForestHardwoodUntilMs(now + err.retryAfterSeconds * 1000);
+          } else if (actionKey === "beach.gather_shell") {
+            setBeachShellUntilMs(now + err.retryAfterSeconds * 1000);
           }
         }
         setErrorMsg(`[${err.status} ${err.code}] ${err.message}`);
@@ -161,7 +209,7 @@ export function ActivityModal({
           <div>
             <h2 className="text-base font-bold">해든 마을 생활 활동</h2>
             <p className="text-[11px] text-[#7a5d43]">
-              /v1/actions · 텃밭 · 강변 낚시 · 베이커리·요리 · 동네 배달 · 노점 판매
+              /v1/actions · 솔숲 · 해변 · 텃밭 · 낚시 · 요리 · 배달 · 노점
             </p>
           </div>
           <button
@@ -174,7 +222,7 @@ export function ActivityModal({
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 border-b border-[#ead9be] bg-[#fcf4e6] px-3 py-2">
+        <div className="flex flex-wrap gap-1 border-b border-[#ead9be] bg-[#fcf4e6] px-3 py-2">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -204,6 +252,109 @@ export function ActivityModal({
           {feedback && (
             <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 font-medium text-emerald-800">
               {feedback}
+            </div>
+          )}
+
+          {tab === "forest" && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-2.5">
+                  <div className="text-[10px] text-[#7a5d43]">솔숲 버섯 (ITEM_MUSHROOM)</div>
+                  <div className="font-mono text-sm font-bold">
+                    {getQty("ITEM_MUSHROOM")}개
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-2.5">
+                  <div className="text-[10px] text-[#7a5d43]">단단한 원목 (ITEM_HARDWOOD)</div>
+                  <div className="font-mono text-sm font-bold">
+                    {getQty("ITEM_HARDWOOD")}개
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#e5d2b5] bg-white p-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold">🍄 버섯 채집 (forest.forage)</span>
+                  <span className="text-[11px] text-[#7a5d43]">
+                    {FOREST_FORAGE_COOLDOWN_SECONDS}초 쿨다운 · foraging XP +5
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy || forageCooldownSec > 0}
+                  onClick={() =>
+                    void executeAction("forest.forage", FOREST_TRAIL_SPACE_ID)
+                  }
+                  className="mt-2 w-full rounded-lg bg-[#529b79] py-2 font-bold text-white hover:bg-[#418464] disabled:opacity-50"
+                >
+                  {forageCooldownSec > 0
+                    ? `버섯 채집 대기 (${forageCooldownSec}초)`
+                    : "솔숲 버섯 채집하기"}
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-[#e5d2b5] bg-white p-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold">🪵 단단한 원목 채집 (forest.hardwood)</span>
+                  <span className="text-[11px] text-[#7a5d43]">
+                    채집 Lv.3 필요 · {FOREST_HARDWOOD_COOLDOWN_SECONDS}초 쿨다운
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy || hardwoodCooldownSec > 0}
+                  onClick={() =>
+                    void executeAction("forest.hardwood", FOREST_TRAIL_SPACE_ID)
+                  }
+                  className="mt-2 w-full rounded-lg bg-[#7f5539] py-2 font-bold text-white hover:bg-[#68432b] disabled:opacity-50"
+                >
+                  {hardwoodCooldownSec > 0
+                    ? `단단한 원목 대기 (${hardwoodCooldownSec}초)`
+                    : "단단한 원목 채집하기 (foraging XP +8)"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {tab === "beach" && (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold">🐚 해변 산책로 (...0302)</span>
+                  <span className="font-mono font-bold text-[#2d6a8e]">
+                    보유 조개: {getQty("ITEM_SHELL")}개
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-[#6d5038]">
+                  바다 조개(`ITEM_SHELL`)를 주워 해변 가판대에 판매(+15 COIN)하거나
+                  목공방에서 조개 의자를 만들 수 있습니다.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={busy || shellCooldownSec > 0}
+                  onClick={() =>
+                    void executeAction("beach.gather_shell", BEACH_WALK_SPACE_ID)
+                  }
+                  className="rounded-xl bg-[#2d7ca8] py-2.5 font-bold text-white hover:bg-[#23658a] disabled:opacity-50"
+                >
+                  {shellCooldownSec > 0
+                    ? `조개 줍기 대기 (${shellCooldownSec}초)`
+                    : "조개 줍기 (beach.gather_shell)"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || getQty("ITEM_SHELL") < 1}
+                  onClick={() =>
+                    void executeAction("beach.sell_shell", BEACH_WALK_SPACE_ID)
+                  }
+                  className="rounded-xl bg-[#529b79] py-2.5 font-bold text-white hover:bg-[#418464] disabled:opacity-50"
+                >
+                  조개 판매 (+15 COIN)
+                </button>
+              </div>
             </div>
           )}
 
@@ -273,7 +424,7 @@ export function ActivityModal({
                 </div>
                 <p className="mt-1 text-[11px] text-[#6d5038]">
                   낚싯대를 던져 강변 생선 1마리와 <strong>+15 COIN</strong>을
-                  얻습니다. ({FISH_CAST_COOLDOWN_SECONDS}초 쿨다운 · fishing XP +5)
+                  얻습니다. ({FISH_CAST_COOLDOWN_SECONDS}초 쿨다운 · 낚시 Lv.3 시 20초)
                 </p>
                 {fishCooldownSec > 0 && (
                   <div className="mt-2">
@@ -324,11 +475,11 @@ export function ActivityModal({
                 <span className="rounded-full bg-[#f5e9d4] px-2.5 py-0.5 font-mono">
                   생선 {getQty("ITEM_FISH")}
                 </span>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-emerald-800">
-                  갓 구운 빵 {getQty("ITEM_BREAD")}
+                <span className="rounded-full bg-[#f5e9d4] px-2.5 py-0.5 font-mono">
+                  버섯 {getQty("ITEM_MUSHROOM")}
                 </span>
                 <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-emerald-800">
-                  생선 스튜 {getQty("ITEM_FISH_STEW")}
+                  빵 {getQty("ITEM_BREAD")} · 스튜 {getQty("ITEM_FISH_STEW")} · 수프 {getQty("ITEM_MUSHROOM_SOUP")}
                 </span>
               </div>
 
@@ -367,6 +518,25 @@ export function ActivityModal({
                   className="mt-2 w-full rounded-lg bg-[#e35d49] py-1.5 font-semibold text-white hover:bg-[#c94735] disabled:opacity-50"
                 >
                   주방 화덕에서 생선 스튜 끓이기
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-[#e5d2b5] bg-white p-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold">🍄 버섯 수프 (cook.mushroom_soup)</span>
+                  <span className="text-[11px] text-[#7a5d43]">
+                    요리 Lv.3 · 버섯 2 → 수프 1 (XP×2/2회)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void executeAction("cook.mushroom_soup", BURGER_SHOP_SPACE_ID)
+                  }
+                  className="mt-2 w-full rounded-lg bg-[#7f5539] py-1.5 font-semibold text-white hover:bg-[#68432b] disabled:opacity-50"
+                >
+                  주방 화덕에서 버섯 수프 끓이기
                 </button>
               </div>
             </div>

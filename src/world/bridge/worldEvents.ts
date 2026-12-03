@@ -11,6 +11,8 @@ export type ActivityModalTarget =
   | "cook"
   | "errand"
   | "market"
+  | "forest"
+  | "beach"
   | "quests"
   | "profile"
   | "pet";
@@ -63,7 +65,7 @@ export type WorldCommand =
   | { type: "toggleFollow" }
   | { type: "switchZone"; zoneId: OutdoorZoneId }
   | { type: "setPetAdopted"; adopted: boolean }
-  | { type: "setHomeTier"; tier: 1 | 2 | 3 }
+  | { type: "setHomeLayout"; tier: number; width: number; height: number }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId }
   | { type: "exitRoom" }

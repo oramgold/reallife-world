@@ -1,9 +1,16 @@
 "use client";
 
-import type { SkillProgress } from "@/lib/api";
+import {
+  getSkillKoreanLabel,
+  getSkillUnlockLabel,
+  SKILL_XP_PER_LEVEL,
+  type SkillSummary,
+} from "@/lib/api";
 
 interface ProfileModalProps {
-  skills: SkillProgress[];
+  skills: SkillSummary[];
+  totalXp: number;
+  characterLevel: number;
   onClose: () => void;
 }
 
@@ -15,10 +22,12 @@ const SKILL_ICON: Record<string, string> = {
   woodwork: "🪵",
 };
 
-export function ProfileModal({ skills, onClose }: ProfileModalProps) {
-  const totalLevel = skills.reduce((sum, s) => sum + s.level, 0);
-  const totalXp = skills.reduce((sum, s) => sum + s.xp, 0);
-
+export function ProfileModal({
+  skills,
+  totalXp,
+  characterLevel,
+  onClose,
+}: ProfileModalProps) {
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#2c1d12]/45 p-3 backdrop-blur-[1px]">
       <div className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#d9c3a3] bg-[#fffaf0] text-[#3f2818] shadow-xl">
@@ -27,8 +36,7 @@ export function ProfileModal({ skills, onClose }: ProfileModalProps) {
           <div>
             <h2 className="text-base font-bold">캐릭터 성장 프로필</h2>
             <p className="text-[11px] text-[#7a5d43]">
-              5대 생활 스킬 레벨 · 다음 해금 보상 · 종합 Lv.{totalLevel} (누적 XP{" "}
-              {totalXp})
+              캐릭터 Lv.{characterLevel} (누적 XP {totalXp}) · 스킬 {SKILL_XP_PER_LEVEL} XP당 1레벨 · Lv.3 숙련 해금
             </p>
           </div>
           <button
@@ -42,10 +50,13 @@ export function ProfileModal({ skills, onClose }: ProfileModalProps) {
 
         <div className="flex-1 space-y-2.5 overflow-y-auto p-4 text-xs">
           {skills.map((s) => {
+            const xpInLevel = s.xp % SKILL_XP_PER_LEVEL;
             const pct = Math.min(
               100,
-              Math.round((s.xp_in_level / Math.max(1, s.xp_for_next)) * 100)
+              Math.round((xpInLevel / SKILL_XP_PER_LEVEL) * 100)
             );
+            const nextUnlock = getSkillUnlockLabel(s.skill, s.level);
+
             return (
               <div
                 key={s.skill}
@@ -57,14 +68,14 @@ export function ProfileModal({ skills, onClose }: ProfileModalProps) {
                       {SKILL_ICON[s.skill] ?? "⭐"}
                     </span>
                     <span className="text-sm font-bold text-[#3f2818]">
-                      {s.label}
+                      {getSkillKoreanLabel(s.skill)}
                     </span>
                     <span className="rounded-full bg-[#529b79] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
                       Lv.{s.level}
                     </span>
                   </div>
                   <span className="font-mono text-[11px] font-semibold text-[#6d5038]">
-                    {s.xp_in_level} / {s.xp_for_next} XP
+                    {xpInLevel} / {SKILL_XP_PER_LEVEL} XP (총 {s.xp})
                   </span>
                 </div>
 
@@ -78,7 +89,7 @@ export function ProfileModal({ skills, onClose }: ProfileModalProps) {
                 <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#7a5d43]">
                   <span>다음 레벨 해금:</span>
                   <span className="font-semibold text-[#4a3220]">
-                    ✨ {s.next_unlock}
+                    ✨ {nextUnlock}
                   </span>
                 </div>
               </div>

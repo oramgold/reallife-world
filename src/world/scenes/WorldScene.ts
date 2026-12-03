@@ -584,8 +584,12 @@ export class WorldScene extends Phaser.Scene {
       this.dog.setFollowMode(cmd.adopted);
       const pos = this.dog.getPosition();
       this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 12, 6);
-    } else if (cmd.type === "setHomeTier") {
-      this.registry.set("homeTier", cmd.tier);
+    } else if (cmd.type === "setHomeLayout") {
+      this.registry.set("homeLayout", {
+        tier: cmd.tier,
+        width: cmd.width,
+        height: cmd.height,
+      });
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
