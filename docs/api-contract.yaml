@@ -37,6 +37,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Wallet" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "401": { $ref: "#/components/responses/Unauthorized" }
   /v1/wallet/entries:
     get:
@@ -53,6 +54,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/LedgerEntryPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /v1/evidence/uploads:
     post:
       tags: [claims]
@@ -193,6 +195,7 @@ paths:
                   items: { type: array, items: { $ref: "#/components/schemas/Order" } }
                   next_cursor: { type: [string, "null"] }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /v1/orders/{orderId}:
     get:
       tags: [orders]
@@ -206,6 +209,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "404": { $ref: "#/components/responses/NotFound" }
   /v1/orders/{orderId}/accept:
     post:
@@ -222,6 +226,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -269,6 +274,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -290,6 +296,7 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/ActionDef" } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /v1/actions:
     post:
       tags: [actions]
@@ -333,6 +340,7 @@ paths:
                 required: [items]
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/Quantity" } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "401": { $ref: "#/components/responses/Unauthorized" }
   /v1/effects:
     get:
@@ -349,6 +357,7 @@ paths:
                 required: [items]
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/Effect" } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "401": { $ref: "#/components/responses/Unauthorized" }
   /v1/spaces/{spaceId}:
     get:
@@ -364,6 +373,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Space" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "404": { $ref: "#/components/responses/NotFound" }
   /v1/spaces/{spaceId}/placements:
     post:
@@ -390,6 +400,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Placement" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/gatherings:
@@ -419,6 +430,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Gathering" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/gatherings/{gatheringId}/join:
@@ -436,6 +448,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Gathering" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }

@@ -1,0 +1,7 @@
+project_id = "reallife-world"
+
+[functions.api]
+enabled = true
+# Auth verifies the bearer token on every API request inside the function.
+verify_jwt = false
+entrypoint = "./functions/api/index.mts"
