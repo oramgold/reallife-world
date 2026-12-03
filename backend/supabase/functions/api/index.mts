@@ -30,7 +30,7 @@ async function rpc(token: string, name: string, args: object, key = apiKey) {
 }
 
 Deno.serve(
-  { port: Number(Deno.env.get("PORT") ?? 8000) },
+  { port: Number(Deno.env.get("PORT") ?? 8000), hostname: Deno.env.get("EDGE_BIND_HOST") ?? "0.0.0.0" },
   createHandler(
     {
       async authenticate(token) {

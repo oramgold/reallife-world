@@ -1,0 +1,59 @@
+name: reallife-local
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: reallife
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:?}
+    ports: ["127.0.0.1:54322:5432"]
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d reallife"]
+      interval: 2s
+      timeout: 2s
+      retries: 45
+  auth:
+    image: supabase/gotrue:v2.177.0
+    ports: ["127.0.0.1:54324:9999"]
+    environment:
+      API_EXTERNAL_URL: http://127.0.0.1:54321/auth/v1
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${LOCAL_DB_PASSWORD}@db:5432/reallife?search_path=auth
+      GOTRUE_SITE_URL: http://localhost:3000
+      GOTRUE_JWT_SECRET: ${LOCAL_JWT_SECRET:?}
+      GOTRUE_JWT_EXP: 86400
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: 100
+  rest:
+    image: postgrest/postgrest:v12.2.12
+    ports: ["127.0.0.1:54326:3000"]
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${LOCAL_DB_PASSWORD}@db:5432/reallife
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${LOCAL_JWT_SECRET}
+  storage:
+    image: supabase/storage-api:v1.25.7
+    ports: ["127.0.0.1:54325:5000"]
+    environment:
+      DATABASE_URL: postgres://supabase_storage_admin:${LOCAL_DB_PASSWORD}@db:5432/reallife
+      POSTGREST_URL: http://rest:3000
+      ANON_KEY: ${SUPABASE_ANON_KEY:?}
+      SERVICE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?}
+      PGRST_JWT_SECRET: ${LOCAL_JWT_SECRET}
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      FILE_SIZE_LIMIT: 5242880
+      TENANT_ID: local
+      REGION: local
+      GLOBAL_S3_BUCKET: local
+    volumes: ["evidence:/var/lib/storage"]
+volumes:
+  db-data:
+  evidence:
