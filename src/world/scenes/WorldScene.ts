@@ -29,6 +29,8 @@ import {
   isTileKindWalkable,
   type IsoMapDefinition,
   type MapId,
+  type MapPropPlacement,
+  type PropKind,
   type TileKind,
 } from "../maps/types";
 
@@ -49,6 +51,13 @@ const TILE_FRAME_MAP: Record<TileKind, string> = {
   garden_soil: "tile_garden_soil",
 };
 
+const INTERACTIVE_PROP_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
+  "prop_quest_board",
+  "bldg_workshop",
+  "bldg_community_kitchen",
+  "prop_dining_table",
+]);
+
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 2.0;
 const DRAG_THRESHOLD_PX = 8;
@@ -65,6 +74,7 @@ export class WorldScene extends Phaser.Scene {
   private props: WorldProp[] = [];
   private blockedTiles = new Set<string>();
   private propLabelsByTile = new Map<string, string>();
+  private interactivePropsByTile = new Map<string, MapPropPlacement>();
 
   private player!: PlayerAvatar;
   private hoverCursor!: Phaser.GameObjects.Image;
@@ -150,6 +160,7 @@ export class WorldScene extends Phaser.Scene {
     this.props = [];
     this.blockedTiles.clear();
     this.propLabelsByTile.clear();
+    this.interactivePropsByTile.clear();
   }
 
   private buildTilemap(): void {
@@ -184,10 +195,12 @@ export class WorldScene extends Phaser.Scene {
     this.props = [];
     this.blockedTiles.clear();
     this.propLabelsByTile.clear();
+    this.interactivePropsByTile.clear();
 
     for (const placement of this.mapDef.props) {
       const entity = new WorldProp(this, placement, this.originX, this.originY);
       this.props.push(entity);
+      const isInteractive = INTERACTIVE_PROP_KINDS.has(placement.kind);
 
       for (let dy = 0; dy < placement.footprintY; dy++) {
         for (let dx = 0; dx < placement.footprintX; dx++) {
@@ -196,7 +209,13 @@ export class WorldScene extends Phaser.Scene {
             this.blockedTiles.add(key);
           }
           if (placement.label) {
-            this.propLabelsByTile.set(key, placement.label);
+            this.propLabelsByTile.set(
+              key,
+              isInteractive ? `${placement.label} · 클릭하여 열기` : placement.label
+            );
+          }
+          if (isInteractive) {
+            this.interactivePropsByTile.set(key, placement);
           }
         }
       }
@@ -333,6 +352,21 @@ export class WorldScene extends Phaser.Scene {
         this.originX,
         this.originY
       );
+
+      const interactiveProp = this.interactivePropsByTile.get(
+        this.tileKey(goal.gx, goal.gy)
+      );
+      if (interactiveProp && this.bridge) {
+        const dest = gridToScreen(goal.gx, goal.gy, this.originX, this.originY);
+        this.tapEmitter.emitParticleAt(dest.x, dest.y - 8, 4);
+        this.bridge.emitInteraction({
+          mapId: this.mapDef.id,
+          propId: interactiveProp.id,
+          propKind: interactiveProp.kind,
+          label: interactiveProp.label ?? interactiveProp.kind,
+        });
+        return;
+      }
 
       const path = findGridPath(
         this.player.getTile(),

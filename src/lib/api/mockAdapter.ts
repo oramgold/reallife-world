@@ -1,0 +1,1064 @@
+import {
+  DEMO_CHARACTER_ID,
+  DEMO_USER_ID,
+  HAEDEUN_HOME_SPACE_ID,
+  HAEDEUN_KITCHEN_SPACE_ID,
+  HAEDEUN_TOWN_ID,
+  HAEDEUN_WORKSHOP_SPACE_ID,
+  NEIGHBOR_CHARACTER_ID,
+} from "./constants";
+import { createIdempotencyKey } from "./idempotency";
+import {
+  ApiClientError,
+  type ActionDef,
+  type ActionRun,
+  type Balance,
+  type Claim,
+  type ClaimPage,
+  type CouponOffer,
+  type CreateClaim,
+  type CreateGatheringRequest,
+  type CreateOrder,
+  type CreateSimulatedClaimRequest,
+  type DeliverOrderRequest,
+  type Delivery,
+  type Effect,
+  type EvidenceUploadRequest,
+  type EvidenceUploadResponse,
+  type Gathering,
+  type LedgerEntry,
+  type LedgerEntryPage,
+  type ListOrdersParams,
+  type Order,
+  type OrderPage,
+  type Placement,
+  type PlaceItemRequest,
+  type Quantity,
+  type ReallifeApiClient,
+  type Redemption,
+  type RunAction,
+  type Space,
+  type Wallet,
+  type WriteOptions,
+} from "./types";
+
+const ORDER_FEE_BPS = 2000; // 20% default per docs/api-contract.yaml
+
+interface IdempotencyRecord {
+  fingerprint: string;
+  response: unknown;
+}
+
+/**
+ * In-memory mock adapter implementing the exact /v1 ReallifeApiClient contract
+ * from docs/api-contract.yaml so the full life loop can be experienced locally
+ * before the remote backend is attached.
+ */
+export class InMemoryMockApiAdapter implements ReallifeApiClient {
+  readonly mode = "mock" as const;
+  readonly currentCharacterId = DEMO_CHARACTER_ID;
+  readonly currentUserId = DEMO_USER_ID;
+
+  private cursorSeq = 1;
+  private idempotencyStore = new Map<string, IdempotencyRecord>();
+
+  private balances = new Map<string, Balance>();
+  private ledger: LedgerEntry[] = [];
+  private claims: Claim[] = [];
+  private usedTransactions = new Set<string>();
+  private orders = new Map<string, Order>();
+  private actionDefs: ActionDef[] = [];
+  private actionRuns = new Map<string, ActionRun>();
+  private usedActionRunIds = new Set<string>();
+  private effects: Effect[] = [];
+  private spaces = new Map<string, Space>();
+  private gatherings = new Map<string, Gathering>();
+  private couponOffers: CouponOffer[] = [];
+  private redemptions = new Map<string, Redemption>();
+
+  /** Pre-seeded neighbor gathering id so join flow can be tested immediately. */
+  readonly seedNeighborGatheringId = "50000000-0000-4000-8000-000000000001";
+
+  constructor() {
+    this.seedInitialState();
+  }
+
+  private nextCursor(): string {
+    return String(this.cursorSeq++);
+  }
+
+  private clone<T>(value: T): T {
+    return JSON.parse(JSON.stringify(value)) as T;
+  }
+
+  private withIdempotency<T>(
+    operation: string,
+    body: unknown,
+    opts: WriteOptions | undefined,
+    executor: () => T
+  ): T {
+    const key = opts?.idempotencyKey ?? createIdempotencyKey();
+    const storeKey = `${operation}:${key}`;
+    const fingerprint = JSON.stringify(body ?? null);
+
+    const existing = this.idempotencyStore.get(storeKey);
+    if (existing) {
+      if (existing.fingerprint !== fingerprint) {
+        throw new ApiClientError(409, {
+          code: "request_payload_conflict",
+          message:
+            "동일한 Idempotency-Key로 다른 요청 본문을 보낼 수 없습니다.",
+        });
+      }
+      return this.clone(existing.response as T);
+    }
+
+    const result = executor();
+    this.idempotencyStore.set(storeKey, {
+      fingerprint,
+      response: this.clone(result),
+    });
+    return this.clone(result);
+  }
+
+  private getOrCreateBalance(asset: string, kind: Balance["kind"]): Balance {
+    let bal = this.balances.get(asset);
+    if (!bal) {
+      bal = { asset, kind, total: 0, redeemable: 0, escrowed: 0 };
+      this.balances.set(asset, bal);
+    }
+    return bal;
+  }
+
+  private addLedger(entry: Omit<LedgerEntry, "id" | "created_at">): void {
+    this.ledger.unshift({
+      ...entry,
+      id: this.nextCursor(),
+      created_at: new Date().toISOString(),
+    });
+  }
+
+  private adjustItem(asset: string, delta: number, journalId: string): void {
+    const bal = this.getOrCreateBalance(asset, "item");
+    if (delta < 0 && bal.total + delta < 0) {
+      throw new ApiClientError(422, {
+        code: "insufficient_balance",
+        message: `${asset} 수량이 부족합니다. (보유: ${bal.total})`,
+      });
+    }
+    bal.total += delta;
+    this.addLedger({
+      journal_id: journalId,
+      kind: delta > 0 ? "reward" : "consumption",
+      asset,
+      quantity: Math.abs(delta),
+      direction: delta > 0 ? "in" : "out",
+    });
+  }
+
+  private seedInitialState(): void {
+    // Starter dual wallet & inventory for immediate end-to-end life-loop testing
+    this.balances.set("COIN", {
+      asset: "COIN",
+      kind: "coin",
+      total: 600,
+      redeemable: 400,
+      escrowed: 0,
+    });
+    this.balances.set("SIM_COIN", {
+      asset: "SIM_COIN",
+      kind: "coin",
+      total: 0,
+      redeemable: 0,
+      escrowed: 0,
+    });
+    this.balances.set("ITEM_WOOD", {
+      asset: "ITEM_WOOD",
+      kind: "item",
+      total: 8,
+      redeemable: 0,
+      escrowed: 0,
+    });
+    this.balances.set("ITEM_TABLE", {
+      asset: "ITEM_TABLE",
+      kind: "item",
+      total: 0,
+      redeemable: 0,
+      escrowed: 0,
+    });
+    this.balances.set("ITEM_MEAL_BURGER", {
+      asset: "ITEM_MEAL_BURGER",
+      kind: "item",
+      total: 2,
+      redeemable: 0,
+      escrowed: 0,
+    });
+
+    // Server-owned action definitions
+    this.actionDefs = [
+      {
+        id: "act-craft-table-v1",
+        key: "craft.table",
+        version: 1,
+        requires: { skill: "carpentry", facility: "workbench" },
+        consumes: [{ asset: "ITEM_WOOD", quantity: 2 }],
+        produces: [{ asset: "ITEM_TABLE", quantity: 1 }],
+        base_xp: 40,
+        grants_effect: false,
+        duration_seconds: 5,
+      },
+      {
+        id: "act-meal-eat-v1",
+        key: "meal.eat",
+        version: 1,
+        requires: { skill: null, facility: "table" },
+        consumes: [{ asset: "ITEM_MEAL_BURGER", quantity: 1 }],
+        produces: [],
+        base_xp: 15,
+        grants_effect: true,
+        duration_seconds: 3,
+      },
+    ];
+
+    // Haedeun Village spaces
+    this.spaces.set(HAEDEUN_WORKSHOP_SPACE_ID, {
+      id: HAEDEUN_WORKSHOP_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "workshop",
+      name: "해든 공방",
+      permissions: ["enter", "act", "place"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000001",
+          asset: "FACILITY_WORKBENCH",
+          facility_kind: "workbench",
+          tile: { x: 11, y: 3, rotation: 0 },
+          owner_character_id: DEMO_CHARACTER_ID,
+        },
+      ],
+    });
+
+    this.spaces.set(HAEDEUN_KITCHEN_SPACE_ID, {
+      id: HAEDEUN_KITCHEN_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "kitchen",
+      name: "공동 부엌 · 마을 식당",
+      permissions: ["enter", "act", "place", "host"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000002",
+          asset: "FACILITY_STOVE",
+          facility_kind: "stove",
+          tile: { x: 10, y: 10, rotation: 0 },
+          owner_character_id: NEIGHBOR_CHARACTER_ID,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000003",
+          asset: "ITEM_TABLE",
+          facility_kind: "table",
+          tile: { x: 9, y: 9, rotation: 0 },
+          owner_character_id: NEIGHBOR_CHARACTER_ID,
+        },
+      ],
+    });
+
+    this.spaces.set(HAEDEUN_HOME_SPACE_ID, {
+      id: HAEDEUN_HOME_SPACE_ID,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "home",
+      name: "마이홈",
+      permissions: ["enter", "act", "place", "host"],
+      placements: [],
+    });
+
+    // Pre-seeded neighbor table order on the Haedeun Village board
+    const seedOrderId = "70000000-0000-4000-8000-000000000001";
+    this.orders.set(seedOrderId, {
+      id: seedOrderId,
+      status: "opened",
+      requester_character_id: NEIGHBOR_CHARACTER_ID,
+      worker_character_id: null,
+      space_id: HAEDEUN_KITCHEN_SPACE_ID,
+      action_key: "craft.table",
+      target: { asset: "ITEM_TABLE", quantity: 1 },
+      reward: { asset: "COIN", quantity: 250 },
+      escrowed: 250,
+      fee_bps: ORDER_FEE_BPS,
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      note: "이웃 수진: 공동 부엌에 놓을 원목 식탁 1개 제작 부탁드려요!",
+    });
+
+    // Pre-seeded neighbor shared-meal gathering so Join can be tested immediately
+    this.gatherings.set(this.seedNeighborGatheringId, {
+      id: this.seedNeighborGatheringId,
+      space_id: HAEDEUN_KITCHEN_SPACE_ID,
+      host_character_id: NEIGHBOR_CHARACTER_ID,
+      title: "해든 마을 저녁 함께 식사",
+      starts_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+      capacity: 4,
+      participants: [
+        { character_id: NEIGHBOR_CHARACTER_ID, state: "joined" },
+        { character_id: DEMO_CHARACTER_ID, state: "invited" },
+      ],
+    });
+
+    // Test coupon offer per docs/api-contract.yaml defaults (2000 redeemable coins, 1000 KRW)
+    this.couponOffers = [
+      {
+        id: "80000000-0000-4000-8000-000000000001",
+        title: "버거 골목 1,000원 테스트 쿠폰",
+        face_value_krw: 1000,
+        price: { asset: "COIN", quantity: 2000 },
+        price_version: 1,
+        available_now: 0,
+        expires_at: null,
+      },
+    ];
+  }
+
+  async getWallet(): Promise<Wallet> {
+    const coinBalances = Array.from(this.balances.values()).filter(
+      (b) => b.kind === "coin"
+    );
+    return this.clone({
+      balances: coinBalances,
+      cursor: String(this.cursorSeq),
+    });
+  }
+
+  async listWalletEntries(
+    _cursor?: string,
+    limit = 30
+  ): Promise<LedgerEntryPage> {
+    return this.clone({
+      items: this.ledger.slice(0, limit),
+      next_cursor: null,
+    });
+  }
+
+  async createEvidenceUpload(
+    body: EvidenceUploadRequest,
+    opts?: WriteOptions
+  ): Promise<EvidenceUploadResponse> {
+    return this.withIdempotency("createEvidenceUpload", body, opts, () => {
+      const ref = `ev_${createIdempotencyKey()}`;
+      return {
+        evidence_ref: ref,
+        upload_url: `https://mock.local/upload/${ref}`,
+        expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      };
+    });
+  }
+
+  async createClaim(body: CreateClaim, opts?: WriteOptions): Promise<Claim> {
+    return this.withIdempotency("createClaim", body, opts, () => {
+      const journalId = createIdempotencyKey();
+      const coin = this.getOrCreateBalance("COIN", "coin");
+      const qty = body.action === "meal.burger" ? 120 : 80;
+      coin.total += qty;
+      coin.redeemable += qty;
+
+      this.addLedger({
+        journal_id: journalId,
+        kind: "reward",
+        asset: "COIN",
+        quantity: qty,
+        direction: "in",
+        redeemable_part: qty,
+      });
+
+      const claim: Claim = {
+        id: createIdempotencyKey(),
+        status: "approved",
+        action: body.action,
+        accepted_at: new Date().toISOString(),
+        awarded: [{ asset: "COIN", quantity: qty }],
+        effect_ids: [],
+        zero_reason: null,
+        rules_version: 1,
+      };
+      this.claims.unshift(claim);
+      return claim;
+    });
+  }
+
+  async listClaims(_cursor?: string, limit = 30): Promise<ClaimPage> {
+    return this.clone({
+      items: this.claims.slice(0, limit),
+      next_cursor: null,
+    });
+  }
+
+  async getClaim(claimId: string): Promise<Claim> {
+    const found = this.claims.find((c) => c.id === claimId);
+    if (!found) {
+      throw new ApiClientError(404, {
+        code: "not_found",
+        message: "해당 영수증/행동 클레임을 찾을 수 없습니다.",
+      });
+    }
+    return this.clone(found);
+  }
+
+  async createOrder(body: CreateOrder, opts?: WriteOptions): Promise<Order> {
+    return this.withIdempotency("createOrder", body, opts, () => {
+      if (body.reward.quantity <= 0 || body.target.quantity <= 0) {
+        throw new ApiClientError(422, {
+          code: "invalid_quantity",
+          message: "수량과 보상은 1 이상이어야 합니다.",
+        });
+      }
+
+      const coin = this.getOrCreateBalance(body.reward.asset, "coin");
+      if (coin.total < body.reward.quantity) {
+        throw new ApiClientError(422, {
+          code: "insufficient_balance",
+          message: `에스크로 예치 코인이 부족합니다. (보유: ${coin.total}, 필요: ${body.reward.quantity})`,
+        });
+      }
+
+      const journalId = createIdempotencyKey();
+      coin.total -= body.reward.quantity;
+      // Preserve invariant redeemable <= total
+      if (coin.redeemable > coin.total) {
+        coin.redeemable = coin.total;
+      }
+      coin.escrowed += body.reward.quantity;
+
+      this.addLedger({
+        journal_id: journalId,
+        kind: "escrow",
+        asset: body.reward.asset,
+        quantity: body.reward.quantity,
+        direction: "out",
+      });
+
+      const order: Order = {
+        id: createIdempotencyKey(),
+        status: "opened",
+        requester_character_id: this.currentCharacterId,
+        worker_character_id: null,
+        space_id: body.space_id,
+        action_key: body.action_key,
+        target: body.target,
+        reward: body.reward,
+        escrowed: body.reward.quantity,
+        fee_bps: ORDER_FEE_BPS,
+        expires_at: body.expires_at,
+        note: body.note,
+      };
+      this.orders.set(order.id, order);
+      return order;
+    });
+  }
+
+  async listOrders(params?: ListOrdersParams): Promise<OrderPage> {
+    let items = Array.from(this.orders.values());
+    if (params?.status) {
+      items = items.filter((o) => o.status === params.status);
+    }
+    if (params?.mine) {
+      items = items.filter(
+        (o) =>
+          o.requester_character_id === this.currentCharacterId ||
+          o.worker_character_id === this.currentCharacterId
+      );
+    }
+    items = items.reverse();
+    if (params?.limit) {
+      items = items.slice(0, params.limit);
+    }
+    return this.clone({ items, next_cursor: null });
+  }
+
+  async getOrder(orderId: string): Promise<Order> {
+    const order = this.orders.get(orderId);
+    if (!order) {
+      throw new ApiClientError(404, {
+        code: "not_found",
+        message: "의뢰를 찾을 수 없습니다.",
+      });
+    }
+    return this.clone(order);
+  }
+
+  async acceptOrder(orderId: string, opts?: WriteOptions): Promise<Order> {
+    return this.withIdempotency("acceptOrder", { orderId }, opts, () => {
+      const order = this.orders.get(orderId);
+      if (!order) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "의뢰를 찾을 수 없습니다.",
+        });
+      }
+      if (order.status !== "opened") {
+        throw new ApiClientError(409, {
+          code: "order_already_accepted",
+          message: "이미 수락되었거나 종료된 의뢰입니다.",
+        });
+      }
+      order.status = "accepted";
+      order.worker_character_id = this.currentCharacterId;
+      return order;
+    });
+  }
+
+  async deliverOrder(
+    orderId: string,
+    body: DeliverOrderRequest,
+    opts?: WriteOptions
+  ): Promise<Delivery> {
+    return this.withIdempotency(
+      "deliverOrder",
+      { orderId, ...body },
+      opts,
+      () => {
+        const order = this.orders.get(orderId);
+        if (!order) {
+          throw new ApiClientError(404, {
+            code: "not_found",
+            message: "의뢰를 찾을 수 없습니다.",
+          });
+        }
+        if (order.status !== "accepted") {
+          throw new ApiClientError(409, {
+            code: "order_not_accepted",
+            message: "수락된 상태의 의뢰만 납품할 수 있습니다.",
+          });
+        }
+        if (order.worker_character_id !== this.currentCharacterId) {
+          throw new ApiClientError(403, {
+            code: "not_permitted",
+            message: "본인이 수락한 의뢰만 납품할 수 있습니다.",
+          });
+        }
+
+        const run = this.actionRuns.get(body.action_run_id);
+        if (!run || run.status !== "completed") {
+          throw new ApiClientError(422, {
+            code: "invalid_action_run",
+            message: "유효한 제작 실행 기록(action_run_id)이 필요합니다.",
+          });
+        }
+        if (this.usedActionRunIds.has(run.id)) {
+          throw new ApiClientError(409, {
+            code: "action_run_already_used",
+            message: "이미 다른 의뢰 납품에 사용된 제작 기록입니다.",
+          });
+        }
+        const producedMatch = run.produced.find(
+          (p) =>
+            p.asset === order.target.asset &&
+            p.quantity >= order.target.quantity
+        );
+        if (!producedMatch) {
+          throw new ApiClientError(422, {
+            code: "order_target_mismatch",
+            message: `의뢰 대상(${order.target.asset})과 제작 결과물이 일치하지 않습니다.`,
+          });
+        }
+
+        const journalId = createIdempotencyKey();
+
+        // Transfer delivered item from worker inventory to requester (if requester is not self)
+        if (order.requester_character_id !== this.currentCharacterId) {
+          this.adjustItem(
+            order.target.asset,
+            -order.target.quantity,
+            journalId
+          );
+        }
+
+        // Atomic escrow settlement: worker payout + protocol fee
+        const feeQty = Math.floor((order.reward.quantity * order.fee_bps) / 10000);
+        const payoutQty = order.reward.quantity - feeQty;
+
+        const coin = this.getOrCreateBalance(order.reward.asset, "coin");
+        if (order.requester_character_id === this.currentCharacterId) {
+          coin.escrowed = Math.max(0, coin.escrowed - order.reward.quantity);
+        }
+        coin.total += payoutQty;
+        // Order payouts from coin escrow settle into spendable balance (redeemable capped at total)
+        this.addLedger({
+          journal_id: journalId,
+          kind: "settlement",
+          asset: order.reward.asset,
+          quantity: payoutQty,
+          direction: "in",
+        });
+
+        this.usedActionRunIds.add(run.id);
+        order.status = "fulfilled";
+        order.escrowed = 0;
+
+        return {
+          order,
+          settlement: {
+            journal_id: journalId,
+            worker_payout: { asset: order.reward.asset, quantity: payoutQty },
+            fee: { asset: order.reward.asset, quantity: feeQty },
+            item_delivered: { ...order.target },
+          },
+        };
+      }
+    );
+  }
+
+  async cancelOrder(orderId: string, opts?: WriteOptions): Promise<Order> {
+    return this.withIdempotency("cancelOrder", { orderId }, opts, () => {
+      const order = this.orders.get(orderId);
+      if (!order) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "의뢰를 찾을 수 없습니다.",
+        });
+      }
+      if (order.requester_character_id !== this.currentCharacterId) {
+        throw new ApiClientError(403, {
+          code: "not_permitted",
+          message: "본인이 등록한 의뢰만 취소할 수 있습니다.",
+        });
+      }
+      if (order.status !== "opened") {
+        throw new ApiClientError(409, {
+          code: "order_already_accepted",
+          message: "대기 중(opened) 상태의 의뢰만 취소할 수 있습니다.",
+        });
+      }
+
+      const journalId = createIdempotencyKey();
+      const refund = order.escrowed ?? order.reward.quantity;
+      const coin = this.getOrCreateBalance(order.reward.asset, "coin");
+      coin.escrowed = Math.max(0, coin.escrowed - refund);
+      coin.total += refund;
+
+      this.addLedger({
+        journal_id: journalId,
+        kind: "reversal",
+        asset: order.reward.asset,
+        quantity: refund,
+        direction: "in",
+      });
+
+      order.status = "cancelled";
+      order.escrowed = 0;
+      return order;
+    });
+  }
+
+  async listActionDefs(spaceId?: string): Promise<{ items: ActionDef[] }> {
+    if (!spaceId) {
+      return this.clone({ items: this.actionDefs });
+    }
+    const space = this.spaces.get(spaceId);
+    if (!space) {
+      return { items: [] };
+    }
+    const facilities = new Set(
+      space.placements
+        .map((p) => p.facility_kind)
+        .filter((f): f is string => Boolean(f))
+    );
+    const filtered = this.actionDefs.filter(
+      (def) => !def.requires.facility || facilities.has(def.requires.facility)
+    );
+    return this.clone({ items: filtered });
+  }
+
+  async runAction(body: RunAction, opts?: WriteOptions): Promise<ActionRun> {
+    return this.withIdempotency("runAction", body, opts, () => {
+      const def = this.actionDefs.find((d) => d.key === body.action_key);
+      if (!def) {
+        throw new ApiClientError(422, {
+          code: "unknown_action",
+          message: `정의되지 않은 행동(${body.action_key})입니다.`,
+        });
+      }
+
+      const space = this.spaces.get(body.space_id);
+      if (!space) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "공간을 찾을 수 없습니다.",
+        });
+      }
+
+      if (def.requires.facility) {
+        const hasFacility = space.placements.some(
+          (p) => p.facility_kind === def.requires.facility
+        );
+        if (!hasFacility) {
+          throw new ApiClientError(409, {
+            code: "missing_facility",
+            message: `이 공간에 필요한 시설(${def.requires.facility})이 배치되어 있지 않습니다.`,
+          });
+        }
+      }
+
+      const journalId = createIdempotencyKey();
+
+      // Validate consumables before mutating
+      for (const req of def.consumes) {
+        const bal = this.getOrCreateBalance(req.asset, "item");
+        if (bal.total < req.quantity) {
+          throw new ApiClientError(422, {
+            code: "insufficient_balance",
+            message: `재료(${req.asset})가 부족합니다. (보유: ${bal.total}, 필요: ${req.quantity})`,
+          });
+        }
+      }
+
+      for (const req of def.consumes) {
+        this.adjustItem(req.asset, -req.quantity, journalId);
+      }
+      for (const prod of def.produces) {
+        this.adjustItem(prod.asset, prod.quantity, journalId);
+      }
+
+      const effectsUsed: string[] = [];
+      const effectsCreated: Effect[] = [];
+      let xpMultiplier = 1;
+
+      // Consume 1 use from the front-most active xp_boost effect on crafting actions
+      if (body.action_key !== "meal.eat" && this.effects.length > 0) {
+        const active = this.effects[0];
+        xpMultiplier = active.multiplier;
+        active.remaining_uses -= 1;
+        effectsUsed.push(active.id);
+        if (active.remaining_uses <= 0) {
+          this.effects.shift();
+          this.effects.forEach((ef, idx) => {
+            ef.queued_position = idx;
+          });
+        }
+      }
+
+      // Eating a meal grants an xp_boost growth effect
+      if (def.grants_effect) {
+        const isSharedMeal = Boolean(body.gathering_id);
+        const newEffect: Effect = {
+          id: createIdempotencyKey(),
+          kind: "xp_boost",
+          multiplier: isSharedMeal ? 1.5 : 1.25,
+          remaining_uses: isSharedMeal ? 3 : 2,
+          source_asset: def.consumes[0]?.asset ?? "ITEM_MEAL_BURGER",
+          queued_position: this.effects.length,
+        };
+        this.effects.push(newEffect);
+        effectsCreated.push(newEffect);
+      }
+
+      const baseXp = def.base_xp ?? 20;
+      const skillName =
+        body.action_key === "craft.table" ? "carpentry" : "dining";
+      const xpAmount = Math.round(baseXp * xpMultiplier);
+
+      const run: ActionRun = {
+        id: createIdempotencyKey(),
+        status: "completed",
+        action_key: body.action_key,
+        consumed: this.clone(def.consumes),
+        produced: this.clone(def.produces),
+        xp: [{ skill: skillName, amount: xpAmount, multiplier: xpMultiplier }],
+        effects_created: effectsCreated,
+        effects_used: effectsUsed,
+        journal_id: journalId,
+      };
+      this.actionRuns.set(run.id, run);
+      return run;
+    });
+  }
+
+  async getInventory(): Promise<{ items: Quantity[] }> {
+    const items: Quantity[] = [];
+    for (const bal of this.balances.values()) {
+      if (bal.kind === "item" && bal.total > 0) {
+        items.push({ asset: bal.asset, quantity: bal.total });
+      }
+    }
+    return this.clone({ items });
+  }
+
+  async listEffects(): Promise<{ items: Effect[] }> {
+    return this.clone({ items: this.effects });
+  }
+
+  async getSpace(spaceId: string): Promise<Space> {
+    const space = this.spaces.get(spaceId);
+    if (!space) {
+      throw new ApiClientError(404, {
+        code: "not_found",
+        message: "공간을 찾을 수 없습니다.",
+      });
+    }
+    return this.clone(space);
+  }
+
+  async placeItem(
+    spaceId: string,
+    body: PlaceItemRequest,
+    opts?: WriteOptions
+  ): Promise<Placement> {
+    return this.withIdempotency(
+      "placeItem",
+      { spaceId, ...body },
+      opts,
+      () => {
+        const space = this.spaces.get(spaceId);
+        if (!space) {
+          throw new ApiClientError(404, {
+            code: "not_found",
+            message: "공간을 찾을 수 없습니다.",
+          });
+        }
+        if (!space.permissions.includes("place")) {
+          throw new ApiClientError(403, {
+            code: "not_permitted",
+            message: "이 공간에 가구를 배치할 권한이 없습니다.",
+          });
+        }
+        const occupied = space.placements.some(
+          (p) => p.tile.x === body.tile.x && p.tile.y === body.tile.y
+        );
+        if (occupied) {
+          throw new ApiClientError(409, {
+            code: "tile_occupied",
+            message: `타일 (${body.tile.x}, ${body.tile.y})에는 이미 가구가 배치되어 있습니다.`,
+          });
+        }
+
+        const journalId = createIdempotencyKey();
+        this.adjustItem(body.asset, -1, journalId);
+
+        const placement: Placement = {
+          id: createIdempotencyKey(),
+          asset: body.asset,
+          facility_kind: body.asset === "ITEM_TABLE" ? "table" : null,
+          tile: { ...body.tile, rotation: body.tile.rotation ?? 0 },
+          owner_character_id: this.currentCharacterId,
+        };
+        space.placements.push(placement);
+        return placement;
+      }
+    );
+  }
+
+  async createGathering(
+    body: CreateGatheringRequest,
+    opts?: WriteOptions
+  ): Promise<Gathering> {
+    return this.withIdempotency("createGathering", body, opts, () => {
+      const space = this.spaces.get(body.space_id);
+      if (!space) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "모임을 열 공간을 찾을 수 없습니다.",
+        });
+      }
+      if (!space.permissions.includes("host")) {
+        throw new ApiClientError(403, {
+          code: "not_permitted",
+          message: "이 공간에서 모임을 주최할 권한이 없습니다.",
+        });
+      }
+      const hasTable = space.placements.some(
+        (p) => p.facility_kind === "table"
+      );
+      if (!hasTable) {
+        throw new ApiClientError(409, {
+          code: "missing_facility",
+          message: "함께 식사 모임을 열려면 먼저 식탁을 배치해야 합니다.",
+        });
+      }
+
+      const gathering: Gathering = {
+        id: createIdempotencyKey(),
+        space_id: body.space_id,
+        host_character_id: this.currentCharacterId,
+        title: body.title.trim() || "해든 마을 함께 식사",
+        starts_at: body.starts_at,
+        capacity: Math.max(2, Math.min(12, body.capacity)),
+        participants: [
+          { character_id: this.currentCharacterId, state: "joined" },
+          ...(body.invitee_character_ids ?? []).map((id) => ({
+            character_id: id,
+            state: "invited" as const,
+          })),
+        ],
+      };
+      this.gatherings.set(gathering.id, gathering);
+      return gathering;
+    });
+  }
+
+  async joinGathering(
+    gatheringId: string,
+    opts?: WriteOptions
+  ): Promise<Gathering> {
+    return this.withIdempotency("joinGathering", { gatheringId }, opts, () => {
+      const gathering = this.gatherings.get(gatheringId);
+      if (!gathering) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "모임을 찾을 수 없습니다.",
+        });
+      }
+
+      const existing = gathering.participants.find(
+        (p) => p.character_id === this.currentCharacterId
+      );
+      if (existing?.state === "joined") {
+        throw new ApiClientError(409, {
+          code: "already_joined",
+          message: "이미 참여 중인 식사 모임입니다.",
+        });
+      }
+
+      const joinedCount = gathering.participants.filter(
+        (p) => p.state === "joined"
+      ).length;
+      if (joinedCount >= gathering.capacity) {
+        throw new ApiClientError(409, {
+          code: "gathering_full",
+          message: "모임 정원이 가득 찼습니다.",
+        });
+      }
+
+      if (existing) {
+        existing.state = "joined";
+      } else {
+        gathering.participants.push({
+          character_id: this.currentCharacterId,
+          state: "joined",
+        });
+      }
+
+      return gathering;
+    });
+  }
+
+  async listCouponOffers(): Promise<{ items: CouponOffer[] }> {
+    const coin = this.getOrCreateBalance("COIN", "coin");
+    const offers = this.couponOffers.map((offer) => ({
+      ...offer,
+      available_now: Math.floor(coin.redeemable / offer.price.quantity),
+    }));
+    return this.clone({ items: offers });
+  }
+
+  async createRedemption(
+    body: { offer_id: string; price_version: number },
+    opts?: WriteOptions
+  ): Promise<Redemption> {
+    return this.withIdempotency("createRedemption", body, opts, () => {
+      const offer = this.couponOffers.find((o) => o.id === body.offer_id);
+      if (!offer) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "쿠폰 상품을 찾을 수 없습니다.",
+        });
+      }
+      if (offer.price_version !== body.price_version) {
+        throw new ApiClientError(409, {
+          code: "price_version_conflict",
+          message: "쿠폰 가격 버전이 변경되었습니다.",
+        });
+      }
+      const coin = this.getOrCreateBalance("COIN", "coin");
+      if (coin.redeemable < offer.price.quantity) {
+        throw new ApiClientError(422, {
+          code: "insufficient_balance",
+          message: "쿠폰 교환 가능 코인이 부족합니다.",
+        });
+      }
+
+      const journalId = createIdempotencyKey();
+      coin.total -= offer.price.quantity;
+      coin.redeemable -= offer.price.quantity;
+      this.addLedger({
+        journal_id: journalId,
+        kind: "exchange",
+        asset: "COIN",
+        quantity: offer.price.quantity,
+        direction: "out",
+        redeemable_part: offer.price.quantity,
+      });
+
+      const redemption: Redemption = {
+        id: createIdempotencyKey(),
+        offer_id: offer.id,
+        status: "issued",
+        code: `RLW-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      };
+      this.redemptions.set(redemption.id, redemption);
+      return redemption;
+    });
+  }
+
+  async getRedemption(redemptionId: string): Promise<Redemption> {
+    const found = this.redemptions.get(redemptionId);
+    if (!found) {
+      throw new ApiClientError(404, {
+        code: "not_found",
+        message: "쿠폰 교환 내역을 찾을 수 없습니다.",
+      });
+    }
+    return this.clone(found);
+  }
+
+  async createSimulatedClaim(
+    body: CreateSimulatedClaimRequest,
+    opts?: WriteOptions
+  ): Promise<Claim> {
+    return this.withIdempotency("createSimulatedClaim", body, opts, () => {
+      const purchasedMs = Date.parse(body.purchased_at);
+      if (Number.isNaN(purchasedMs) || purchasedMs > Date.now() + 60_000) {
+        throw new ApiClientError(422, {
+          code: "invalid_evidence_time",
+          message: "구매 시각이 유효하지 않거나 미래 시각입니다.",
+        });
+      }
+
+      const txKey = `${body.merchant_id}:${body.transaction_id}`;
+      if (this.usedTransactions.has(txKey)) {
+        throw new ApiClientError(409, {
+          code: "evidence_already_used",
+          message: "이미 보상이 지급된 영수증 거래번호(transaction_id)입니다.",
+        });
+      }
+      this.usedTransactions.add(txKey);
+
+      const journalId = createIdempotencyKey();
+      // Per docs/api-contract.yaml: SIM_COIN is non-redeemable; meal.burger = 120
+      const simCoin = this.getOrCreateBalance("SIM_COIN", "coin");
+      simCoin.total += 120;
+      this.addLedger({
+        journal_id: journalId,
+        kind: "reward",
+        asset: "SIM_COIN",
+        quantity: 120,
+        direction: "in",
+        redeemable_part: 0,
+      });
+
+      this.adjustItem("ITEM_MEAL_BURGER", 1, journalId);
+
+      const claim: Claim = {
+        id: createIdempotencyKey(),
+        status: "approved",
+        action: "meal.burger",
+        accepted_at: new Date().toISOString(),
+        awarded: [
+          { asset: "SIM_COIN", quantity: 120 },
+          { asset: "ITEM_MEAL_BURGER", quantity: 1 },
+        ],
+        effect_ids: [],
+        zero_reason: null,
+        rules_version: 1,
+      };
+      this.claims.unshift(claim);
+      return claim;
+    });
+  }
+}

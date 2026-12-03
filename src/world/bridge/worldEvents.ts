@@ -1,4 +1,4 @@
-import type { MapId } from "../maps/types";
+import type { MapId, PropKind } from "../maps/types";
 
 export interface WorldTelemetry {
   mapId: MapId;
@@ -19,6 +19,13 @@ export interface WorldTelemetry {
   hoveredLabel: string | null;
 }
 
+export interface WorldInteractionEvent {
+  mapId: MapId;
+  propId: string;
+  propKind: PropKind;
+  label: string;
+}
+
 export type WorldCommand =
   | { type: "zoom"; delta: number }
   | { type: "resetCamera" }
@@ -27,10 +34,12 @@ export type WorldCommand =
 
 type TelemetryListener = (telemetry: WorldTelemetry) => void;
 type CommandListener = (command: WorldCommand) => void;
+type InteractionListener = (event: WorldInteractionEvent) => void;
 
 export class WorldEventBridge {
   private telemetryListeners = new Set<TelemetryListener>();
   private commandListeners = new Set<CommandListener>();
+  private interactionListeners = new Set<InteractionListener>();
 
   onTelemetry(listener: TelemetryListener): () => void {
     this.telemetryListeners.add(listener);
@@ -51,6 +60,17 @@ export class WorldEventBridge {
   sendCommand(command: WorldCommand): void {
     for (const listener of this.commandListeners) {
       listener(command);
+    }
+  }
+
+  onInteraction(listener: InteractionListener): () => void {
+    this.interactionListeners.add(listener);
+    return () => this.interactionListeners.delete(listener);
+  }
+
+  emitInteraction(event: WorldInteractionEvent): void {
+    for (const listener of this.interactionListeners) {
+      listener(event);
     }
   }
 }
