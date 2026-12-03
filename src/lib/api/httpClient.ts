@@ -400,6 +400,79 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     return page.home.id;
   }
 
+  listListings(
+    status?: import("./types").ListingStatus
+  ): Promise<{ items: import("./types").MarketListing[] }> {
+    return this.request<{ items: import("./types").MarketListing[] }>(
+      "GET",
+      "/v1/listings",
+      { query: { status } }
+    );
+  }
+
+  createListing(
+    body: import("./types").CreateListingRequest,
+    opts?: WriteOptions
+  ): Promise<import("./types").MarketListing> {
+    return this.request<import("./types").MarketListing>(
+      "POST",
+      "/v1/listings",
+      { body, writeOptions: opts }
+    );
+  }
+
+  buyListing(
+    listingId: string,
+    opts?: WriteOptions
+  ): Promise<import("./types").ListingPurchaseResult> {
+    return this.request<import("./types").ListingPurchaseResult>(
+      "POST",
+      `/v1/listings/${listingId}/buy`,
+      { body: {}, writeOptions: opts }
+    );
+  }
+
+  cancelListing(
+    listingId: string,
+    opts?: WriteOptions
+  ): Promise<import("./types").MarketListing> {
+    return this.request<import("./types").MarketListing>(
+      "POST",
+      `/v1/listings/${listingId}/cancel`,
+      { body: {}, writeOptions: opts }
+    );
+  }
+
+  listHomeDirectory(): Promise<{
+    items: import("./types").HomeDirectoryEntry[];
+  }> {
+    return this.request<{ items: import("./types").HomeDirectoryEntry[] }>(
+      "GET",
+      "/v1/homes/directory"
+    );
+  }
+
+  listGuestbook(
+    spaceId: string
+  ): Promise<{ items: import("./types").GuestbookEntry[] }> {
+    return this.request<{ items: import("./types").GuestbookEntry[] }>(
+      "GET",
+      `/v1/spaces/${spaceId}/guestbook`
+    );
+  }
+
+  writeGuestbook(
+    spaceId: string,
+    body: { message: string },
+    opts?: WriteOptions
+  ): Promise<import("./types").GuestbookEntry> {
+    return this.request<import("./types").GuestbookEntry>(
+      "POST",
+      `/v1/spaces/${spaceId}/guestbook`,
+      { body, writeOptions: opts }
+    );
+  }
+
   createSimulatedClaim(
     body: CreateSimulatedClaimRequest,
     opts?: WriteOptions

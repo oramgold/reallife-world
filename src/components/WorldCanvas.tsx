@@ -36,8 +36,10 @@ import type { OutdoorZoneId } from "@/world/maps/villageMap";
 import { ActivityModal, type ActivityTab } from "./ActivityModal";
 import { AuthLoginModal } from "./AuthLoginModal";
 import { CouponModal } from "./CouponModal";
+import { FleaMarketModal } from "./FleaMarketModal";
 import { GatherWoodModal } from "./GatherWoodModal";
 import { KitchenDiningModal } from "./KitchenDiningModal";
+import { NeighborVisitsModal } from "./NeighborVisitsModal";
 import { OrderBoardModal } from "./OrderBoardModal";
 import { PetModal } from "./PetModal";
 import { ProfileModal } from "./ProfileModal";
@@ -137,6 +139,7 @@ export function WorldCanvas() {
   const [celebrationToast, setCelebrationToast] = useState<string | null>(null);
 
   const [activeModal, setActiveModal] = useState<ActiveModalKind>(null);
+  const [guestbookSpaceId, setGuestbookSpaceId] = useState<string | null>(null);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
   const [gatherings, setGatherings] = useState<Gathering[]>([]);
@@ -485,14 +488,30 @@ export function WorldCanvas() {
             </div>
           </div>
           {isInterior && (
-            <button
-              type="button"
-              disabled={telemetry.isTransitioning}
-              onClick={() => bridgeRef.current?.sendCommand({ type: "exitRoom" })}
-              className="rounded-lg bg-[#e35d49] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#c94735] disabled:opacity-50"
-            >
-              야외로
-            </button>
+            <div className="flex items-center gap-1">
+              {telemetry.activeInteriorSpaceId &&
+                (telemetry.locationId === "interior_my_home" ||
+                  telemetry.locationId === "interior_neighbor_house") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGuestbookSpaceId(telemetry.activeInteriorSpaceId ?? null);
+                      setActiveModal("neighbor-visits");
+                    }}
+                    className="rounded-lg bg-[#529b79] px-2 py-1 text-[11px] font-bold text-white hover:bg-[#418464]"
+                  >
+                    📖 방명록
+                  </button>
+                )}
+              <button
+                type="button"
+                disabled={telemetry.isTransitioning}
+                onClick={() => bridgeRef.current?.sendCommand({ type: "exitRoom" })}
+                className="rounded-lg bg-[#e35d49] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#c94735] disabled:opacity-50"
+              >
+                야외로
+              </button>
+            </div>
           )}
         </div>
 
@@ -851,6 +870,66 @@ export function WorldCanvas() {
           wallet={wallet}
           onStateChanged={refreshPlayerState}
           onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "flea-market" && (
+        <FleaMarketModal
+          api={api}
+          inventory={inventory}
+          onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "neighbor-visits" && (
+        <NeighborVisitsModal
+          api={api}
+          initialGuestbookSpaceId={guestbookSpaceId}
+          onVisitHome={(target) => {
+            setActiveModal(null);
+            setGuestbookSpaceId(null);
+            if (isInterior) {
+              bridgeRef.current?.sendCommand({ type: "exitRoom" });
+              window.setTimeout(() => {
+                bridgeRef.current?.sendCommand(
+                  target.is_mine
+                    ? { type: "enterRoom", roomId: "interior_my_home" }
+                    : {
+                        type: "enterRoom",
+                        roomId: "interior_neighbor_house",
+                        visitTarget: {
+                          spaceId: target.space_id,
+                          ownerName: target.owner_name,
+                          title: target.title,
+                          width: target.width,
+                          height: target.height,
+                        },
+                      }
+                );
+              }, 260);
+            } else {
+              bridgeRef.current?.sendCommand(
+                target.is_mine
+                  ? { type: "enterRoom", roomId: "interior_my_home" }
+                  : {
+                      type: "enterRoom",
+                      roomId: "interior_neighbor_house",
+                      visitTarget: {
+                        spaceId: target.space_id,
+                        ownerName: target.owner_name,
+                        title: target.title,
+                        width: target.width,
+                        height: target.height,
+                      },
+                    }
+              );
+            }
+          }}
+          onClose={() => {
+            setGuestbookSpaceId(null);
+            setActiveModal(null);
+          }}
         />
       )}
 

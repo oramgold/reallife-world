@@ -46,6 +46,7 @@ import {
   type CouponOffer,
   type CreateClaim,
   type CreateGatheringRequest,
+  type CreateListingRequest,
   type CreateOrder,
   type CreateSimulatedClaimRequest,
   type DeliverOrderRequest,
@@ -56,9 +57,14 @@ import {
   type FestivalProgress,
   type Gathering,
   type GrowthHome,
+  type GuestbookEntry,
+  type HomeDirectoryEntry,
   type LedgerEntry,
   type LedgerEntryPage,
+  type ListingPurchaseResult,
+  type ListingStatus,
   type ListOrdersParams,
+  type MarketListing,
   type Order,
   type OrderPage,
   type Pet,
@@ -79,6 +85,7 @@ import {
 } from "./types";
 
 const ORDER_FEE_BPS = 2000; // 20% default per docs/api-contract.yaml
+const FLEA_MARKET_FEE_BPS = 1000; // 10% flea market listing fee
 
 interface IdempotencyRecord {
   fingerprint: string;
@@ -114,7 +121,7 @@ export interface MockAdapterOptions {
 
 /**
  * In-memory mock adapter implementing the exact /v1 ReallifeApiClient contract
- * from docs/api-contract.yaml and synchronized 1:1 with backend 0003..0007 SQL.
+ * from docs/api-contract.yaml and synchronized 1:1 with backend 0003..0008 SQL.
  */
 export class InMemoryMockApiAdapter implements ReallifeApiClient {
   readonly mode = "mock" as const;
@@ -152,6 +159,19 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
   private actionCooldowns = new Map<string, number>(); // actionKey -> lastRunMs
   private actionRunHistory: Array<{ key: string; atMs: number }> = [];
 
+  /** PR #15 (0008 planned): Flea Market listings & Neighbor Home Directory / Guestbook */
+  private listings = new Map<string, MarketListing>();
+  private guestbookBySpace = new Map<string, GuestbookEntry[]>();
+  private neighborHomesMeta: Array<{
+    space_id: string;
+    owner_character_id: string;
+    owner_name: string;
+    title: string;
+    tier: number;
+    width: number;
+    height: number;
+  }> = [];
+
   /** gather.wood cooldown & daily cap tracking (0004_review_limits.sql) */
   private lastGatherWoodAtMs: number | null = null;
   private gatherWoodCoinsByKstDay = new Map<string, number>();
@@ -169,6 +189,7 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
     this.myHomeSpaceId = createIdempotencyKey();
     this.seedInitialState();
     this.seedQuests();
+    this.seedFleaMarketAndHomes();
   }
 
   async resolveMyHomeSpaceId(): Promise<string> {
@@ -2489,5 +2510,435 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       this.homeTier = nextTier;
       return this.toGrowthHomeDto();
     });
+  }
+
+  private seedFleaMarketAndHomes(): void {
+    const nowIso = new Date(this.now()).toISOString();
+    const minsuCharId = "40000000-0000-4000-8000-000000000003";
+    const jiaCharId = "40000000-0000-4000-8000-000000000004";
+    const minsuHomeId = "00000000-0000-4000-8000-000000000401";
+    const jiaHomeId = "00000000-0000-4000-8000-000000000402";
+
+    // Seed neighbor Flea Market listings
+    const seededListings: MarketListing[] = [
+      {
+        id: "80000000-0000-4000-8000-000000000001",
+        seller_character_id: NEIGHBOR_CHARACTER_ID,
+        seller_name: "이웃 수진",
+        space_id: MARKET_STALL_SPACE_ID,
+        item: { asset: "ITEM_SOFA", quantity: 1 },
+        price: { asset: "COIN", quantity: 180 },
+        fee_bps: FLEA_MARKET_FEE_BPS,
+        status: "active",
+        note: "해든 목공방에서 갓 만든 폭신한 패브릭 소파예요!",
+        created_at: nowIso,
+      },
+      {
+        id: "80000000-0000-4000-8000-000000000002",
+        seller_character_id: minsuCharId,
+        seller_name: "목수 민수",
+        space_id: MARKET_STALL_SPACE_ID,
+        item: { asset: "ITEM_BOOKSHELF", quantity: 1 },
+        price: { asset: "COIN", quantity: 140 },
+        fee_bps: FLEA_MARKET_FEE_BPS,
+        status: "active",
+        note: "원목 책장 · 마이홈 서재 꾸미기 추천",
+        created_at: nowIso,
+      },
+      {
+        id: "80000000-0000-4000-8000-000000000003",
+        seller_character_id: jiaCharId,
+        seller_name: "제빵사 지아",
+        space_id: MARKET_STALL_SPACE_ID,
+        item: { asset: "ITEM_BREAD", quantity: 2 },
+        price: { asset: "COIN", quantity: 60 },
+        fee_bps: FLEA_MARKET_FEE_BPS,
+        status: "active",
+        note: "아침에 구운 따끈한 빵 2개 세트 (XP ×2 버프)",
+        created_at: nowIso,
+      },
+      {
+        id: "80000000-0000-4000-8000-000000000004",
+        seller_character_id: NEIGHBOR_CHARACTER_ID,
+        seller_name: "이웃 수진",
+        space_id: MARKET_STALL_SPACE_ID,
+        item: { asset: "ITEM_MUSHROOM_SOUP", quantity: 1 },
+        price: { asset: "COIN", quantity: 80 },
+        fee_bps: FLEA_MARKET_FEE_BPS,
+        status: "active",
+        note: "솔숲 버섯으로 끓인 진한 수프",
+        created_at: nowIso,
+      },
+    ];
+    for (const l of seededListings) {
+      this.listings.set(l.id, l);
+    }
+
+    // Seed additional visitable neighbor homes
+    this.spaces.set(minsuHomeId, {
+      id: minsuHomeId,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "home",
+      name: "민수의 목공 아틀리에 하우스",
+      permissions: ["enter", "act"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000411",
+          asset: "ITEM_BENCH",
+          facility_kind: "workbench",
+          tile: { x: 2, y: 2, rotation: 0 },
+          owner_character_id: minsuCharId,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000412",
+          asset: "ITEM_BOOKSHELF",
+          facility_kind: "decor",
+          tile: { x: 5, y: 1, rotation: 0 },
+          owner_character_id: minsuCharId,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000413",
+          asset: "ITEM_SOFA",
+          facility_kind: "decor",
+          tile: { x: 10, y: 4, rotation: 0 },
+          owner_character_id: minsuCharId,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000414",
+          asset: "ITEM_TABLE",
+          facility_kind: "table",
+          tile: { x: 7, y: 6, rotation: 0 },
+          owner_character_id: minsuCharId,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000415",
+          asset: "ITEM_RUG",
+          facility_kind: "decor",
+          tile: { x: 6, y: 8, rotation: 0 },
+          owner_character_id: minsuCharId,
+        },
+      ],
+    });
+
+    this.spaces.set(jiaHomeId, {
+      id: jiaHomeId,
+      town_id: HAEDEUN_TOWN_ID,
+      kind: "home",
+      name: "지아의 햇살 카페 하우스",
+      permissions: ["enter", "act"],
+      placements: [
+        {
+          id: "60000000-0000-4000-8000-000000000421",
+          asset: "ITEM_STOVE",
+          facility_kind: "stove",
+          tile: { x: 2, y: 1, rotation: 0 },
+          owner_character_id: jiaCharId,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000422",
+          asset: "ITEM_TABLE",
+          facility_kind: "table",
+          tile: { x: 5, y: 4, rotation: 0 },
+          owner_character_id: jiaCharId,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000423",
+          asset: "ITEM_BED",
+          facility_kind: "decor",
+          tile: { x: 9, y: 2, rotation: 0 },
+          owner_character_id: jiaCharId,
+        },
+        {
+          id: "60000000-0000-4000-8000-000000000424",
+          asset: "ITEM_RUG",
+          facility_kind: "decor",
+          tile: { x: 4, y: 6, rotation: 0 },
+          owner_character_id: jiaCharId,
+        },
+      ],
+    });
+
+    this.neighborHomesMeta = [
+      {
+        space_id: NEIGHBOR_HOUSE_SPACE_ID,
+        owner_character_id: NEIGHBOR_CHARACTER_ID,
+        owner_name: "이웃 수진",
+        title: "수진의 아늑한 집",
+        tier: 1,
+        width: 12,
+        height: 10,
+      },
+      {
+        space_id: minsuHomeId,
+        owner_character_id: minsuCharId,
+        owner_name: "목수 민수",
+        title: "민수의 목공 아틀리에 하우스",
+        tier: 2,
+        width: 16,
+        height: 12,
+      },
+      {
+        space_id: jiaHomeId,
+        owner_character_id: jiaCharId,
+        owner_name: "제빵사 지아",
+        title: "지아의 햇살 카페 하우스",
+        tier: 1,
+        width: 12,
+        height: 10,
+      },
+    ];
+
+    this.guestbookBySpace.set(NEIGHBOR_HOUSE_SPACE_ID, [
+      {
+        id: "90000000-0000-4000-8000-000000000001",
+        space_id: NEIGHBOR_HOUSE_SPACE_ID,
+        author_character_id: jiaCharId,
+        author_name: "제빵사 지아",
+        message: "수진님 집 러그가 너무 포근해요! 다음에 빵 들고 놀러올게요 🥖",
+        created_at: nowIso,
+      },
+    ]);
+    this.guestbookBySpace.set(minsuHomeId, [
+      {
+        id: "90000000-0000-4000-8000-000000000002",
+        space_id: minsuHomeId,
+        author_character_id: NEIGHBOR_CHARACTER_ID,
+        author_name: "이웃 수진",
+        message: "2단계 확장 축하해요! 작업대랑 소파 배치가 멋지네요 👏",
+        created_at: nowIso,
+      },
+    ]);
+    this.guestbookBySpace.set(this.myHomeSpaceId, [
+      {
+        id: "90000000-0000-4000-8000-000000000003",
+        space_id: this.myHomeSpaceId,
+        author_character_id: NEIGHBOR_CHARACTER_ID,
+        author_name: "이웃 수진",
+        message: "해든 마을에 오신 걸 환영해요! 플리마켓에서도 자주 봬요 🏡",
+        created_at: nowIso,
+      },
+    ]);
+  }
+
+  async listListings(
+    status?: ListingStatus
+  ): Promise<{ items: MarketListing[] }> {
+    let items = Array.from(this.listings.values());
+    if (status) {
+      items = items.filter((l) => l.status === status);
+    }
+    return this.clone({ items: items.reverse() });
+  }
+
+  async createListing(
+    body: CreateListingRequest,
+    opts?: WriteOptions
+  ): Promise<MarketListing> {
+    return this.withIdempotency("createListing", body, opts, () => {
+      if (body.item.quantity < 1 || body.price.quantity < 1) {
+        throw new ApiClientError(422, {
+          code: "invalid_request",
+          message: "수량과 가격은 1 이상이어야 합니다.",
+        });
+      }
+      if (body.price.asset !== "COIN") {
+        throw new ApiClientError(422, {
+          code: "invalid_request",
+          message: "플리마켓 가격은 COIN으로만 설정할 수 있습니다.",
+        });
+      }
+      const itemBal = this.getOrCreateBalance(body.item.asset, "item");
+      if (itemBal.total < body.item.quantity) {
+        throw new ApiClientError(422, {
+          code: "insufficient_balance",
+          message: `진열할 아이템(${body.item.asset})이 부족합니다.`,
+        });
+      }
+
+      const journalId = createIdempotencyKey();
+      this.adjustItem(body.item.asset, -body.item.quantity, journalId);
+
+      const listing: MarketListing = {
+        id: createIdempotencyKey(),
+        seller_character_id: this.currentCharacterId,
+        seller_name: "나 (해든 주민)",
+        space_id: body.space_id,
+        item: { ...body.item },
+        price: { ...body.price },
+        fee_bps: FLEA_MARKET_FEE_BPS,
+        status: "active",
+        note: body.note?.trim() || undefined,
+        created_at: new Date(this.now()).toISOString(),
+      };
+      this.listings.set(listing.id, listing);
+      return listing;
+    });
+  }
+
+  async buyListing(
+    listingId: string,
+    opts?: WriteOptions
+  ): Promise<ListingPurchaseResult> {
+    return this.withIdempotency("buyListing", { listingId }, opts, () => {
+      const listing = this.listings.get(listingId);
+      if (!listing) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "플리마켓 매물을 찾을 수 없습니다.",
+        });
+      }
+      if (listing.status !== "active") {
+        throw new ApiClientError(409, {
+          code: "listing_not_active",
+          message: "이미 판매되었거나 취소된 매물입니다.",
+        });
+      }
+      if (listing.seller_character_id === this.currentCharacterId) {
+        throw new ApiClientError(409, {
+          code: "cannot_buy_own_listing",
+          message: "본인이 등록한 매물은 구매할 수 없습니다.",
+        });
+      }
+
+      const coin = this.getOrCreateBalance("COIN", "coin");
+      if (coin.total < listing.price.quantity) {
+        throw new ApiClientError(422, {
+          code: "insufficient_balance",
+          message: `코인이 부족합니다. (${listing.price.quantity} COIN 필요)`,
+        });
+      }
+
+      const journalId = createIdempotencyKey();
+      const feeQty = Math.floor(
+        (listing.price.quantity * listing.fee_bps) / 10000
+      );
+      const payoutQty = listing.price.quantity - feeQty;
+
+      coin.total -= listing.price.quantity;
+      if (coin.redeemable > coin.total) {
+        coin.redeemable = coin.total;
+      }
+      this.addLedger({
+        journal_id: journalId,
+        kind: "settlement",
+        asset: "COIN",
+        quantity: listing.price.quantity,
+        direction: "out",
+      });
+      this.adjustItem(listing.item.asset, listing.item.quantity, journalId);
+
+      listing.status = "sold";
+
+      return {
+        listing: this.clone(listing),
+        settlement: {
+          journal_id: journalId,
+          seller_payout: { asset: "COIN", quantity: payoutQty },
+          fee: { asset: "COIN", quantity: feeQty },
+          item_received: { ...listing.item },
+        },
+      };
+    });
+  }
+
+  async cancelListing(
+    listingId: string,
+    opts?: WriteOptions
+  ): Promise<MarketListing> {
+    return this.withIdempotency("cancelListing", { listingId }, opts, () => {
+      const listing = this.listings.get(listingId);
+      if (!listing) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "플리마켓 매물을 찾을 수 없습니다.",
+        });
+      }
+      if (listing.seller_character_id !== this.currentCharacterId) {
+        throw new ApiClientError(403, {
+          code: "not_permitted",
+          message: "본인이 등록한 매물만 취소할 수 있습니다.",
+        });
+      }
+      if (listing.status !== "active") {
+        throw new ApiClientError(409, {
+          code: "listing_not_active",
+          message: "이미 판매되었거나 취소된 매물입니다.",
+        });
+      }
+
+      const journalId = createIdempotencyKey();
+      this.adjustItem(listing.item.asset, listing.item.quantity, journalId);
+      listing.status = "cancelled";
+      return this.clone(listing);
+    });
+  }
+
+  async listHomeDirectory(): Promise<{ items: HomeDirectoryEntry[] }> {
+    const myHomeSpec = HOME_TIER_SPECS[this.homeTier];
+    const myHomeSpace = this.spaces.get(this.myHomeSpaceId);
+
+    const mine: HomeDirectoryEntry = {
+      space_id: this.myHomeSpaceId,
+      owner_character_id: this.currentCharacterId,
+      owner_name: "나 (해든 주민)",
+      title: "내 마이홈",
+      tier: myHomeSpec.tier,
+      width: myHomeSpec.width,
+      height: myHomeSpec.height,
+      furniture_count: myHomeSpace?.placements.length ?? 0,
+      guestbook_count: (this.guestbookBySpace.get(this.myHomeSpaceId) ?? [])
+        .length,
+      is_mine: true,
+    };
+
+    const neighbors: HomeDirectoryEntry[] = this.neighborHomesMeta.map((m) => {
+      const space = this.spaces.get(m.space_id);
+      return {
+        ...m,
+        furniture_count: space?.placements.length ?? 0,
+        guestbook_count: (this.guestbookBySpace.get(m.space_id) ?? []).length,
+        is_mine: false,
+      };
+    });
+
+    return this.clone({ items: [mine, ...neighbors] });
+  }
+
+  async listGuestbook(spaceId: string): Promise<{ items: GuestbookEntry[] }> {
+    const entries = this.guestbookBySpace.get(spaceId) ?? [];
+    return this.clone({ items: [...entries].reverse() });
+  }
+
+  async writeGuestbook(
+    spaceId: string,
+    body: { message: string },
+    opts?: WriteOptions
+  ): Promise<GuestbookEntry> {
+    return this.withIdempotency(
+      "writeGuestbook",
+      { spaceId, ...body },
+      opts,
+      () => {
+        const trimmed = body.message.trim();
+        if (!trimmed || trimmed.length > 140) {
+          throw new ApiClientError(422, {
+            code: "invalid_request",
+            message: "방명록 메시지는 1~140자 이내로 입력해 주세요.",
+          });
+        }
+        const entry: GuestbookEntry = {
+          id: createIdempotencyKey(),
+          space_id: spaceId,
+          author_character_id: this.currentCharacterId,
+          author_name: "나 (해든 주민)",
+          message: trimmed,
+          created_at: new Date(this.now()).toISOString(),
+        };
+        const list = this.guestbookBySpace.get(spaceId) ?? [];
+        list.push(entry);
+        this.guestbookBySpace.set(spaceId, list);
+        return entry;
+      }
+    );
   }
 }

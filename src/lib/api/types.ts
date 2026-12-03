@@ -380,6 +380,30 @@ export interface ReallifeApiClient {
   /** My Home expansion (/v1/home/upgrade). */
   upgradeHome(opts?: WriteOptions): Promise<GrowthHome>;
 
+  /** Flea Market user-to-user listings (/v1/listings). */
+  listListings(status?: ListingStatus): Promise<{ items: MarketListing[] }>;
+  createListing(
+    body: CreateListingRequest,
+    opts?: WriteOptions
+  ): Promise<MarketListing>;
+  buyListing(
+    listingId: string,
+    opts?: WriteOptions
+  ): Promise<ListingPurchaseResult>;
+  cancelListing(
+    listingId: string,
+    opts?: WriteOptions
+  ): Promise<MarketListing>;
+
+  /** Neighbor Home Directory & Guestbook (/v1/homes/directory, /v1/spaces/{id}/guestbook). */
+  listHomeDirectory(): Promise<{ items: HomeDirectoryEntry[] }>;
+  listGuestbook(spaceId: string): Promise<{ items: GuestbookEntry[] }>;
+  writeGuestbook(
+    spaceId: string,
+    body: { message: string },
+    opts?: WriteOptions
+  ): Promise<GuestbookEntry>;
+
   /** Resolves the authenticated character's My Home space UUID from GET /v1/quests home.id. */
   resolveMyHomeSpaceId(): Promise<string>;
 
@@ -462,5 +486,59 @@ export interface QuestPage {
   pet?: Pet;
   home: GrowthHome;
   festival: FestivalProgress;
+}
+
+export type ListingStatus = "active" | "sold" | "cancelled";
+
+export interface MarketListing {
+  id: string;
+  seller_character_id: string;
+  seller_name: string;
+  space_id: string;
+  item: Quantity;
+  price: Quantity;
+  fee_bps: number;
+  status: ListingStatus;
+  note?: string;
+  created_at: string;
+}
+
+export interface CreateListingRequest {
+  space_id: string;
+  item: Quantity;
+  price: Quantity;
+  note?: string;
+}
+
+export interface ListingPurchaseResult {
+  listing: MarketListing;
+  settlement: {
+    journal_id: string;
+    seller_payout: Quantity;
+    fee: Quantity;
+    item_received: Quantity;
+  };
+}
+
+export interface HomeDirectoryEntry {
+  space_id: string;
+  owner_character_id: string;
+  owner_name: string;
+  title: string;
+  tier: number;
+  width: number;
+  height: number;
+  furniture_count: number;
+  guestbook_count: number;
+  is_mine: boolean;
+}
+
+export interface GuestbookEntry {
+  id: string;
+  space_id: string;
+  author_character_id: string;
+  author_name: string;
+  message: string;
+  created_at: string;
 }
 
