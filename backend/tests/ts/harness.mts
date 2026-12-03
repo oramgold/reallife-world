@@ -71,6 +71,13 @@ async function rpc(token: string, name: string, args: RpcArgs) {
           args.params,
         ])).rows[0].value;
       }
+      if (name === "market_read" || name === "market_command") {
+        const read = name === "market_read";
+        return (await client.query(
+          read ? "SELECT public.market_read($1,$2,$3) AS value" : "SELECT public.market_command($1,$2,$3,$4) AS value",
+          read ? [args.op, args.target, args.params] : [args.op, args.target, args.body, args.request_key],
+        )).rows[0].value;
+      }
       const cmd = name === "table_loop_command";
       const sql = cmd
         ? "SELECT public.table_loop_command($1,$2,$3,$4) AS value"

@@ -9,6 +9,14 @@ const lines = [
   'import { z } from "zod";',
   'import type { operations } from "./contract.mts";',
   "",
+  "// JSON Schema and PostgreSQL count Unicode code points; JavaScript string.length counts UTF-16 units.",
+  "function boundedText(min: number, max: number) {",
+  "  return z.string().refine(value => {",
+  "    const length = Array.from(value).length;",
+  "    return length >= min && length <= max;",
+  "  });",
+  "}",
+  "",
 ];
 const emitted = new Set<string>();
 type Shape = Record<string, any>;
@@ -46,7 +54,11 @@ function validator(schema: Shape, query = false): string {
       if (schema.format === "uri") base = "z.url()";
       if (schema.format === "uuid") base = "z.guid()";
       if (schema.format === "date-time") base = "z.iso.datetime({ offset: true })";
-      return base + (schema.maxLength !== undefined ? ".max(" + schema.maxLength + ")" : "");
+      if (schema.minLength !== undefined || schema.maxLength !== undefined) {
+        if (schema.format) throw Error("Unsupported bounded string format " + schema.format);
+        return "boundedText(" + (schema.minLength ?? 0) + ", " + (schema.maxLength ?? "Infinity") + ")";
+      }
+      return base;
     }
     case "boolean":
       return query ? 'z.enum(["true","false"]).transform(v => v === "true")' : "z.boolean()";

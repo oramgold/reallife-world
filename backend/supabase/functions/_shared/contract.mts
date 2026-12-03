@@ -490,6 +490,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List town market listings newest first, optionally filtered by status */
+        get: operations["listListings"];
+        put?: never;
+        /**
+         * Escrow an owned item at the flea market for a positive COIN price
+         * @description Insufficient inventory returns 422 insufficient_balance.
+         */
+        post: operations["createListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{listingId}/buy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Buy an active listing. Floor the 10% fee and inherit the paid eligible proportion after fees.
+         * @description Self-purchase returns 409 cannot_buy_own_listing. A sold or cancelled listing returns 409 listing_not_active. Insufficient COIN returns 422 insufficient_balance.
+         */
+        post: operations["buyListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{listingId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel an owned active listing and return its escrowed items */
+        post: operations["cancelListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/homes/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List personal homes in this town, own home first
+         * @description Opens read-only visits to same-town homes through GET /v1/spaces/{spaceId}, including their placed furniture.
+         */
+        get: operations["listHomeDirectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{spaceId}/guestbook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a town home guestbook, newest entries first */
+        get: operations["listGuestbook"];
+        put?: never;
+        /** Leave a message at a town home without a currency reward */
+        post: operations["writeGuestbook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -812,6 +908,71 @@ export interface components {
                 /** Format: date-time */
                 ends_at: string;
             };
+        };
+        /** @enum {string} */
+        ListingStatus: "active" | "sold" | "cancelled";
+        CreateListing: {
+            /** Format: uuid */
+            space_id: string;
+            item: components["schemas"]["Quantity"];
+            price: components["schemas"]["Quantity"];
+            note?: string;
+        };
+        MarketListing: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            seller_character_id: string;
+            seller_name: string;
+            /** Format: uuid */
+            space_id: string;
+            item: components["schemas"]["Quantity"];
+            price: components["schemas"]["Quantity"];
+            fee_bps: number;
+            status: components["schemas"]["ListingStatus"];
+            note?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ListingPurchaseResult: {
+            listing: components["schemas"]["MarketListing"];
+            settlement: {
+                /** Format: uuid */
+                journal_id: string;
+                seller_payout: components["schemas"]["Quantity"];
+                fee: {
+                    /** @enum {string} */
+                    asset: "COIN";
+                    quantity: number;
+                };
+                item_received: components["schemas"]["Quantity"];
+            };
+        };
+        HomeDirectoryEntry: {
+            /** Format: uuid */
+            space_id: string;
+            /** Format: uuid */
+            owner_character_id: string;
+            owner_name: string;
+            title: string;
+            tier: number;
+            width: number;
+            height: number;
+            furniture_count: number;
+            guestbook_count: number;
+            is_mine: boolean;
+        };
+        GuestbookEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            space_id: string;
+            /** Format: uuid */
+            author_character_id: string;
+            author_name: string;
+            message: string;
+            /** Format: date-time */
+            created_at: string;
         };
     };
     responses: {
@@ -1815,6 +1976,216 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listListings: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ListingStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current or original result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MarketListing"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    createListing: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateListing"];
+            };
+        };
+        responses: {
+            /** @description Created or original replay */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketListing"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    buyListing: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                listingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Current or original result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingPurchaseResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    cancelListing: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                listingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Current or original result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketListing"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listHomeDirectory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current or original result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["HomeDirectoryEntry"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listGuestbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current or original result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["GuestbookEntry"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    writeGuestbook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    message: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created or original replay */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestbookEntry"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
         };

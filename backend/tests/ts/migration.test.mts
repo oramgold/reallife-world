@@ -34,6 +34,7 @@ it("backfills legacy SIM_COIN exactly once and enrolls existing users without ch
 
       await apply("0006_expanded_life_activities.sql");
       await apply("0007_world_quests_growth.sql");
+      await apply("0008_flea_market_visits.sql");
       expect((await db.query(oldSpaces)).rows.filter(space => ids.includes(space.id))).toEqual(spacesBefore);
       expect((await db.query(fixtures, [ids])).rows).toEqual(fixturesBefore);
       await db.query("SELECT world.enroll($1)", [id]);
