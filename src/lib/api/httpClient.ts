@@ -36,13 +36,16 @@ import {
 export interface HttpClientConfig {
   baseUrl: string;
   getAccessToken?: () => string | null;
+  anonKey?: string;
   currentCharacterId?: string;
   currentUserId?: string;
 }
 
 /**
  * Real HTTP client implementing all /v1 endpoints from docs/api-contract.yaml.
- * Automatically attaches Idempotency-Key on every write request.
+ * Automatically attaches Idempotency-Key on every write request and rotates
+ * the key if a previous attempt with that key failed (since the backend caches
+ * domain rejections in world.command_receipts).
  */
 export class HttpReallifeApiClient implements ReallifeApiClient {
   readonly mode = "http" as const;
@@ -51,12 +54,26 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
 
   private readonly baseUrl: string;
   private readonly getAccessToken?: () => string | null;
+  private readonly anonKey?: string;
+  private readonly failedIdempotencyKeys = new Set<string>();
 
   constructor(config: HttpClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
     this.getAccessToken = config.getAccessToken;
+    this.anonKey = config.anonKey;
     this.currentCharacterId = config.currentCharacterId ?? DEMO_CHARACTER_ID;
     this.currentUserId = config.currentUserId ?? DEMO_USER_ID;
+  }
+
+  private resolveWriteKey(opts?: WriteOptions): string {
+    const provided = opts?.idempotencyKey;
+    if (!provided) {
+      return createIdempotencyKey();
+    }
+    if (!opts?.preserveKeyOnRetry && this.failedIdempotencyKeys.has(provided)) {
+      return createIdempotencyKey();
+    }
+    return provided;
   }
 
   private async request<T>(
@@ -65,7 +82,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     options?: {
       query?: Record<string, string | number | boolean | undefined>;
       body?: unknown;
-      idempotencyKey?: string;
+      writeOptions?: WriteOptions;
     }
   ): Promise<T> {
     const url = new URL(`${this.baseUrl}${path}`);
@@ -81,14 +98,19 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
       Accept: "application/json",
     };
 
+    if (this.anonKey) {
+      headers.apikey = this.anonKey;
+    }
+
     const token = this.getAccessToken?.();
     if (token) {
       headers.Authorization = `Bearer ${token}`;
     }
 
+    let usedIdempotencyKey: string | undefined;
     if (method === "POST") {
-      headers["Idempotency-Key"] =
-        options?.idempotencyKey ?? createIdempotencyKey();
+      usedIdempotencyKey = this.resolveWriteKey(options?.writeOptions);
+      headers["Idempotency-Key"] = usedIdempotencyKey;
       if (options?.body !== undefined) {
         headers["Content-Type"] = "application/json";
       }
@@ -107,6 +129,14 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     const parsed = text ? (JSON.parse(text) as unknown) : undefined;
 
     if (!res.ok) {
+      // Backend caches domain rejections in command_receipts; mark this key so retries rotate it.
+      if (usedIdempotencyKey && res.status >= 400 && res.status < 500) {
+        this.failedIdempotencyKeys.add(usedIdempotencyKey);
+      }
+
+      const retryHeader = res.headers.get("Retry-After");
+      const parsedRetry = retryHeader ? Number.parseInt(retryHeader, 10) : NaN;
+
       const errBody: ApiErrorBody =
         parsed &&
         typeof parsed === "object" &&
@@ -117,6 +147,14 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
               code: `http_${res.status}`,
               message: `Request failed with status ${res.status}`,
             };
+
+      if (
+        errBody.retry_after_seconds === undefined &&
+        !Number.isNaN(parsedRetry)
+      ) {
+        errBody.retry_after_seconds = parsedRetry;
+      }
+
       throw new ApiClientError(res.status, errBody);
     }
 
@@ -139,14 +177,14 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   ): Promise<EvidenceUploadResponse> {
     return this.request<EvidenceUploadResponse>("POST", "/v1/evidence/uploads", {
       body,
-      idempotencyKey: opts?.idempotencyKey,
+      writeOptions: opts,
     });
   }
 
   createClaim(body: CreateClaim, opts?: WriteOptions): Promise<Claim> {
     return this.request<Claim>("POST", "/v1/claims", {
       body,
-      idempotencyKey: opts?.idempotencyKey,
+      writeOptions: opts,
     });
   }
 
@@ -163,7 +201,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   createOrder(body: CreateOrder, opts?: WriteOptions): Promise<Order> {
     return this.request<Order>("POST", "/v1/orders", {
       body,
-      idempotencyKey: opts?.idempotencyKey,
+      writeOptions: opts,
     });
   }
 
@@ -185,7 +223,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
 
   acceptOrder(orderId: string, opts?: WriteOptions): Promise<Order> {
     return this.request<Order>("POST", `/v1/orders/${orderId}/accept`, {
-      idempotencyKey: opts?.idempotencyKey,
+      writeOptions: opts,
     });
   }
 
@@ -196,13 +234,13 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   ): Promise<Delivery> {
     return this.request<Delivery>("POST", `/v1/orders/${orderId}/deliver`, {
       body,
-      idempotencyKey: opts?.idempotencyKey,
+      writeOptions: opts,
     });
   }
 
   cancelOrder(orderId: string, opts?: WriteOptions): Promise<Order> {
     return this.request<Order>("POST", `/v1/orders/${orderId}/cancel`, {
-      idempotencyKey: opts?.idempotencyKey,
+      writeOptions: opts,
     });
   }
 
@@ -215,7 +253,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   runAction(body: RunAction, opts?: WriteOptions): Promise<ActionRun> {
     return this.request<ActionRun>("POST", "/v1/actions", {
       body,
-      idempotencyKey: opts?.idempotencyKey,
+      writeOptions: opts,
     });
   }
 
@@ -241,7 +279,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
       `/v1/spaces/${spaceId}/placements`,
       {
         body,
-        idempotencyKey: opts?.idempotencyKey,
+        writeOptions: opts,
       }
     );
   }
@@ -252,7 +290,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   ): Promise<Gathering> {
     return this.request<Gathering>("POST", "/v1/gatherings", {
       body,
-      idempotencyKey: opts?.idempotencyKey,
+      writeOptions: opts,
     });
   }
 
@@ -261,7 +299,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
       "POST",
       `/v1/gatherings/${gatheringId}/join`,
       {
-        idempotencyKey: opts?.idempotencyKey,
+        writeOptions: opts,
       }
     );
   }
@@ -276,7 +314,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   ): Promise<Redemption> {
     return this.request<Redemption>("POST", "/v1/redemptions", {
       body,
-      idempotencyKey: opts?.idempotencyKey,
+      writeOptions: opts,
     });
   }
 
@@ -290,7 +328,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   ): Promise<Claim> {
     return this.request<Claim>("POST", "/v1/internal/simulated-claims", {
       body,
-      idempotencyKey: opts?.idempotencyKey,
+      writeOptions: opts,
     });
   }
 }

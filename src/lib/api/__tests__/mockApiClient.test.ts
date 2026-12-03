@@ -1,13 +1,41 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createIdempotencyKey,
+  GATHER_WOOD_COOLDOWN_SECONDS,
   HAEDEUN_KITCHEN_SPACE_ID,
+  HAEDEUN_MARKET_SPACE_ID,
+  HAEDEUN_SHOP_SPACE_ID,
   HAEDEUN_TOWN_ID,
   HAEDEUN_WORKSHOP_SPACE_ID,
+  HttpReallifeApiClient,
   InMemoryMockApiAdapter,
 } from "../index";
 
-describe("Reallife /v1 Mock API Adapter — Table Order Life Loop", () => {
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () => {
+  it("matches backend 0003_world_loop.sql seed town and space UUIDs exactly", async () => {
+    expect(HAEDEUN_TOWN_ID).toBe("00000000-0000-4000-8000-000000000001");
+    expect(HAEDEUN_KITCHEN_SPACE_ID).toBe("00000000-0000-4000-8000-000000000101");
+    expect(HAEDEUN_MARKET_SPACE_ID).toBe("00000000-0000-4000-8000-000000000102");
+    expect(HAEDEUN_WORKSHOP_SPACE_ID).toBe("00000000-0000-4000-8000-000000000103");
+    expect(HAEDEUN_SHOP_SPACE_ID).toBe("00000000-0000-4000-8000-000000000104");
+
+    const api = new InMemoryMockApiAdapter();
+    const [kitchen, market, workshop, shop] = await Promise.all([
+      api.getSpace(HAEDEUN_KITCHEN_SPACE_ID),
+      api.getSpace(HAEDEUN_MARKET_SPACE_ID),
+      api.getSpace(HAEDEUN_WORKSHOP_SPACE_ID),
+      api.getSpace(HAEDEUN_SHOP_SPACE_ID),
+    ]);
+    expect(kitchen.kind).toBe("kitchen");
+    expect(market.kind).toBe("market");
+    expect(workshop.kind).toBe("workshop");
+    expect(shop.kind).toBe("shop");
+  });
+
   it("runs the full life loop: order escrow -> craft.table -> deliver -> place -> gathering -> meal.eat buff", async () => {
     const api = new InMemoryMockApiAdapter();
 
@@ -69,7 +97,11 @@ describe("Reallife /v1 Mock API Adapter — Table Order Life Loop", () => {
     );
     expect(craftRun.status).toBe("completed");
     expect(craftRun.produced[0]).toEqual({ asset: "ITEM_TABLE", quantity: 1 });
-    expect(craftRun.xp?.[0].amount).toBe(40);
+    expect(craftRun.xp?.[0]).toEqual({
+      skill: "woodwork",
+      amount: 10,
+      multiplier: 1,
+    });
 
     const delivery = await api.deliverOrder(
       neighborOrder.id,
@@ -81,7 +113,7 @@ describe("Reallife /v1 Mock API Adapter — Table Order Life Loop", () => {
     expect(delivery.settlement.worker_payout.quantity).toBe(200);
     expect(delivery.settlement.fee.quantity).toBe(50);
 
-    // 4. Craft another table and place it in kitchen space
+    // 4. Craft another table and place it in shop space (resident place permission)
     await api.runAction(
       {
         action_key: "craft.table",
@@ -90,14 +122,14 @@ describe("Reallife /v1 Mock API Adapter — Table Order Life Loop", () => {
       { idempotencyKey: createIdempotencyKey() }
     );
     const placed = await api.placeItem(
-      HAEDEUN_KITCHEN_SPACE_ID,
+      HAEDEUN_SHOP_SPACE_ID,
       { asset: "ITEM_TABLE", tile: { x: 8, y: 9, rotation: 0 } },
       { idempotencyKey: createIdempotencyKey() }
     );
     expect(placed.asset).toBe("ITEM_TABLE");
     expect(placed.facility_kind).toBe("table");
 
-    // 5. Join neighbor gathering & run meal.eat to gain xp_boost effect
+    // 5. Join neighbor gathering & run meal.eat with ITEM_MEAL_BURGER (mult 2, 3 uses per food_rules)
     const joined = await api.joinGathering(api.seedNeighborGatheringId, {
       idempotencyKey: createIdempotencyKey(),
     });
@@ -112,14 +144,15 @@ describe("Reallife /v1 Mock API Adapter — Table Order Life Loop", () => {
         action_key: "meal.eat",
         space_id: HAEDEUN_KITCHEN_SPACE_ID,
         gathering_id: joined.id,
+        inputs: [{ asset: "ITEM_MEAL_BURGER", quantity: 1 }],
       },
       { idempotencyKey: createIdempotencyKey() }
     );
     expect(mealRun.effects_created?.length).toBe(1);
-    expect(mealRun.effects_created?.[0].multiplier).toBe(1.5);
+    expect(mealRun.effects_created?.[0].multiplier).toBe(2);
     expect(mealRun.effects_created?.[0].remaining_uses).toBe(3);
 
-    // 6. Craft with active meal buff -> boosted XP (40 * 1.5 = 60) & remaining_uses 3 -> 2
+    // 6. Craft with active meal buff -> boosted XP (10 * 2 = 20) & remaining_uses 3 -> 2
     const boostedCraft = await api.runAction(
       {
         action_key: "craft.table",
@@ -127,9 +160,64 @@ describe("Reallife /v1 Mock API Adapter — Table Order Life Loop", () => {
       },
       { idempotencyKey: createIdempotencyKey() }
     );
-    expect(boostedCraft.xp?.[0].amount).toBe(60);
+    expect(boostedCraft.xp?.[0].amount).toBe(20);
     const effectsAfter = await api.listEffects();
     expect(effectsAfter.items[0].remaining_uses).toBe(2);
+  });
+
+  it("enforces gather.wood 30s cooldown and 300-coin daily cap per 0004_review_limits.sql", async () => {
+    let fakeNow = Date.parse("2026-12-03T01:00:00.000Z"); // 10:00 KST
+    const api = new InMemoryMockApiAdapter({ now: () => fakeNow });
+
+    // First gather succeeds: +1 ITEM_WOOD, +25 COIN, +5 foraging XP
+    const first = await api.runAction(
+      { action_key: "gather.wood", space_id: HAEDEUN_MARKET_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(first.produced).toEqual([
+      { asset: "ITEM_WOOD", quantity: 1 },
+      { asset: "COIN", quantity: 25 },
+    ]);
+    expect(first.xp?.[0]).toEqual({
+      skill: "foraging",
+      amount: 5,
+      multiplier: 1,
+    });
+
+    // Immediate retry within 30s -> 429 rate_limited with retry_after_seconds <= 30
+    fakeNow += 10_000;
+    await expect(
+      api.runAction(
+        { action_key: "gather.wood", space_id: HAEDEUN_MARKET_SPACE_ID },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+      retryAfterSeconds: 20,
+    });
+
+    // Complete remaining 11 gathers spaced 31s apart (total 12 * 25 = 300 COIN daily cap)
+    for (let i = 0; i < 11; i++) {
+      fakeNow += (GATHER_WOOD_COOLDOWN_SECONDS + 1) * 1000;
+      const run = await api.runAction(
+        { action_key: "gather.wood", space_id: HAEDEUN_MARKET_SPACE_ID },
+        { idempotencyKey: createIdempotencyKey() }
+      );
+      expect(run.produced).toContainEqual({ asset: "COIN", quantity: 25 });
+    }
+
+    // 13th gather after cooldown -> hits 300 COIN daily cap (429 with retryAfterSeconds > 30)
+    fakeNow += (GATHER_WOOD_COOLDOWN_SECONDS + 1) * 1000;
+    await expect(
+      api.runAction(
+        { action_key: "gather.wood", space_id: HAEDEUN_MARKET_SPACE_ID },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+    });
   });
 
   it("enforces Idempotency-Key replay, 409 conflicts, 422 validation, and simulated claim rules", async () => {
@@ -226,5 +314,68 @@ describe("Reallife /v1 Mock API Adapter — Table Order Life Loop", () => {
       status: 422,
       code: "invalid_evidence_time",
     });
+  });
+
+  it("rotates Idempotency-Key automatically in HttpReallifeApiClient after a 422 failure and attaches Bearer token", async () => {
+    const seenKeys: string[] = [];
+    const seenAuthHeaders: Array<string | null> = [];
+
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      seenKeys.push(headers.get("Idempotency-Key") ?? "");
+      seenAuthHeaders.push(headers.get("Authorization"));
+
+      if (seenKeys.length === 1) {
+        return new Response(
+          JSON.stringify({
+            code: "insufficient_balance",
+            message: "insufficient balance",
+          }),
+          { status: 422, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          id: "00000000-0000-4000-8000-000000000999",
+          status: "completed",
+          action_key: "craft.table",
+          consumed: [{ asset: "ITEM_WOOD", quantity: 2 }],
+          produced: [{ asset: "ITEM_TABLE", quantity: 1 }],
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new HttpReallifeApiClient({
+      baseUrl: "https://example.supabase.co/functions/v1/api",
+      getAccessToken: () => "test-jwt-token",
+    });
+
+    const reusedKey = createIdempotencyKey();
+
+    // 1st attempt fails with 422
+    await expect(
+      client.runAction(
+        { action_key: "craft.table", space_id: HAEDEUN_WORKSHOP_SPACE_ID },
+        { idempotencyKey: reusedKey }
+      )
+    ).rejects.toMatchObject({ status: 422, code: "insufficient_balance" });
+
+    // 2nd attempt accidentally passes the same key -> client rotates to a brand-new UUID!
+    const retryRes = await client.runAction(
+      { action_key: "craft.table", space_id: HAEDEUN_WORKSHOP_SPACE_ID },
+      { idempotencyKey: reusedKey }
+    );
+    expect(retryRes.status).toBe("completed");
+    expect(seenKeys.length).toBe(2);
+    expect(seenKeys[0]).toBe(reusedKey);
+    expect(seenKeys[1]).not.toBe(reusedKey);
+    expect(seenAuthHeaders).toEqual([
+      "Bearer test-jwt-token",
+      "Bearer test-jwt-token",
+    ]);
   });
 });

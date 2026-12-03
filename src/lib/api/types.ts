@@ -301,6 +301,8 @@ export interface CreateSimulatedClaimRequest {
 
 export interface WriteOptions {
   idempotencyKey?: string;
+  /** Keep the provided Idempotency-Key even if it previously failed (for replay tests). */
+  preserveKeyOnRetry?: boolean;
 }
 
 export interface ListOrdersParams {

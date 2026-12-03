@@ -1,13 +1,15 @@
 "use client";
 
-import type { Effect, Quantity, Wallet } from "@/lib/api";
+import type { AuthSession, Effect, Quantity, Wallet } from "@/lib/api";
 import { formatAssetLabel } from "@/lib/api";
 
 export type ActiveModalKind =
   | "order-board"
   | "workshop"
   | "kitchen-dining"
+  | "gather-wood"
   | "receipt-sim"
+  | "auth-login"
   | null;
 
 interface WalletHudProps {
@@ -15,6 +17,7 @@ interface WalletHudProps {
   inventory: Quantity[];
   effects: Effect[];
   apiMode: "http" | "mock";
+  authSession: AuthSession | null;
   onOpenModal: (modal: Exclude<ActiveModalKind, null>) => void;
 }
 
@@ -23,6 +26,7 @@ export function WalletHud({
   inventory,
   effects,
   apiMode,
+  authSession,
   onOpenModal,
 }: WalletHudProps) {
   const coin = wallet?.balances.find((b) => b.asset === "COIN");
@@ -39,15 +43,24 @@ export function WalletHud({
       <div className="rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/94 px-3 py-2 text-xs text-[#3f2818] shadow-sm backdrop-blur-xs">
         <div className="mb-1 flex items-center justify-between gap-2">
           <span className="font-bold text-[#3f2818]">내 지갑</span>
-          <span
-            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+          <button
+            type="button"
+            onClick={() => onOpenModal("auth-login")}
+            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold transition ${
               apiMode === "mock"
-                ? "bg-amber-100 text-amber-800"
-                : "bg-emerald-100 text-emerald-800"
+                ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                : authSession
+                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                  : "bg-rose-100 text-rose-800 hover:bg-rose-200"
             }`}
+            title="Supabase 인증 / Bearer 토큰 설정"
           >
-            {apiMode === "mock" ? "LOCAL MOCK /v1" : "LIVE API /v1"}
-          </span>
+            {apiMode === "mock"
+              ? "LOCAL MOCK /v1"
+              : authSession
+                ? "LIVE 인증됨"
+                : "LIVE 로그인 필요"}
+          </button>
         </div>
 
         <div className="grid grid-cols-3 gap-1.5 text-center">
@@ -105,6 +118,13 @@ export function WalletHud({
       <div className="flex flex-wrap items-center gap-1">
         <button
           type="button"
+          onClick={() => onOpenModal("gather-wood")}
+          className="rounded-xl border border-[#84b89c] bg-[#eef8f2] px-2.5 py-1 text-[11px] font-semibold text-[#245940] shadow-xs transition hover:bg-[#ddf0e5]"
+        >
+          목재 채집
+        </button>
+        <button
+          type="button"
           onClick={() => onOpenModal("order-board")}
           className="rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/94 px-2.5 py-1 text-[11px] font-semibold text-[#3f2818] shadow-xs transition hover:bg-[#fff0d4]"
         >
@@ -131,6 +151,15 @@ export function WalletHud({
         >
           영수증 시뮬(DEV)
         </button>
+        {apiMode === "http" && (
+          <button
+            type="button"
+            onClick={() => onOpenModal("auth-login")}
+            className="rounded-xl border border-[#489b86] bg-[#529b79] px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs transition hover:bg-[#418464]"
+          >
+            {authSession ? "계정/토큰" : "로그인"}
+          </button>
+        )}
       </div>
     </div>
   );

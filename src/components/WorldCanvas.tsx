@@ -2,8 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  GATHER_WOOD_COOLDOWN_SECONDS,
+  GATHER_WOOD_DAILY_CAP_COINS,
   getApiClient,
+  getAuthSession,
+  subscribeAuthSession,
   type ActionRun,
+  type AuthSession,
   type Effect,
   type Gathering,
   type Quantity,
@@ -16,6 +21,8 @@ import {
 } from "@/world/bridge/worldEvents";
 import { MAX_ACTIVE_PARTICLES } from "@/world/config/isoConstants";
 import type { MapId } from "@/world/maps/types";
+import { AuthLoginModal } from "./AuthLoginModal";
+import { GatherWoodModal } from "./GatherWoodModal";
 import { KitchenDiningModal } from "./KitchenDiningModal";
 import { OrderBoardModal } from "./OrderBoardModal";
 import { ReceiptSimulatorPanel } from "./ReceiptSimulatorPanel";
@@ -49,6 +56,7 @@ const QUICK_TRAVEL_OPTIONS: Array<{ id: MapId; label: string }> = [
 function mapInteractionToModal(event: WorldInteractionEvent): ActiveModalKind {
   if (event.propKind === "prop_quest_board") return "order-board";
   if (event.propKind === "bldg_workshop") return "workshop";
+  if (event.propKind === "prop_garden_bed") return "gather-wood";
   if (
     event.propKind === "bldg_community_kitchen" ||
     event.propKind === "prop_dining_table"
@@ -66,6 +74,9 @@ export function WorldCanvas() {
   const [telemetry, setTelemetry] = useState<WorldTelemetry>(INITIAL_TELEMETRY);
   const [showPerfPanel, setShowPerfPanel] = useState(false);
 
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
+    getAuthSession()
+  );
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [inventory, setInventory] = useState<Quantity[]>([]);
   const [effects, setEffects] = useState<Effect[]>([]);
@@ -73,6 +84,13 @@ export function WorldCanvas() {
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
   const [gatherings, setGatherings] = useState<Gathering[]>([]);
+  const [gatherCooldownUntilMs, setGatherCooldownUntilMs] = useState(0);
+  const [todayGatherCoins, setTodayGatherCoins] = useState(0);
+  const [gatherDailyCapReached, setGatherDailyCapReached] = useState(false);
+
+  useEffect(() => {
+    return subscribeAuthSession((next) => setAuthSession(next));
+  }, []);
 
   const refreshPlayerState = useCallback(async () => {
     try {
@@ -215,6 +233,7 @@ export function WorldCanvas() {
           inventory={inventory}
           effects={effects}
           apiMode={api.mode}
+          authSession={authSession}
           onOpenModal={(modal) => setActiveModal(modal)}
         />
 
@@ -362,10 +381,57 @@ export function WorldCanvas() {
         />
       )}
 
+      {activeModal === "gather-wood" && (
+        <GatherWoodModal
+          api={api}
+          inventory={inventory}
+          effects={effects}
+          cooldownUntilMs={gatherCooldownUntilMs}
+          todayGatherCoins={todayGatherCoins}
+          dailyCapReached={gatherDailyCapReached}
+          onGatherSuccess={(_run, earnedCoins) => {
+            setGatherCooldownUntilMs(
+              Date.now() + GATHER_WOOD_COOLDOWN_SECONDS * 1000
+            );
+            setTodayGatherCoins((prev) => {
+              const next = prev + earnedCoins;
+              if (next >= GATHER_WOOD_DAILY_CAP_COINS) {
+                setGatherDailyCapReached(true);
+              }
+              return next;
+            });
+          }}
+          onCooldownUpdated={(untilMs, capReached) => {
+            setGatherCooldownUntilMs(untilMs);
+            if (capReached) {
+              setGatherDailyCapReached(true);
+              setTodayGatherCoins(GATHER_WOOD_DAILY_CAP_COINS);
+            }
+          }}
+          onStateChanged={refreshPlayerState}
+          onOpenWorkshop={() => setActiveModal("workshop")}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
       {activeModal === "receipt-sim" && (
         <ReceiptSimulatorPanel
           api={api}
           onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "auth-login" && (
+        <AuthLoginModal
+          apiMode={api.mode}
+          session={authSession}
+          onSessionChanged={async (next) => {
+            setAuthSession(next);
+            if (next) {
+              await refreshPlayerState();
+            }
+          }}
           onClose={() => setActiveModal(null)}
         />
       )}
