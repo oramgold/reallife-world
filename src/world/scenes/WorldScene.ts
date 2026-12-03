@@ -36,8 +36,11 @@ import { PlayerActor2D, VillageDog2D } from "../entities/Actor2D";
 import type { RoomId } from "../maps/interiors";
 import {
   HAEDEUN_VILLAGE_2D,
+  OUTDOOR_ZONES,
   type MapObjectPlacement,
   type OutdoorMap2D,
+  type OutdoorZoneId,
+  type PortalPlacement,
 } from "../maps/villageMap";
 
 interface RenderedProp2D {
@@ -55,12 +58,18 @@ interface DoorTrigger {
   returnTy: number;
 }
 
+export interface WorldSceneInitData {
+  zoneId?: OutdoorZoneId;
+  spawn?: { tx: number; ty: number };
+}
+
 const DRAG_THRESHOLD_PX = 8;
 const FADE_MS = 180;
-const DOOR_COOLDOWN_MS = 650;
+const DOOR_COOLDOWN_MS = 700;
 
 export class WorldScene extends Phaser.Scene {
-  private readonly mapDef: OutdoorMap2D = HAEDEUN_VILLAGE_2D;
+  private mapDef: OutdoorMap2D = HAEDEUN_VILLAGE_2D;
+  private spawnOverride?: { tx: number; ty: number };
 
   private props: RenderedProp2D[] = [];
   private blockedTiles = new Set<string>();
@@ -68,6 +77,7 @@ export class WorldScene extends Phaser.Scene {
   private labelsByTile = new Map<string, string>();
   private interactiveByTile = new Map<string, MapObjectPlacement>();
   private doorTriggers = new Map<string, DoorTrigger>();
+  private portalTriggers = new Map<string, PortalPlacement>();
 
   private player!: PlayerActor2D;
   private dog!: VillageDog2D;
@@ -102,8 +112,21 @@ export class WorldScene extends Phaser.Scene {
     super({ key: "WorldScene" });
   }
 
+  init(data?: WorldSceneInitData): void {
+    const zoneId: OutdoorZoneId = data?.zoneId ?? "haedeun-town-2d";
+    this.mapDef = OUTDOOR_ZONES[zoneId] ?? HAEDEUN_VILLAGE_2D;
+    this.spawnOverride = data?.spawn;
+    this.isTransitioning = false;
+    this.doorCooldownMs = DOOR_COOLDOWN_MS;
+    this.hoveredLabel = null;
+  }
+
   private getDpr(): number {
     return (this.registry.get("dpr") as number | undefined) ?? 1;
+  }
+
+  private isPetAdopted(): boolean {
+    return Boolean(this.registry.get("petAdopted"));
   }
 
   private tileKey(tx: number, ty: number): string {
@@ -149,6 +172,7 @@ export class WorldScene extends Phaser.Scene {
         if (data?.returnTo) {
           this.player.setTile(data.returnTo.tx, data.returnTo.ty, "char_down");
         }
+        this.dog.setFollowMode(this.isPetAdopted());
         const cam = this.cameras.main;
         cam.setZoom(this.logicalZoom * this.getDpr());
         cam.centerOn(this.player.sprite.x, this.player.sprite.y);
@@ -160,8 +184,10 @@ export class WorldScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubscribeCommand?.();
+      this.scale.off("resize", this.handleScaleResize);
     });
 
+    this.cameras.main.fadeIn(FADE_MS, 243, 234, 216);
     this.runViewportCulling();
     this.emitTelemetry(16.67);
   }
@@ -193,6 +219,13 @@ export class WorldScene extends Phaser.Scene {
     this.labelsByTile.clear();
     this.interactiveByTile.clear();
     this.doorTriggers.clear();
+    this.portalTriggers.clear();
+
+    for (const portal of this.mapDef.portals) {
+      const pKey = this.tileKey(portal.tx, portal.ty);
+      this.portalTriggers.set(pKey, portal);
+      this.labelsByTile.set(pKey, portal.label);
+    }
 
     for (const placement of this.mapDef.objects) {
       const anchor = WORLD2D_FRAMES[placement.frameKey];
@@ -274,17 +307,12 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private buildActors(): void {
-    this.player = new PlayerActor2D(
-      this,
-      this.mapDef.spawn.tx,
-      this.mapDef.spawn.ty,
-      "char_down"
-    );
-    this.dog = new VillageDog2D(
-      this,
-      this.mapDef.dogSpawn.tx,
-      this.mapDef.dogSpawn.ty
-    );
+    const spawn = this.spawnOverride ?? this.mapDef.spawn;
+    this.player = new PlayerActor2D(this, spawn.tx, spawn.ty, "char_down");
+    const adopted = this.isPetAdopted();
+    const dogTx = adopted ? Math.max(1, spawn.tx - 1) : this.mapDef.dogSpawn.tx;
+    const dogTy = adopted ? spawn.ty : this.mapDef.dogSpawn.ty;
+    this.dog = new VillageDog2D(this, dogTx, dogTy, adopted);
   }
 
   private buildCursorsAndFx(): void {
@@ -317,6 +345,12 @@ export class WorldScene extends Phaser.Scene {
     this.sparkleEmitter.setDepth(99999);
   }
 
+  private handleScaleResize = (): void => {
+    if (!this.scene.isActive("WorldScene")) return;
+    this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
+    this.runViewportCulling();
+  };
+
   private setupCamera(): void {
     const cam = this.cameras.main;
     const worldW = this.mapDef.width * TILE_SIZE;
@@ -327,11 +361,7 @@ export class WorldScene extends Phaser.Scene {
     cam.setZoom(this.logicalZoom * this.getDpr());
     cam.startFollow(this.player.sprite, false, 0.12, 0.12);
 
-    this.scale.on("resize", () => {
-      if (!this.scene.isActive("WorldScene")) return;
-      this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
-      this.runViewportCulling();
-    });
+    this.scale.on("resize", this.handleScaleResize);
   }
 
   private setupInput(): void {
@@ -356,7 +386,11 @@ export class WorldScene extends Phaser.Scene {
       const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       const tile = worldToTile(worldPoint.x, worldPoint.y);
 
-      if (
+      if (this.dog.hitTest(worldPoint.x, worldPoint.y)) {
+        this.hoveredLabel = this.isPetAdopted()
+          ? "반려견 (클릭하여 밥 주기 · 쓰다듬기 · 산책)"
+          : "마을 강아지 (클릭하여 입양하기)";
+      } else if (
         tile.tx >= 0 &&
         tile.ty >= 0 &&
         tile.tx < this.mapDef.width &&
@@ -401,6 +435,19 @@ export class WorldScene extends Phaser.Scene {
       }
 
       const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+
+      // Clicking the village dog opens the Pet Companion modal
+      if (this.dog.hitTest(worldPoint.x, worldPoint.y) && this.bridge) {
+        const pos = this.dog.getPosition();
+        this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 12, 6);
+        this.bridge.emitInteraction({
+          kind: "activity",
+          activity: "pet",
+          label: "반려견 돌보기",
+        });
+        return;
+      }
+
       const goal = worldToTile(worldPoint.x, worldPoint.y);
       const key = this.tileKey(goal.tx, goal.ty);
 
@@ -460,6 +507,24 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  private switchZone(
+    targetZone: OutdoorZoneId,
+    spawn?: { tx: number; ty: number }
+  ): void {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+    this.player.clearPath();
+    this.targetCursor.setVisible(false);
+    this.hoverCursor.setVisible(false);
+    this.emitTelemetry(16.67);
+
+    const cam = this.cameras.main;
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      this.scene.restart({ zoneId: targetZone, spawn });
+    });
+    cam.fadeOut(FADE_MS, 243, 234, 216);
+  }
+
   private enterInterior(
     roomId: RoomId,
     returnTo: { tx: number; ty: number }
@@ -510,6 +575,20 @@ export class WorldScene extends Phaser.Scene {
       this.setCameraFollow(true);
     } else if (cmd.type === "toggleFollow") {
       this.setCameraFollow(!this.cameraFollow);
+    } else if (cmd.type === "switchZone") {
+      if (cmd.zoneId !== this.mapDef.id) {
+        this.switchZone(cmd.zoneId);
+      }
+    } else if (cmd.type === "setPetAdopted") {
+      this.registry.set("petAdopted", cmd.adopted);
+      this.dog.setFollowMode(cmd.adopted);
+      const pos = this.dog.getPosition();
+      this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 12, 6);
+    } else if (cmd.type === "setHomeTier") {
+      this.registry.set("homeTier", cmd.tier);
+    } else if (cmd.type === "playCelebration") {
+      const p = this.player.getPosition();
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
     } else if (cmd.type === "enterRoom") {
       const doorEntry = Array.from(this.doorTriggers.values()).find(
         (d) => d.roomId === cmd.roomId
@@ -553,6 +632,7 @@ export class WorldScene extends Phaser.Scene {
     this.bridge.emitTelemetry({
       locationKind: "outdoor",
       locationId: this.mapDef.id,
+      zoneId: this.mapDef.id,
       locationName: this.mapDef.name,
       locationSubtitle: this.mapDef.subtitle,
       canDecorate: false,
@@ -579,7 +659,7 @@ export class WorldScene extends Phaser.Scene {
     if (!this.isTransitioning) {
       const dir = this.readKeyboardDir();
       this.player.update(delta, dir, this.isWalkable);
-      this.dog.update(delta, this.isWalkable);
+      this.dog.update(delta, this.isWalkable, this.player.getPosition());
 
       if (this.targetCursor.visible) {
         const p = this.player.getPosition();
@@ -588,15 +668,21 @@ export class WorldScene extends Phaser.Scene {
         }
       }
 
-      // Check building door entrance trigger
+      // Check portal & building door entrance triggers
       if (this.doorCooldownMs <= 0) {
         const curTile = this.player.getTile();
-        const trigger = this.doorTriggers.get(this.tileKey(curTile.tx, curTile.ty));
-        if (trigger) {
-          this.enterInterior(trigger.roomId, {
-            tx: trigger.returnTx,
-            ty: trigger.returnTy,
-          });
+        const key = this.tileKey(curTile.tx, curTile.ty);
+        const portal = this.portalTriggers.get(key);
+        if (portal) {
+          this.switchZone(portal.targetZone, portal.targetSpawn);
+        } else {
+          const trigger = this.doorTriggers.get(key);
+          if (trigger) {
+            this.enterInterior(trigger.roomId, {
+              tx: trigger.returnTx,
+              ty: trigger.returnTy,
+            });
+          }
         }
       }
     }

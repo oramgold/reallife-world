@@ -1,5 +1,10 @@
 import * as Phaser from "phaser";
-import { FURNITURE_ASSET_TO_FRAME } from "@/lib/api";
+import {
+  FURNITURE_ASSET_TO_FRAME,
+  getFacilityFootprint,
+  HOME_TIER_SPECS,
+  type HomeTier,
+} from "@/lib/api";
 import { TILE_INDEX, WORLD2D_FRAMES } from "../assets/worldAtlas2d";
 import type {
   ActivityModalTarget,
@@ -38,11 +43,13 @@ export interface InteriorSceneInitData {
 
 interface PlacedFurnitureItem {
   id: string;
+  asset: string;
   frameKey: string;
   tx: number;
   ty: number;
   sprite: Phaser.GameObjects.Image;
   shadow?: Phaser.GameObjects.Image;
+  isSeed?: boolean;
 }
 
 const FADE_MS = 180;
@@ -51,11 +58,13 @@ const EXIT_COOLDOWN_MS = 550;
 /**
  * Single data-driven InteriorScene for all 6 enterable buildings.
  * Supports door mat return to WorldScene, interior facility clicks,
- * and My Home decorate mode (placeItem grid cursor + live furniture placement/moving).
+ * persisted placement sync on room re-entry, dynamic My Home tier expansion,
+ * and My Home decorate mode.
  */
 export class InteriorScene extends Phaser.Scene {
   private room!: RoomDefinition;
   private returnTo!: { sceneKey: string; tx: number; ty: number };
+  private resolvedSpaceId: string | null = null;
 
   private placedItems: PlacedFurnitureItem[] = [];
   private blockedTiles = new Set<string>();
@@ -88,13 +97,35 @@ export class InteriorScene extends Phaser.Scene {
   private selectedDecorateAsset = "ITEM_TABLE";
   private movingItemId: string | null = null;
 
+  private handleScaleResize = (): void => {
+    if (!this.scene.isActive("InteriorScene")) return;
+    const roomW = this.room.width * TILE_SIZE;
+    const roomH = this.room.height * TILE_SIZE;
+    this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
+    this.cameras.main.centerOn(roomW / 2, roomH / 2);
+  };
+
   constructor() {
     super({ key: "InteriorScene" });
   }
 
   init(data: InteriorSceneInitData): void {
-    this.room = ROOMS[data.roomId];
+    const baseRoom = ROOMS[data.roomId];
+    if (baseRoom.id === "interior_my_home") {
+      const tier = ((this.registry.get("homeTier") as HomeTier | undefined) ?? 1);
+      const spec = HOME_TIER_SPECS[tier];
+      this.room = {
+        ...baseRoom,
+        width: spec.width,
+        height: spec.height,
+        door: { tx: Math.floor(spec.width / 2), ty: spec.height - 1 },
+        subtitle: `${spec.name} (${spec.width}×${spec.height}) · 꾸미기 & 확장`,
+      };
+    } else {
+      this.room = baseRoom;
+    }
     this.returnTo = data.returnTo;
+    this.resolvedSpaceId = this.room.spaceId;
     this.isTransitioning = false;
     this.exitCooldownMs = EXIT_COOLDOWN_MS;
     this.decorateMode = false;
@@ -109,6 +140,14 @@ export class InteriorScene extends Phaser.Scene {
     return `${tx},${ty}`;
   }
 
+  private getItemFootprint(asset: string, frameKey: string): { w: number; h: number } {
+    if (asset) {
+      return getFacilityFootprint(asset);
+    }
+    const anchor = WORLD2D_FRAMES[frameKey];
+    return { w: anchor?.footprint?.w ?? 1, h: anchor?.footprint?.h ?? 1 };
+  }
+
   private isWalkable = (tx: number, ty: number): boolean => {
     if (tx < 0 || ty < 1 || tx >= this.room.width || ty >= this.room.height) {
       return false;
@@ -116,10 +155,13 @@ export class InteriorScene extends Phaser.Scene {
     return !this.blockedTiles.has(this.tileKey(tx, ty));
   };
 
-  private canPlaceOnTile(tx: number, ty: number, frameKey: string): boolean {
-    const anchor = WORLD2D_FRAMES[frameKey];
-    const fpW = anchor?.footprint?.w ?? 1;
-    const fpH = anchor?.footprint?.h ?? 1;
+  private canPlaceOnTile(
+    tx: number,
+    ty: number,
+    asset: string,
+    frameKey: string
+  ): boolean {
+    const { w: fpW, h: fpH } = this.getItemFootprint(asset, frameKey);
 
     for (let dy = 0; dy < fpH; dy++) {
       for (let dx = 0; dx < fpW; dx++) {
@@ -154,9 +196,15 @@ export class InteriorScene extends Phaser.Scene {
         if (!this.scene.isActive("InteriorScene")) return;
         this.handleCommand(cmd);
       });
+      this.bridge.emitInteraction({
+        kind: "roomEntered",
+        roomId: this.room.id,
+        spaceId: this.room.spaceId,
+      });
     }
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off("resize", this.handleScaleResize);
       this.unsubscribeCommand?.();
     });
 
@@ -219,8 +267,7 @@ export class InteriorScene extends Phaser.Scene {
 
     for (const item of this.placedItems) {
       const anchor = WORLD2D_FRAMES[item.frameKey];
-      const fpW = anchor?.footprint?.w ?? 1;
-      const fpH = anchor?.footprint?.h ?? 1;
+      const { w: fpW, h: fpH } = this.getItemFootprint(item.asset, item.frameKey);
       for (let dy = 0; dy < fpH; dy++) {
         for (let dx = 0; dx < fpW; dx++) {
           const key = this.tileKey(item.tx + dx, item.ty + dy);
@@ -236,14 +283,15 @@ export class InteriorScene extends Phaser.Scene {
 
   private addFurnitureSprite(
     id: string,
+    asset: string,
     frameKey: string,
     tx: number,
-    ty: number
+    ty: number,
+    isSeed = false
   ): void {
     const anchor = WORLD2D_FRAMES[frameKey];
     if (!anchor) return;
-    const fpW = anchor.footprint?.w ?? 1;
-    const fpH = anchor.footprint?.h ?? 1;
+    const { w: fpW, h: fpH } = this.getItemFootprint(asset, frameKey);
     const foot = footprintToFootPos(tx, ty, fpW, fpH);
     const depth = computeOrthoDepth(anchor.layer, foot.y);
 
@@ -265,14 +313,23 @@ export class InteriorScene extends Phaser.Scene {
       .setScale(ATLAS_DISPLAY_SCALE)
       .setDepth(depth);
 
-    this.placedItems.push({ id, frameKey, tx, ty, sprite, shadow });
+    this.placedItems.push({ id, asset, frameKey, tx, ty, sprite, shadow, isSeed });
+    this.rebuildOccupancy();
+  }
+
+  private clearFurnitureSprites(): void {
+    for (const item of this.placedItems) {
+      item.sprite.destroy();
+      item.shadow?.destroy();
+    }
+    this.placedItems = [];
     this.rebuildOccupancy();
   }
 
   private buildInitialFurniture(): void {
     this.placedItems = [];
     this.room.furniture.forEach((f, idx) => {
-      this.addFurnitureSprite(`seed-${idx}`, f.frameKey, f.tx, f.ty);
+      this.addFurnitureSprite(`seed-${idx}`, f.asset, f.frameKey, f.tx, f.ty, true);
     });
   }
 
@@ -316,11 +373,7 @@ export class InteriorScene extends Phaser.Scene {
     cam.setZoom(this.logicalZoom * this.getDpr());
     cam.centerOn(roomW / 2, roomH / 2);
 
-    this.scale.on("resize", () => {
-      if (!this.scene.isActive("InteriorScene")) return;
-      this.cameras.main.setZoom(this.logicalZoom * this.getDpr());
-      this.cameras.main.centerOn(roomW / 2, roomH / 2);
-    });
+    this.scale.on("resize", this.handleScaleResize);
   }
 
   private setupInput(): void {
@@ -348,12 +401,15 @@ export class InteriorScene extends Phaser.Scene {
         this.hoverCursor.setPosition(center.x, center.y).setVisible(true);
 
         if (this.decorateMode) {
-          const frameKey = this.movingItemId
+          const movingItem = this.movingItemId
             ? this.placedItems.find((i) => i.id === this.movingItemId)
-                ?.frameKey ?? "prop_dining_table"
-            : FURNITURE_ASSET_TO_FRAME[this.selectedDecorateAsset] ??
-              "prop_dining_table";
-          const ok = this.canPlaceOnTile(tile.tx, tile.ty, frameKey);
+            : undefined;
+          const asset = movingItem?.asset ?? this.selectedDecorateAsset;
+          const frameKey =
+            movingItem?.frameKey ??
+            FURNITURE_ASSET_TO_FRAME[this.selectedDecorateAsset] ??
+            "prop_dining_table";
+          const ok = this.canPlaceOnTile(tile.tx, tile.ty, asset, frameKey);
           this.hoverCursor.setTint(ok ? 0x4ade80 : 0xf87171);
           this.hoveredLabel = ok
             ? this.movingItemId
@@ -382,10 +438,15 @@ export class InteriorScene extends Phaser.Scene {
       if (this.decorateMode && this.room.decorate) {
         if (this.movingItemId) {
           const moving = this.placedItems.find((i) => i.id === this.movingItemId);
-          if (moving && this.canPlaceOnTile(goal.tx, goal.ty, moving.frameKey)) {
+          if (
+            moving &&
+            this.canPlaceOnTile(goal.tx, goal.ty, moving.asset, moving.frameKey)
+          ) {
             const anchor = WORLD2D_FRAMES[moving.frameKey];
-            const fpW = anchor?.footprint?.w ?? 1;
-            const fpH = anchor?.footprint?.h ?? 1;
+            const { w: fpW, h: fpH } = this.getItemFootprint(
+              moving.asset,
+              moving.frameKey
+            );
             const foot = footprintToFootPos(goal.tx, goal.ty, fpW, fpH);
             const depth = computeOrthoDepth(anchor?.layer, foot.y);
 
@@ -402,9 +463,10 @@ export class InteriorScene extends Phaser.Scene {
 
         // Check if clicking an existing furniture piece to pick up & move
         const clickedExisting = this.placedItems.find((item) => {
-          const anchor = WORLD2D_FRAMES[item.frameKey];
-          const fpW = anchor?.footprint?.w ?? 1;
-          const fpH = anchor?.footprint?.h ?? 1;
+          const { w: fpW, h: fpH } = this.getItemFootprint(
+            item.asset,
+            item.frameKey
+          );
           return (
             goal.tx >= item.tx &&
             goal.tx < item.tx + fpW &&
@@ -421,10 +483,20 @@ export class InteriorScene extends Phaser.Scene {
         const frameKey =
           FURNITURE_ASSET_TO_FRAME[this.selectedDecorateAsset] ??
           "prop_dining_table";
-        if (this.canPlaceOnTile(goal.tx, goal.ty, frameKey) && this.bridge) {
+        if (
+          this.resolvedSpaceId &&
+          this.canPlaceOnTile(
+            goal.tx,
+            goal.ty,
+            this.selectedDecorateAsset,
+            frameKey
+          ) &&
+          this.bridge
+        ) {
           this.bridge.emitInteraction({
             kind: "placeFurniture",
-            spaceId: this.room.spaceId,
+            roomId: this.room.id,
+            spaceId: this.resolvedSpaceId,
             asset: this.selectedDecorateAsset,
             tx: goal.tx,
             ty: goal.ty,
@@ -443,7 +515,7 @@ export class InteriorScene extends Phaser.Scene {
           this.bridge.emitInteraction({
             kind: "activity",
             activity,
-            spaceId: this.room.spaceId,
+            spaceId: this.resolvedSpaceId ?? undefined,
           });
           return;
         }
@@ -510,15 +582,72 @@ export class InteriorScene extends Phaser.Scene {
         this.movingItemId = null;
       }
       this.emitTelemetry(16.67);
+    } else if (cmd.type === "syncRoomPlacements") {
+      if (cmd.roomId !== this.room.id) return;
+      this.resolvedSpaceId = cmd.spaceId;
+      this.clearFurnitureSprites();
+
+      // Render persisted backend/mock placements first
+      const occupiedByServer = new Set<string>();
+      for (const p of cmd.placements) {
+        const frameKey =
+          FURNITURE_ASSET_TO_FRAME[p.asset] ?? "prop_dining_table";
+        this.addFurnitureSprite(p.id, p.asset, frameKey, p.tx, p.ty, false);
+        const { w, h } = this.getItemFootprint(p.asset, frameKey);
+        for (let dy = 0; dy < h; dy++) {
+          for (let dx = 0; dx < w; dx++) {
+            occupiedByServer.add(this.tileKey(p.tx + dx, p.ty + dy));
+          }
+        }
+      }
+
+      // Keep visual room seed fixtures that do not overlap persisted placements
+      this.room.furniture.forEach((f, idx) => {
+        const { w, h } = this.getItemFootprint(f.asset, f.frameKey);
+        let overlaps = false;
+        for (let dy = 0; dy < h && !overlaps; dy++) {
+          for (let dx = 0; dx < w && !overlaps; dx++) {
+            if (occupiedByServer.has(this.tileKey(f.tx + dx, f.ty + dy))) {
+              overlaps = true;
+            }
+          }
+        }
+        if (!overlaps) {
+          this.addFurnitureSprite(
+            `seed-${idx}`,
+            f.asset,
+            f.frameKey,
+            f.tx,
+            f.ty,
+            true
+          );
+        }
+      });
+
+      this.emitTelemetry(16.67);
+    } else if (cmd.type === "setHomeTier") {
+      this.registry.set("homeTier", cmd.tier);
+      if (this.room.id === "interior_my_home" && !this.isTransitioning) {
+        this.scene.restart({
+          roomId: this.room.id,
+          returnTo: this.returnTo,
+        });
+      }
+    } else if (cmd.type === "playCelebration") {
+      const p = this.player.getPosition();
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
     } else if (cmd.type === "furniturePlaced") {
-      if (cmd.spaceId !== this.room.spaceId) return;
+      if (!this.resolvedSpaceId || cmd.spaceId !== this.resolvedSpaceId) return;
+      if (this.placedItems.some((item) => item.id === cmd.placement.id)) return;
       const frameKey =
         FURNITURE_ASSET_TO_FRAME[cmd.placement.asset] ?? "prop_dining_table";
       this.addFurnitureSprite(
         cmd.placement.id,
+        cmd.placement.asset,
         frameKey,
         cmd.placement.tx,
-        cmd.placement.ty
+        cmd.placement.ty,
+        false
       );
       const center = tileToWorldCenter(cmd.placement.tx, cmd.placement.ty);
       this.sparkleEmitter.emitParticleAt(center.x, center.y - 10, 5);

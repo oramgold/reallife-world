@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BAKERY_SPACE_ID,
+  BURGER_ALLEY_SPACE_ID,
   BURGER_SHOP_SPACE_ID,
   CAFE_SPACE_ID,
   createIdempotencyKey,
-  DELIVERY_HUB_SPACE_ID,
+  ERRAND_DELIVER_WAIT_SECONDS,
+  FARM_HARVEST_WAIT_SECONDS,
   FARM_SPACE_ID,
   FISH_CAST_COOLDOWN_SECONDS,
   FISHING_PIER_SPACE_ID,
@@ -17,8 +19,8 @@ import {
   HttpReallifeApiClient,
   InMemoryMockApiAdapter,
   MARKET_STALL_SPACE_ID,
-  MY_HOME_SPACE_ID,
   NEIGHBOR_HOUSE_SPACE_ID,
+  WORKSHOP_INTERIOR_SPACE_ID,
 } from "../index";
 
 afterEach(() => {
@@ -391,37 +393,64 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
     ]);
   });
 
-  it("supports PR #10 space UUIDs (0201~0209), extended activities, and My Home furniture placement", async () => {
-    expect(MY_HOME_SPACE_ID).toBe("00000000-0000-0000-0000-000000000201");
-    expect(NEIGHBOR_HOUSE_SPACE_ID).toBe("00000000-0000-0000-0000-000000000202");
-    expect(BURGER_SHOP_SPACE_ID).toBe("00000000-0000-0000-0000-000000000203");
-    expect(BAKERY_SPACE_ID).toBe("00000000-0000-0000-0000-000000000204");
-    expect(CAFE_SPACE_ID).toBe("00000000-0000-0000-0000-000000000205");
-    expect(FARM_SPACE_ID).toBe("00000000-0000-0000-0000-000000000206");
-    expect(FISHING_PIER_SPACE_ID).toBe("00000000-0000-0000-0000-000000000207");
-    expect(DELIVERY_HUB_SPACE_ID).toBe("00000000-0000-0000-0000-000000000208");
-    expect(MARKET_STALL_SPACE_ID).toBe("00000000-0000-0000-0000-000000000209");
+  it("matches 0006_expanded_life_activities.sql UUIDs, recipes, timers, dynamic My Home footprints, and coupon redemptions", async () => {
+    expect(FARM_SPACE_ID).toBe("00000000-0000-4000-8000-000000000201");
+    expect(FISHING_PIER_SPACE_ID).toBe("00000000-0000-4000-8000-000000000202");
+    expect(MARKET_STALL_SPACE_ID).toBe("00000000-0000-4000-8000-000000000203");
+    expect(BURGER_ALLEY_SPACE_ID).toBe("00000000-0000-4000-8000-000000000204");
+    expect(BURGER_SHOP_SPACE_ID).toBe("00000000-0000-4000-8000-000000000205");
+    expect(BAKERY_SPACE_ID).toBe("00000000-0000-4000-8000-000000000206");
+    expect(CAFE_SPACE_ID).toBe("00000000-0000-4000-8000-000000000207");
+    expect(WORKSHOP_INTERIOR_SPACE_ID).toBe("00000000-0000-4000-8000-000000000208");
+    expect(NEIGHBOR_HOUSE_SPACE_ID).toBe("00000000-0000-4000-8000-000000000209");
 
     let fakeNow = Date.parse("2026-12-03T03:00:00.000Z");
     const api = new InMemoryMockApiAdapter({ now: () => fakeNow });
 
-    // Farm: plant -> harvest (+2 ITEM_CROP)
-    await api.runAction(
+    // Dynamic per-character My Home UUID (not hardcoded 0201)
+    const myHomeId = await api.resolveMyHomeSpaceId();
+    expect(myHomeId).not.toBe(FARM_SPACE_ID);
+    const myHomeSpace = await api.getSpace(myHomeId);
+    expect(myHomeSpace.kind).toBe("home");
+    expect(myHomeSpace.permissions).toContain("place");
+
+    // Farm: plant (ITEM_SEED_CARROT -> ITEM_SEEDLING + 5 COIN) -> 60s wait -> harvest
+    const plant = await api.runAction(
       { action_key: "farm.plant", space_id: FARM_SPACE_ID },
       { idempotencyKey: createIdempotencyKey() }
     );
+    expect(plant.produced).toContainEqual({ asset: "ITEM_SEEDLING", quantity: 1 });
+    expect(plant.produced).toContainEqual({ asset: "COIN", quantity: 5 });
+
+    // Immediate harvest before 60s -> 429 rate_limited
+    fakeNow += 10_000;
+    await expect(
+      api.runAction(
+        { action_key: "farm.harvest", space_id: FARM_SPACE_ID },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+      retryAfterSeconds: FARM_HARVEST_WAIT_SECONDS - 10,
+    });
+
+    fakeNow += FARM_HARVEST_WAIT_SECONDS * 1000;
     const harvest = await api.runAction(
       { action_key: "farm.harvest", space_id: FARM_SPACE_ID },
       { idempotencyKey: createIdempotencyKey() }
     );
-    expect(harvest.produced).toContainEqual({ asset: "ITEM_CROP", quantity: 2 });
+    expect(harvest.produced).toContainEqual({ asset: "ITEM_CARROT", quantity: 1 });
+    expect(harvest.produced).toContainEqual({ asset: "ITEM_SEED_CARROT", quantity: 1 });
+    expect(harvest.produced).toContainEqual({ asset: "COIN", quantity: 20 });
 
-    // Fish: cast (+1 ITEM_FISH) & immediate retry hits 20s cooldown 429
+    // Fish: cast (+1 ITEM_FISH + 15 COIN) & immediate retry hits 30s cooldown 429
     const cast = await api.runAction(
       { action_key: "fish.cast", space_id: FISHING_PIER_SPACE_ID },
       { idempotencyKey: createIdempotencyKey() }
     );
     expect(cast.produced).toContainEqual({ asset: "ITEM_FISH", quantity: 1 });
+    expect(cast.produced).toContainEqual({ asset: "COIN", quantity: 15 });
 
     fakeNow += 5_000;
     await expect(
@@ -435,60 +464,198 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
       retryAfterSeconds: FISH_CAST_COOLDOWN_SECONDS - 5,
     });
 
-    // Bakery & Fish Stew
+    // Bakery (ITEM_FLOUR -> ITEM_BREAD + 15 COIN) & Fish Stew (ITEM_FISH + ITEM_CARROT -> ITEM_FISH_STEW + 20 COIN)
     const bread = await api.runAction(
       { action_key: "bake.bread", space_id: BAKERY_SPACE_ID },
       { idempotencyKey: createIdempotencyKey() }
     );
     expect(bread.produced).toContainEqual({ asset: "ITEM_BREAD", quantity: 1 });
+    expect(bread.produced).toContainEqual({ asset: "COIN", quantity: 15 });
 
     const stew = await api.runAction(
       { action_key: "cook.fish_stew", space_id: BURGER_SHOP_SPACE_ID },
       { idempotencyKey: createIdempotencyKey() }
     );
     expect(stew.produced).toContainEqual({ asset: "ITEM_FISH_STEW", quantity: 1 });
+    expect(stew.produced).toContainEqual({ asset: "COIN", quantity: 20 });
 
-    // Woodwork furniture
+    // Woodwork furniture at workshop interior (...0208)
     const chair = await api.runAction(
-      { action_key: "woodwork.chair", space_id: HAEDEUN_WORKSHOP_SPACE_ID },
+      { action_key: "woodwork.chair", space_id: WORKSHOP_INTERIOR_SPACE_ID },
       { idempotencyKey: createIdempotencyKey() }
     );
     expect(chair.produced).toContainEqual({ asset: "ITEM_CHAIR", quantity: 1 });
+    expect(chair.produced).toContainEqual({ asset: "COIN", quantity: 10 });
 
-    // Errand bike delivery pickup -> deliver (+40 COIN)
-    await api.runAction(
-      { action_key: "errand.pickup", space_id: DELIVERY_HUB_SPACE_ID },
+    // Errand: pickup at stall (...0203) -> 15s wait -> deliver at neighbor home (...0209)
+    const pickup = await api.runAction(
+      { action_key: "errand.pickup", space_id: MARKET_STALL_SPACE_ID },
       { idempotencyKey: createIdempotencyKey() }
     );
+    expect(pickup.produced).toContainEqual({ asset: "ITEM_PARCEL", quantity: 1 });
+
+    fakeNow += 5_000;
+    await expect(
+      api.runAction(
+        { action_key: "errand.deliver", space_id: NEIGHBOR_HOUSE_SPACE_ID },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+      retryAfterSeconds: ERRAND_DELIVER_WAIT_SECONDS - 5,
+    });
+
+    fakeNow += ERRAND_DELIVER_WAIT_SECONDS * 1000;
     const delivered = await api.runAction(
-      { action_key: "errand.deliver", space_id: DELIVERY_HUB_SPACE_ID },
+      { action_key: "errand.deliver", space_id: NEIGHBOR_HOUSE_SPACE_ID },
       { idempotencyKey: createIdempotencyKey() }
     );
-    expect(delivered.produced).toContainEqual({ asset: "COIN", quantity: 40 });
+    expect(delivered.produced).toContainEqual({ asset: "ITEM_SEED_CARROT", quantity: 1 });
+    expect(delivered.produced).toContainEqual({ asset: "ITEM_FLOUR", quantity: 1 });
+    expect(delivered.produced).toContainEqual({ asset: "COIN", quantity: 20 });
 
-    // Market produce stall sell
-    fakeNow += (FISH_CAST_COOLDOWN_SECONDS + 1) * 1000;
+    // Market produce stall sells ITEM_CARROT -> +20 COIN (trading XP 4)
     await api.runAction(
-      { action_key: "fish.cast", space_id: FISHING_PIER_SPACE_ID },
+      { action_key: "farm.plant", space_id: FARM_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    fakeNow += FARM_HARVEST_WAIT_SECONDS * 1000;
+    await api.runAction(
+      { action_key: "farm.harvest", space_id: FARM_SPACE_ID },
       { idempotencyKey: createIdempotencyKey() }
     );
     const sold = await api.runAction(
       {
         action_key: "market.sell_produce",
         space_id: MARKET_STALL_SPACE_ID,
-        inputs: [{ asset: "ITEM_FISH", quantity: 1 }],
+        inputs: [{ asset: "ITEM_CARROT", quantity: 1 }],
       },
       { idempotencyKey: createIdempotencyKey() }
     );
-    expect(sold.produced).toContainEqual({ asset: "COIN", quantity: 50 });
+    expect(sold.produced).toContainEqual({ asset: "COIN", quantity: 20 });
+    expect(sold.xp?.[0]).toEqual({ skill: "trading", amount: 4, multiplier: 1 });
 
-    // My Home decorate mode placeItem
-    const placedHome = await api.placeItem(
-      MY_HOME_SPACE_ID,
-      { asset: "ITEM_TABLE", tile: { x: 2, y: 4, rotation: 0 } },
+    // My Home decorate mode placeItem: ITEM_BED is 1x2 -> blocks (2,2) and (2,3), persists in getSpace
+    const placedBed = await api.placeItem(
+      myHomeId,
+      { asset: "ITEM_BED", tile: { x: 2, y: 2, rotation: 0 } },
       { idempotencyKey: createIdempotencyKey() }
     );
-    expect(placedHome.asset).toBe("ITEM_TABLE");
-    expect(placedHome.tile).toEqual({ x: 2, y: 4, rotation: 0 });
+    expect(placedBed.asset).toBe("ITEM_BED");
+
+    await expect(
+      api.placeItem(
+        myHomeId,
+        { asset: "ITEM_TABLE", tile: { x: 2, y: 3, rotation: 0 } },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({ status: 409, code: "tile_occupied" });
+
+    const reloadedHome = await api.getSpace(myHomeId);
+    expect(reloadedHome.placements.some((p) => p.id === placedBed.id)).toBe(true);
+
+    // Coupon redemption flow: GET /v1/coupon-offers + POST /v1/redemptions
+    const offers = await api.listCouponOffers();
+    expect(offers.items.length).toBeGreaterThan(0);
+    const testOffer = offers.items[0];
+    expect(testOffer.price.quantity).toBe(2000);
+
+    const redemption = await api.createRedemption(
+      { offer_id: testOffer.id, price_version: testOffer.price_version },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(redemption.status).toBe("issued");
+    expect(redemption.code).toBeTruthy();
+
+    // Second redemption exceeds remaining redeemable balance -> 422 insufficient_balance
+    await expect(
+      api.createRedemption(
+        { offer_id: testOffer.id, price_version: testOffer.price_version },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({ status: 422, code: "insufficient_balance" });
+  });
+
+  it("supports PR #13 quests claiming, 5-skill level-ups, pet companion care, and My Home 3-tier expansion", async () => {
+    let fakeNow = Date.parse("2026-12-03T05:00:00.000Z");
+    const api = new InMemoryMockApiAdapter({ now: () => fakeNow });
+
+    // 1. Quests: gather.wood completes daily forage quest -> claim rewards coins + XP + level-up
+    const initialQuests = (await api.listQuests()).items;
+    expect(initialQuests.length).toBeGreaterThanOrEqual(6);
+
+    await api.runAction(
+      { action_key: "gather.wood", space_id: HAEDEUN_MARKET_SPACE_ID },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    const afterGatherQuests = (await api.listQuests()).items;
+    const forageQuest = afterGatherQuests.find((q) => q.id === "quest-daily-forage")!;
+    expect(forageQuest.status).toBe("completed");
+
+    const claimed = await api.claimQuest(forageQuest.id, {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(claimed.quest.status).toBe("claimed");
+    expect(claimed.reward_coins).toBe(60);
+
+    // Double-claiming throws 409 quest_already_claimed
+    await expect(
+      api.claimQuest(forageQuest.id, { idempotencyKey: createIdempotencyKey() })
+    ).rejects.toMatchObject({ status: 409, code: "quest_already_claimed" });
+
+    // 2. Skills: foraging started at 10 XP + 5 (gather) + 15 (quest) = 30 XP -> Lv.2!
+    const skills = (await api.listSkills()).items;
+    expect(skills.length).toBe(5);
+    const foraging = skills.find((s) => s.skill === "foraging")!;
+    expect(foraging.xp).toBe(30);
+    expect(foraging.level).toBe(2);
+
+    // 3. Pet companion: adopt + 3 care interactions -> affinity & achievement complete
+    const adopted = await api.adoptPet("해든이", {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(adopted.adopted).toBe(true);
+    expect(adopted.hearts).toBeGreaterThanOrEqual(1);
+
+    await api.interactPet("feed", { idempotencyKey: createIdempotencyKey() });
+    await api.interactPet("pet", { idempotencyKey: createIdempotencyKey() });
+    const walkRes = await api.interactPet("walk", {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(walkRes.pet.affinity).toBe(70);
+    expect(walkRes.pet.hearts).toBe(3);
+
+    const petQuest = (await api.listQuests()).items.find(
+      (q) => q.id === "quest-ach-pet-bond"
+    )!;
+    expect(petQuest.status).toBe("completed");
+
+    // 4. My Home expansion: Tier 1 (10x8) -> Tier 2 (12x10, 14 slots) -> Tier 3 (14x12, 22 slots)
+    const tier1 = await api.getHomeExpansion();
+    expect(tier1).toEqual({ tier: 1, width: 10, height: 8, max_slots: 8 });
+
+    // Skipping directly to tier 3 throws 422 invalid_tier_step
+    await expect(
+      api.upgradeHome(3, { idempotencyKey: createIdempotencyKey() })
+    ).rejects.toMatchObject({ status: 422, code: "invalid_tier_step" });
+
+    const tier2 = await api.upgradeHome(2, {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(tier2).toEqual({ tier: 2, width: 12, height: 10, max_slots: 14 });
+
+    // Gather extra wood for tier 3 (needs 6 wood)
+    for (let i = 0; i < 4; i++) {
+      fakeNow += (GATHER_WOOD_COOLDOWN_SECONDS + 1) * 1000;
+      await api.runAction(
+        { action_key: "gather.wood", space_id: HAEDEUN_MARKET_SPACE_ID },
+        { idempotencyKey: createIdempotencyKey() }
+      );
+    }
+    const tier3 = await api.upgradeHome(3, {
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(tier3).toEqual({ tier: 3, width: 14, height: 12, max_slots: 22 });
   });
 });

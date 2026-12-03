@@ -10,12 +10,17 @@ import {
   GATHER_WOOD_DAILY_CAP_COINS,
   getApiClient,
   getAuthSession,
+  HOME_TIER_SPECS,
   subscribeAuthSession,
   type ActionRun,
   type AuthSession,
   type Effect,
   type Gathering,
+  type HomeExpansionState,
+  type PetState,
   type Quantity,
+  type Quest,
+  type SkillProgress,
   type Wallet,
 } from "@/lib/api";
 import {
@@ -24,11 +29,17 @@ import {
 } from "@/world/bridge/worldEvents";
 import { BASE_ZOOM, MAX_ACTIVE_PARTICLES } from "@/world/config/worldConstants";
 import type { RoomId } from "@/world/maps/interiors";
+import type { OutdoorZoneId } from "@/world/maps/villageMap";
 import { ActivityModal, type ActivityTab } from "./ActivityModal";
 import { AuthLoginModal } from "./AuthLoginModal";
+import { CouponModal } from "./CouponModal";
 import { GatherWoodModal } from "./GatherWoodModal";
 import { KitchenDiningModal } from "./KitchenDiningModal";
 import { OrderBoardModal } from "./OrderBoardModal";
+import { PetModal } from "./PetModal";
+import { ProfileModal } from "./ProfileModal";
+import { QuestModal } from "./QuestModal";
+import { QuestTrackerHud } from "./QuestTrackerHud";
 import { ReceiptSimulatorPanel } from "./ReceiptSimulatorPanel";
 import { WalletHud, type ActiveModalKind } from "./WalletHud";
 import { WorkshopModal } from "./WorkshopModal";
@@ -36,8 +47,9 @@ import { WorkshopModal } from "./WorkshopModal";
 const INITIAL_TELEMETRY: WorldTelemetry = {
   locationKind: "outdoor",
   locationId: "haedeun-town-2d",
-  locationName: "해든 마을",
-  locationSubtitle: "2D 탑다운 생활 타운 · 실내 진입 & 생활 활동",
+  zoneId: "haedeun-town-2d",
+  locationName: "해든 마을 광장",
+  locationSubtitle: "주말 마켓 · 생활 시설 · 동쪽 솔숲 / 남쪽 해변 연결",
   canDecorate: false,
   decorateMode: false,
   isTransitioning: false,
@@ -52,6 +64,12 @@ const INITIAL_TELEMETRY: WorldTelemetry = {
   cameraFollow: true,
   hoveredLabel: null,
 };
+
+const QUICK_ZONES: Array<{ id: OutdoorZoneId; label: string }> = [
+  { id: "haedeun-town-2d", label: "🏘️ 마을 광장" },
+  { id: "pine-forest-2d", label: "🌲 솔숲 채집길" },
+  { id: "coastal-walk-2d", label: "🌊 해변 산책로" },
+];
 
 const QUICK_ROOMS: Array<{ id: RoomId; label: string }> = [
   { id: "interior_my_home", label: "마이홈" },
@@ -74,6 +92,7 @@ function isActivityTab(kind: ActiveModalKind): kind is ActivityTab {
 export function WorldCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const bridgeRef = useRef<WorldEventBridge | null>(null);
+  const prevSkillLevelsRef = useRef<Map<string, number>>(new Map());
   const api = useMemo(() => getApiClient(), []);
 
   const [telemetry, setTelemetry] = useState<WorldTelemetry>(INITIAL_TELEMETRY);
@@ -85,6 +104,28 @@ export function WorldCanvas() {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [inventory, setInventory] = useState<Quantity[]>([]);
   const [effects, setEffects] = useState<Effect[]>([]);
+  const [myHomeSpaceId, setMyHomeSpaceId] = useState<string | null>(null);
+  const [quests, setQuests] = useState<Quest[]>([]);
+  const [claimingQuestId, setClaimingQuestId] = useState<string | null>(null);
+  const [questErrorMsg, setQuestErrorMsg] = useState<string | null>(null);
+  const [skills, setSkills] = useState<SkillProgress[]>([]);
+  const [pet, setPet] = useState<PetState>({
+    adopted: false,
+    name: "해든이",
+    affinity: 0,
+    hearts: 0,
+    mood: "광장을 산책하며 친구를 기다리는 중",
+    interactions_today: 0,
+  });
+  const [homeExpansion, setHomeExpansion] = useState<HomeExpansionState>({
+    tier: 1,
+    width: HOME_TIER_SPECS[1].width,
+    height: HOME_TIER_SPECS[1].height,
+    max_slots: HOME_TIER_SPECS[1].max_slots,
+  });
+  const [upgradingHome, setUpgradingHome] = useState(false);
+  const [celebrationToast, setCelebrationToast] = useState<string | null>(null);
+
   const [activeModal, setActiveModal] = useState<ActiveModalKind>(null);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
@@ -93,10 +134,20 @@ export function WorldCanvas() {
   const [todayGatherCoins, setTodayGatherCoins] = useState(0);
   const [gatherDailyCapReached, setGatherDailyCapReached] = useState(false);
   const [fishCooldownUntilMs, setFishCooldownUntilMs] = useState(0);
+  const [farmHarvestReadyAtMs, setFarmHarvestReadyAtMs] = useState(0);
+  const [errandDeliverReadyAtMs, setErrandDeliverReadyAtMs] = useState(0);
 
   // My Home Decorate Mode UI state
   const [selectedFurniture, setSelectedFurniture] = useState<string>("ITEM_TABLE");
   const [decorateNotice, setDecorateNotice] = useState<string | null>(null);
+
+  const triggerCelebration = useCallback((message: string) => {
+    setCelebrationToast(message);
+    bridgeRef.current?.sendCommand({ type: "playCelebration" });
+    window.setTimeout(() => {
+      setCelebrationToast((cur) => (cur === message ? null : cur));
+    }, 3200);
+  }, []);
 
   useEffect(() => {
     return subscribeAuthSession((next) => setAuthSession(next));
@@ -104,18 +155,117 @@ export function WorldCanvas() {
 
   const refreshPlayerState = useCallback(async () => {
     try {
-      const [nextWallet, nextInv, nextEffects] = await Promise.all([
+      const [
+        nextWallet,
+        nextInv,
+        nextEffects,
+        resolvedHomeId,
+        nextQuests,
+        nextSkills,
+        nextPet,
+        nextHome,
+      ] = await Promise.all([
         api.getWallet(),
         api.getInventory(),
         api.listEffects(),
+        api.resolveMyHomeSpaceId().catch(() => null),
+        api.listQuests().catch(() => ({ items: [] as Quest[] })),
+        api.listSkills().catch(() => ({ items: [] as SkillProgress[] })),
+        api.getPet().catch(() => null),
+        api.getHomeExpansion().catch(() => null),
       ]);
       setWallet(nextWallet);
       setInventory(nextInv.items);
       setEffects(nextEffects.items);
+      if (resolvedHomeId) {
+        setMyHomeSpaceId(resolvedHomeId);
+      }
+      setQuests(nextQuests.items);
+
+      // Detect skill level-ups and celebrate with sparkle particles + floating toast
+      if (nextSkills.items.length > 0) {
+        const prevMap = prevSkillLevelsRef.current;
+        if (prevMap.size > 0) {
+          for (const s of nextSkills.items) {
+            const prevLv = prevMap.get(s.skill) ?? s.level;
+            if (s.level > prevLv) {
+              triggerCelebration(`🎉 LEVEL UP! ${s.label} Lv.${s.level} 달성!`);
+            }
+          }
+        }
+        const updatedMap = new Map<string, number>();
+        for (const s of nextSkills.items) {
+          updatedMap.set(s.skill, s.level);
+        }
+        prevSkillLevelsRef.current = updatedMap;
+        setSkills(nextSkills.items);
+      }
+
+      if (nextPet) {
+        setPet(nextPet);
+      }
+      if (nextHome) {
+        setHomeExpansion(nextHome);
+      }
     } catch {
       // Errors are surfaced inline inside action modals
     }
-  }, [api]);
+  }, [api, triggerCelebration]);
+
+  const handleClaimQuest = useCallback(
+    async (questId: string) => {
+      setQuestErrorMsg(null);
+      setClaimingQuestId(questId);
+      try {
+        const res = await api.claimQuest(questId, {
+          idempotencyKey: createIdempotencyKey(),
+        });
+        triggerCelebration(
+          `✨ 퀘스트 완료 보상: +${res.reward_coins} COIN${
+            res.reward_xp
+              ? ` · ${res.reward_xp.skill} XP +${res.reward_xp.amount}`
+              : ""
+          }`
+        );
+        await refreshPlayerState();
+      } catch (err) {
+        setQuestErrorMsg(
+          err instanceof ApiClientError
+            ? `[${err.status} ${err.code}] ${err.message}`
+            : "퀘스트 보상 수령 중 오류가 발생했습니다."
+        );
+      } finally {
+        setClaimingQuestId(null);
+      }
+    },
+    [api, refreshPlayerState, triggerCelebration]
+  );
+
+  const handleUpgradeHome = useCallback(async () => {
+    if (homeExpansion.tier >= 3) return;
+    const nextTier = (homeExpansion.tier + 1) as 2 | 3;
+    setUpgradingHome(true);
+    setDecorateNotice(null);
+    try {
+      const expanded = await api.upgradeHome(nextTier, {
+        idempotencyKey: createIdempotencyKey(),
+      });
+      setHomeExpansion(expanded);
+      bridgeRef.current?.sendCommand({ type: "setHomeTier", tier: expanded.tier });
+      triggerCelebration(
+        `🏠 마이홈 ${expanded.tier}단계 확장 완료! (${expanded.width}×${expanded.height} · 가구 슬롯 ${expanded.max_slots}칸)`
+      );
+      await refreshPlayerState();
+    } catch (err) {
+      setDecorateNotice(
+        err instanceof ApiClientError
+          ? `[${err.status} ${err.code}] ${err.message}`
+          : "마이홈 확장 중 오류가 발생했습니다."
+      );
+    } finally {
+      setUpgradingHome(false);
+    }
+  }, [api, homeExpansion.tier, refreshPlayerState, triggerCelebration]);
 
   useEffect(() => {
     void refreshPlayerState();
@@ -139,6 +289,31 @@ export function WorldCanvas() {
     const unsubscribeInteraction = bridge.onInteraction((event) => {
       if (event.kind === "activity") {
         setActiveModal(event.activity);
+      } else if (event.kind === "roomEntered") {
+        void (async () => {
+          try {
+            const targetSpaceId =
+              event.spaceId ?? (await api.resolveMyHomeSpaceId());
+            if (!event.spaceId) {
+              setMyHomeSpaceId(targetSpaceId);
+            }
+            const space = await api.getSpace(targetSpaceId);
+            if (destroyed) return;
+            bridge.sendCommand({
+              type: "syncRoomPlacements",
+              roomId: event.roomId,
+              spaceId: targetSpaceId,
+              placements: space.placements.map((p) => ({
+                id: p.id,
+                asset: p.asset,
+                tx: p.tile.x,
+                ty: p.tile.y,
+              })),
+            });
+          } catch {
+            // Room keeps its default seed layout if getSpace fails (e.g. unauthenticated live mode)
+          }
+        })();
       } else if (event.kind === "placeFurniture") {
         void (async () => {
           setDecorateNotice(null);
@@ -242,8 +417,15 @@ export function WorldCanvas() {
         aria-label={`${telemetry.locationName} 2D 탑다운 월드`}
       />
 
-      {/* Top-Left: Location Badge, Quick Interior/Outdoor Switch, Wallet HUD & Hover Badge */}
-      <div className="pointer-events-none absolute top-3 left-3 flex max-w-[310px] flex-col gap-2">
+      {/* Floating Level-Up / Quest Reward Celebration Toast */}
+      {celebrationToast && (
+        <div className="pointer-events-none absolute top-4 left-1/2 z-50 -translate-x-1/2 animate-bounce rounded-2xl border border-amber-300 bg-[#3f2818]/95 px-4 py-2 text-xs font-bold text-amber-200 shadow-lg">
+          {celebrationToast}
+        </div>
+      )}
+
+      {/* Top-Left: Location Badge, Multi-Zone Switcher, Quick Room Strip, Wallet HUD & Hover Badge */}
+      <div className="pointer-events-none absolute top-3 left-3 flex max-w-[320px] flex-col gap-2">
         <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/94 px-3.5 py-2 shadow-sm backdrop-blur-xs">
           <div className="flex items-center gap-2.5">
             <span
@@ -274,8 +456,37 @@ export function WorldCanvas() {
           )}
         </div>
 
-        {/* Quick Indoor Entry Strip (when outdoors) */}
+        {/* Multi-Zone Quick Switcher / Mini-Map Bar (when outdoors) */}
         {!isInterior && (
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-[#c8a97e] bg-[#f7ecda]/94 p-1 shadow-sm backdrop-blur-xs">
+            {QUICK_ZONES.map((z) => {
+              const active = (telemetry.zoneId ?? "haedeun-town-2d") === z.id;
+              return (
+                <button
+                  key={z.id}
+                  type="button"
+                  disabled={telemetry.isTransitioning || active}
+                  onClick={() =>
+                    bridgeRef.current?.sendCommand({
+                      type: "switchZone",
+                      zoneId: z.id,
+                    })
+                  }
+                  className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                    active
+                      ? "bg-[#529b79] text-white shadow-2xs"
+                      : "text-[#5c4028] hover:bg-[#ead9be]"
+                  }`}
+                >
+                  {z.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Quick Indoor Entry Strip (when in Haedeun Town Plaza) */}
+        {!isInterior && (telemetry.zoneId ?? "haedeun-town-2d") === "haedeun-town-2d" && (
           <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/92 p-1 shadow-sm backdrop-blur-xs">
             {QUICK_ROOMS.map((room) => (
               <button
@@ -302,6 +513,8 @@ export function WorldCanvas() {
           effects={effects}
           apiMode={api.mode}
           authSession={authSession}
+          petAdopted={pet.adopted}
+          petHearts={pet.hearts}
           onOpenModal={(modal) => setActiveModal(modal)}
         />
 
@@ -312,12 +525,12 @@ export function WorldCanvas() {
         )}
       </div>
 
-      {/* Top-Right: 60fps & Culling Telemetry HUD */}
-      <div className="absolute top-3 right-3 flex flex-col items-end gap-1.5">
+      {/* Top-Right: 60fps Telemetry HUD + Collapsible Mini Quest Tracker */}
+      <div className="pointer-events-none absolute top-3 right-3 flex flex-col items-end gap-2">
         <button
           type="button"
           onClick={() => setShowPerfPanel((v) => !v)}
-          className="flex items-center gap-2 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-3 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
+          className="pointer-events-auto flex items-center gap-2 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-3 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
         >
           <span
             className={`rounded-full px-2 py-0.5 font-mono text-[11px] ${fpsColor}`}
@@ -328,7 +541,7 @@ export function WorldCanvas() {
         </button>
 
         {showPerfPanel && (
-          <div className="w-56 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/92 p-3 text-[11px] text-[#593e2a] shadow-sm backdrop-blur-xs">
+          <div className="pointer-events-auto w-56 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/92 p-3 text-[11px] text-[#593e2a] shadow-sm backdrop-blur-xs">
             <div className="mb-1.5 flex items-center justify-between border-b border-[#ead9be] pb-1 font-semibold text-[#3f2818]">
               <span>2D 탑다운 렌더 계측</span>
               <span className="font-mono text-[#8a6a4d]">
@@ -355,9 +568,16 @@ export function WorldCanvas() {
             </dl>
           </div>
         )}
+
+        <QuestTrackerHud
+          quests={quests}
+          claimingId={claimingQuestId}
+          onClaimQuest={(id) => void handleClaimQuest(id)}
+          onOpenQuestModal={() => setActiveModal("quests")}
+        />
       </div>
 
-      {/* Bottom-Center: My Home Decorate Mode Toolbar */}
+      {/* Bottom-Center: My Home Decorate Mode & Home Expansion Toolbar */}
       {telemetry.canDecorate && (
         <div className="absolute bottom-14 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5">
           {decorateNotice && (
@@ -366,6 +586,27 @@ export function WorldCanvas() {
             </div>
           )}
           <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/95 px-3 py-2 shadow-md backdrop-blur-xs">
+            <span className="rounded-lg bg-[#f7ecda] px-2 py-1 font-mono text-[11px] font-bold text-[#5c4028]">
+              🏠 {homeExpansion.tier}단계 ({homeExpansion.width}×{homeExpansion.height} · 슬롯 {homeExpansion.max_slots})
+            </span>
+
+            {homeExpansion.tier < 3 && (
+              <button
+                type="button"
+                disabled={upgradingHome}
+                onClick={() => void handleUpgradeHome()}
+                className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-600 disabled:opacity-50"
+              >
+                {upgradingHome
+                  ? "확장 중..."
+                  : `집 확장 Lv.${homeExpansion.tier + 1} (${
+                      HOME_TIER_SPECS[(homeExpansion.tier + 1) as 2 | 3].costCoins
+                    }C + 목재 ${
+                      HOME_TIER_SPECS[(homeExpansion.tier + 1) as 2 | 3].costWood
+                    })`}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -551,9 +792,63 @@ export function WorldCanvas() {
           api={api}
           initialTab={activeModal}
           inventory={inventory}
+          myHomeSpaceId={myHomeSpaceId}
           fishCooldownUntilMs={fishCooldownUntilMs}
+          farmHarvestReadyAtMs={farmHarvestReadyAtMs}
+          errandDeliverReadyAtMs={errandDeliverReadyAtMs}
           onFishCooldownUpdated={(untilMs) => setFishCooldownUntilMs(untilMs)}
+          onFarmHarvestReadyUpdated={(readyAtMs) =>
+            setFarmHarvestReadyAtMs(readyAtMs)
+          }
+          onErrandDeliverReadyUpdated={(readyAtMs) =>
+            setErrandDeliverReadyAtMs(readyAtMs)
+          }
           onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "coupons" && (
+        <CouponModal
+          api={api}
+          wallet={wallet}
+          onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "quests" && (
+        <QuestModal
+          quests={quests}
+          claimingId={claimingQuestId}
+          errorMsg={questErrorMsg}
+          onClaimQuest={(id) => void handleClaimQuest(id)}
+          onClose={() => {
+            setQuestErrorMsg(null);
+            setActiveModal(null);
+          }}
+        />
+      )}
+
+      {activeModal === "profile" && (
+        <ProfileModal
+          skills={skills}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "pet" && (
+        <PetModal
+          api={api}
+          pet={pet}
+          onPetUpdated={async (next) => {
+            setPet(next);
+            bridgeRef.current?.sendCommand({
+              type: "setPetAdopted",
+              adopted: next.adopted,
+            });
+            await refreshPlayerState();
+          }}
           onClose={() => setActiveModal(null)}
         />
       )}

@@ -2,9 +2,8 @@ import {
   BAKERY_SPACE_ID,
   BURGER_SHOP_SPACE_ID,
   CAFE_SPACE_ID,
-  HAEDEUN_WORKSHOP_SPACE_ID,
-  MY_HOME_SPACE_ID,
   NEIGHBOR_HOUSE_SPACE_ID,
+  WORKSHOP_INTERIOR_SPACE_ID,
 } from "@/lib/api";
 import type { Tile2DKey } from "../assets/worldAtlas2d";
 
@@ -18,6 +17,7 @@ export type RoomId =
 
 export interface RoomFurnitureSeed {
   frameKey: string;
+  asset: string;
   tx: number;
   ty: number;
   label?: string;
@@ -30,7 +30,8 @@ export interface RoomDefinition {
   width: number;
   height: number;
   floor: Tile2DKey;
-  spaceId: string;
+  /** Fixed 0006 space UUID, or null when resolved dynamically (e.g. per-character My Home). */
+  spaceId: string | null;
   door: { tx: number; ty: number };
   decorate?: boolean;
   furniture: RoomFurnitureSeed[];
@@ -40,18 +41,18 @@ export const ROOMS: Record<RoomId, RoomDefinition> = {
   interior_my_home: {
     id: "interior_my_home",
     name: "마이홈 실내",
-    subtitle: "내 집 · 가구 꾸미기 가능",
+    subtitle: "내 집 · 가구 꾸미기 & 배치 저장",
     width: 10,
     height: 8,
     floor: "tile_wood_floor",
-    spaceId: MY_HOME_SPACE_ID,
+    spaceId: null, // Resolved dynamically via api.resolveMyHomeSpaceId()
     door: { tx: 5, ty: 7 },
     decorate: true,
     furniture: [
-      { frameKey: "furn_bed", tx: 1, ty: 1, label: "아늑한 침대" },
-      { frameKey: "furn_bookshelf", tx: 4, ty: 1, label: "원목 책장" },
-      { frameKey: "furn_sofa", tx: 6, ty: 3, label: "패브릭 소파" },
-      { frameKey: "furn_rug", tx: 4, ty: 5, label: "포근한 러그" },
+      { frameKey: "furn_bed", asset: "ITEM_BED", tx: 1, ty: 1, label: "아늑한 침대" },
+      { frameKey: "furn_bookshelf", asset: "ITEM_BOOKSHELF", tx: 4, ty: 1, label: "원목 책장" },
+      { frameKey: "furn_sofa", asset: "ITEM_SOFA", tx: 6, ty: 3, label: "패브릭 소파" },
+      { frameKey: "furn_rug", asset: "ITEM_RUG", tx: 4, ty: 5, label: "포근한 러그" },
     ],
   },
   interior_workshop: {
@@ -61,27 +62,27 @@ export const ROOMS: Record<RoomId, RoomDefinition> = {
     width: 10,
     height: 8,
     floor: "tile_wood_floor",
-    spaceId: HAEDEUN_WORKSHOP_SPACE_ID,
+    spaceId: WORKSHOP_INTERIOR_SPACE_ID,
     door: { tx: 5, ty: 7 },
     furniture: [
-      { frameKey: "furn_workbench", tx: 3, ty: 2, label: "목공 작업대 (클릭하여 제작)" },
-      { frameKey: "furn_bookshelf", tx: 8, ty: 1, label: "설계도 책장" },
-      { frameKey: "prop_dining_table", tx: 6, ty: 4, label: "전시용 원목 식탁" },
+      { frameKey: "furn_workbench", asset: "ITEM_BENCH", tx: 3, ty: 2, label: "목공 작업대 (클릭하여 제작)" },
+      { frameKey: "furn_bookshelf", asset: "ITEM_BOOKSHELF", tx: 7, ty: 1, label: "설계도 책장" },
+      { frameKey: "prop_dining_table", asset: "ITEM_TABLE", tx: 6, ty: 4, label: "전시용 원목 식탁" },
     ],
   },
   interior_burger_shop: {
     id: "interior_burger_shop",
     name: "버거 골목 본점 실내",
-    subtitle: "주방 · 생선 스튜 요리 & 함께 식사",
+    subtitle: "주방 · 생선 스튜 요리 & 쿠폰 교환",
     width: 12,
     height: 8,
     floor: "tile_tile_floor",
     spaceId: BURGER_SHOP_SPACE_ID,
     door: { tx: 6, ty: 7 },
     furniture: [
-      { frameKey: "furn_stove", tx: 2, ty: 1, label: "주방 화덕 (요리·베이킹)" },
-      { frameKey: "prop_dining_table", tx: 5, ty: 4, label: "홀 식탁 (함께 식사)" },
-      { frameKey: "prop_dining_table", tx: 8, ty: 4, label: "홀 식탁 (함께 식사)" },
+      { frameKey: "furn_stove", asset: "ITEM_STOVE", tx: 2, ty: 1, label: "주방 화덕 (요리·베이킹)" },
+      { frameKey: "prop_dining_table", asset: "ITEM_TABLE", tx: 5, ty: 4, label: "홀 식탁 (함께 식사)" },
+      { frameKey: "prop_dining_table", asset: "ITEM_TABLE", tx: 8, ty: 4, label: "홀 식탁 (함께 식사)" },
     ],
   },
   interior_bakery: {
@@ -94,9 +95,9 @@ export const ROOMS: Record<RoomId, RoomDefinition> = {
     spaceId: BAKERY_SPACE_ID,
     door: { tx: 5, ty: 7 },
     furniture: [
-      { frameKey: "furn_stove", tx: 2, ty: 1, label: "베이커리 오븐 (빵 굽기)" },
-      { frameKey: "prop_dining_table", tx: 6, ty: 4, label: "베이커리 시식 테이블" },
-      { frameKey: "furn_bookshelf", tx: 8, ty: 1, label: "빵 진열대" },
+      { frameKey: "furn_stove", asset: "ITEM_OVEN", tx: 2, ty: 1, label: "베이커리 오븐 (빵 굽기)" },
+      { frameKey: "prop_dining_table", asset: "ITEM_TABLE", tx: 6, ty: 4, label: "베이커리 시식 테이블" },
+      { frameKey: "furn_bookshelf", asset: "ITEM_BOOKSHELF", tx: 7, ty: 1, label: "빵 진열대" },
     ],
   },
   interior_cafe: {
@@ -109,26 +110,26 @@ export const ROOMS: Record<RoomId, RoomDefinition> = {
     spaceId: CAFE_SPACE_ID,
     door: { tx: 5, ty: 7 },
     furniture: [
-      { frameKey: "furn_stove", tx: 1, ty: 1, label: "에스프레소 바" },
-      { frameKey: "furn_sofa", tx: 6, ty: 2, label: "카페 소파" },
-      { frameKey: "prop_dining_table", tx: 3, ty: 4, label: "카페 테이블 (함께 식사)" },
-      { frameKey: "furn_rug", tx: 4, ty: 5 },
+      { frameKey: "furn_stove", asset: "ITEM_STOVE", tx: 1, ty: 1, label: "에스프레소 바" },
+      { frameKey: "furn_sofa", asset: "ITEM_SOFA", tx: 6, ty: 2, label: "카페 소파" },
+      { frameKey: "prop_dining_table", asset: "ITEM_TABLE", tx: 3, ty: 4, label: "카페 테이블 (함께 식사)" },
+      { frameKey: "furn_rug", asset: "ITEM_RUG", tx: 4, ty: 5 },
     ],
   },
   interior_neighbor_house: {
     id: "interior_neighbor_house",
     name: "이웃 주민의 집",
-    subtitle: "수진의 집 · 아늑한 이웃 공간",
+    subtitle: "수진의 집 · 배달 완료 가능",
     width: 10,
     height: 8,
     floor: "tile_wood_floor",
     spaceId: NEIGHBOR_HOUSE_SPACE_ID,
     door: { tx: 5, ty: 7 },
     furniture: [
-      { frameKey: "furn_bed", tx: 7, ty: 1, label: "이웃의 침대" },
-      { frameKey: "furn_sofa", tx: 1, ty: 3, label: "거실 소파" },
-      { frameKey: "furn_bookshelf", tx: 4, ty: 1, label: "책장" },
-      { frameKey: "furn_rug", tx: 4, ty: 5 },
+      { frameKey: "furn_bed", asset: "ITEM_BED", tx: 7, ty: 1, label: "이웃의 침대" },
+      { frameKey: "furn_sofa", asset: "ITEM_SOFA", tx: 1, ty: 3, label: "거실 소파" },
+      { frameKey: "furn_bookshelf", asset: "ITEM_BOOKSHELF", tx: 4, ty: 1, label: "책장" },
+      { frameKey: "furn_rug", asset: "ITEM_RUG", tx: 4, ty: 5 },
     ],
   },
 };

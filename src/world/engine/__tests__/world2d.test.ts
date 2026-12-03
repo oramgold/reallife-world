@@ -139,4 +139,35 @@ describe("2D Top-Down 3/4 Orthographic Engine & Atlas", () => {
       expect(path.length).toBeGreaterThan(0);
     }
   });
+
+  it("connects all 3 outdoor zones via walkable tile_portal tiles and valid atlas objects", async () => {
+    const { OUTDOOR_ZONES } = await import("../../maps/villageMap");
+    const { TILE_INDEX } = await import("../../assets/worldAtlas2d");
+
+    expect(Object.keys(OUTDOOR_ZONES)).toEqual([
+      "haedeun-town-2d",
+      "pine-forest-2d",
+      "coastal-walk-2d",
+    ]);
+
+    for (const zone of Object.values(OUTDOOR_ZONES)) {
+      expect(zone.ground.length).toBe(zone.height);
+      expect(zone.ground[0].length).toBe(zone.width);
+      expect(zone.portals.length).toBeGreaterThan(0);
+
+      for (const obj of zone.objects) {
+        expect(WORLD2D_FRAMES[obj.frameKey]).toBeDefined();
+      }
+
+      for (const portal of zone.portals) {
+        expect(zone.ground[portal.ty][portal.tx]).toBe(TILE_INDEX.tile_portal);
+        expect(isTileIndexWalkable(zone.ground[portal.ty][portal.tx])).toBe(true);
+        const dest = OUTDOOR_ZONES[portal.targetZone];
+        expect(dest).toBeDefined();
+        expect(
+          isTileIndexWalkable(dest.ground[portal.targetSpawn.ty][portal.targetSpawn.tx])
+        ).toBe(true);
+      }
+    }
+  });
 });

@@ -108,10 +108,10 @@ export function WorkshopModal({
   }
 
   const furnitureRecipes = [
-    { key: "woodwork.chair", title: "원목 의자", wood: 1, xp: 8, asset: "ITEM_CHAIR" },
-    { key: "woodwork.bookshelf", title: "원목 책장", wood: 2, xp: 14, asset: "ITEM_BOOKSHELF" },
-    { key: "woodwork.bed", title: "아늑한 침대", wood: 3, xp: 18, asset: "ITEM_BED" },
-    { key: "woodwork.sofa", title: "패브릭 소파", wood: 3, xp: 18, asset: "ITEM_SOFA" },
+    { key: "woodwork.chair", title: "원목 의자", wood: 1, coins: 10, xp: 5, asset: "ITEM_CHAIR" },
+    { key: "woodwork.bookshelf", title: "원목 책장", wood: 3, coins: 20, xp: 10, asset: "ITEM_BOOKSHELF" },
+    { key: "woodwork.bed", title: "아늑한 침대", wood: 3, coins: 20, xp: 10, asset: "ITEM_BED" },
+    { key: "woodwork.sofa", title: "패브릭 소파", wood: 4, coins: 25, xp: 12, asset: "ITEM_SOFA" },
   ];
 
   return (
@@ -221,7 +221,7 @@ export function WorkshopModal({
                   >
                     <div className="font-bold text-[#3f2818]">{r.title}</div>
                     <div className="text-[10px] text-[#7a5d43]">
-                      목재 {r.wood} · XP +{r.xp} · 보유 {owned}
+                      목재 {r.wood} · +{r.coins}C · XP +{r.xp} · 보유 {owned}
                     </div>
                   </button>
                 );

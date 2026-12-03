@@ -365,9 +365,99 @@ export interface ReallifeApiClient {
   ): Promise<Redemption>;
   getRedemption(redemptionId: string): Promise<Redemption>;
 
+  /** Quests & daily missions (/v1/quests, /v1/quests/{questId}/claim). */
+  listQuests(): Promise<{ items: Quest[] }>;
+  claimQuest(questId: string, opts?: WriteOptions): Promise<QuestClaimResult>;
+
+  /** Life-skill progression (5 core skills: foraging, farming, fishing, cooking, woodwork). */
+  listSkills(): Promise<{ items: SkillProgress[] }>;
+
+  /** Companion pet (npc_dog) adoption & care state. */
+  getPet(): Promise<PetState>;
+  adoptPet(name: string, opts?: WriteOptions): Promise<PetState>;
+  interactPet(
+    kind: PetInteractionKind,
+    opts?: WriteOptions
+  ): Promise<PetInteractionResult>;
+
+  /** My Home expansion tier (1 -> 2 -> 3). */
+  getHomeExpansion(): Promise<HomeExpansionState>;
+  upgradeHome(
+    targetTier: 2 | 3,
+    opts?: WriteOptions
+  ): Promise<HomeExpansionState>;
+
+  /** Resolves the signed-in character's dynamic My Home space UUID (kind = 'home'). */
+  resolveMyHomeSpaceId(): Promise<string>;
+
   /** Developer-only manual simulator endpoint (/v1/internal/simulated-claims). */
   createSimulatedClaim(
     body: CreateSimulatedClaimRequest,
     opts?: WriteOptions
   ): Promise<Claim>;
 }
+
+export type QuestKind = "daily" | "chain" | "achievement";
+export type QuestStatus = "in_progress" | "completed" | "claimed";
+
+export interface Quest {
+  id: string;
+  kind: QuestKind;
+  title: string;
+  description: string;
+  progress: number;
+  target: number;
+  status: QuestStatus;
+  reward_coins: number;
+  reward_xp?: { skill: string; amount: number };
+}
+
+export interface QuestClaimResult {
+  quest: Quest;
+  reward_coins: number;
+  reward_xp?: { skill: string; amount: number };
+}
+
+export type CoreSkillKey =
+  | "foraging"
+  | "farming"
+  | "fishing"
+  | "cooking"
+  | "woodwork";
+
+export interface SkillProgress {
+  skill: CoreSkillKey;
+  label: string;
+  xp: number;
+  level: number;
+  xp_in_level: number;
+  xp_for_next: number;
+  next_unlock: string;
+}
+
+export type PetInteractionKind = "feed" | "pet" | "walk";
+
+export interface PetState {
+  adopted: boolean;
+  name: string;
+  affinity: number; // 0..100
+  hearts: number; // 0..5
+  mood: string;
+  interactions_today: number;
+}
+
+export interface PetInteractionResult {
+  pet: PetState;
+  affinity_delta: number;
+  message: string;
+}
+
+export type HomeTier = 1 | 2 | 3;
+
+export interface HomeExpansionState {
+  tier: HomeTier;
+  width: number;
+  height: number;
+  max_slots: number;
+}
+
