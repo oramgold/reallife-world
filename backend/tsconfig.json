@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "lib": ["ES2023","DOM","DOM.Iterable"],
+    "module": "ESNext", "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true, "noEmit": true, "strict": true, "skipLibCheck": true
+  },
+  "include": ["scripts/**/*.mts","tests/**/*.mts","supabase/functions/**/*.mts"],
+  "exclude": ["supabase/functions/api/index.mts"]
+}

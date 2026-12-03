@@ -1,0 +1,126 @@
+import { z } from "zod";
+import { routes } from "../_shared/routes.mts";
+import type { components } from "../_shared/contract.mts";
+
+export interface RpcArgs {
+  op: string;
+  target: string | null;
+  params?: Record<string, unknown>;
+  body?: Record<string, unknown>;
+  request_key?: string;
+}
+export interface Backend {
+  authenticate(token: string): Promise<boolean>;
+  rpc(token: string, name: "table_loop_command" | "table_loop_read", args: RpcArgs): Promise<unknown>;
+}
+export class DatabaseError extends Error {
+  constructor(readonly dbCode: string, message: string, readonly retryAfter?: number) {
+    super(message);
+  }
+}
+
+const statusByCode: Record<string, number> = {
+  unauthorized: 401,
+  not_permitted: 403,
+  missing_skill: 403,
+  not_found: 404,
+  request_payload_conflict: 409,
+  order_already_accepted: 409,
+  order_closed: 409,
+  tile_occupied: 409,
+  gathering_full: 409,
+  insufficient_balance: 422,
+  quote_mismatch: 422,
+  invalid_quote: 422,
+  invalid_delivery_run: 422,
+  invalid_expiry: 422,
+  invalid_inputs: 422,
+  invalid_action: 422,
+  invalid_facility: 422,
+  invalid_asset: 422,
+  invalid_invitee: 422,
+  invalid_request: 422,
+  rate_limited: 429,
+};
+function failure(status: number, code: string, retryAfter?: number) {
+  const body: components["schemas"]["Error"] = { code, message: code.replaceAll("_", " ") };
+  if (retryAfter !== undefined) body.retry_after_seconds = retryAfter;
+  return Response.json(body, {
+    status,
+    headers: retryAfter === undefined ? {} : { "Retry-After": String(retryAfter) },
+  });
+}
+
+const compiled = routes.map((route) => ({
+  ...route,
+  pattern: new RegExp("^" + route.path.replace(/\{\w+\}/g, "([^/]+)") + "$"),
+}));
+const envelope = z.object({ replay: z.boolean(), data: z.unknown(), failure: z.string().nullish() });
+
+export function createHandler(backend: Backend) {
+  async function handle(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    const path = url.pathname.replace(/^(?:\/functions\/v1)?\/api(?=\/)/, "");
+    const route = compiled.find((r) => r.method === req.method && r.pattern.test(path));
+    if (!route) return failure(404, "not_found");
+    const token = req.headers.get("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+    try {
+      if (!token || !await backend.authenticate(token)) return failure(401, "unauthorized");
+      const target = route.pattern.exec(path)?.[1] ?? null;
+      if (target !== null && !z.guid().safeParse(target).success) return failure(422, "invalid_request");
+      let data: unknown;
+      let status: number = route.first;
+      if (req.method === "GET") {
+        const params = route.query.safeParse(Object.fromEntries(url.searchParams));
+        if (!params.success) return failure(422, "invalid_request");
+        data = await backend.rpc(token, "table_loop_read", { op: route.op, target, params: params.data });
+      } else {
+        const key = z.guid().safeParse(req.headers.get("Idempotency-Key"));
+        if (!key.success) return failure(422, "invalid_request");
+        let input: unknown = {};
+        try {
+          const raw = await req.text();
+          if (raw) input = JSON.parse(raw);
+        } catch {
+          return failure(422, "invalid_request");
+        }
+        const parsed = route.body.safeParse(input);
+        if (!parsed.success) return failure(422, "invalid_request");
+        const result = envelope.parse(
+          await backend.rpc(token, "table_loop_command", {
+            op: route.op,
+            target,
+            body: parsed.data,
+            request_key: key.data,
+          }),
+        );
+        if (result.failure) throw new DatabaseError("P0001", result.failure);
+        status = result.replay ? route.replay : route.first;
+        data = result.data;
+      }
+      // Do not publish an incomplete settlement or leak internal columns.
+      return Response.json(route.response.parse(data), { status });
+    } catch (err) {
+      if (err instanceof DatabaseError) {
+        if (err.dbCode === "P0001" && Object.hasOwn(statusByCode, err.message)) {
+          return failure(statusByCode[err.message], err.message, err.retryAfter);
+        }
+        if (["22P02", "22003", "22007", "22008", "23514", "23502"].includes(err.dbCode)) {
+          return failure(422, "invalid_request");
+        }
+      }
+      return failure(500, "internal_error");
+    }
+  }
+  return async (req: Request) => {
+    const res = req.method === "OPTIONS" ? new Response(null, { status: 204 }) : await handle(req);
+    res.headers.set("Access-Control-Allow-Origin", "*");
+    res.headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.headers.set(
+      "Access-Control-Allow-Headers",
+      "authorization, apikey, content-type, idempotency-key, x-client-info",
+    );
+    res.headers.set("Access-Control-Expose-Headers", "Retry-After");
+    return res;
+  };
+}
