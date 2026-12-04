@@ -36,6 +36,7 @@ interface WalletHudProps {
   apiMode: "http" | "mock";
   authSession: AuthSession | null;
   petAdopted?: boolean;
+  petSpecies?: "dog" | "cat" | null;
   petHearts?: number;
   onOpenModal: (modal: Exclude<ActiveModalKind, null>) => void;
 }
@@ -47,6 +48,7 @@ export function WalletHud({
   apiMode,
   authSession,
   petAdopted,
+  petSpecies = null,
   petHearts = 0,
   onOpenModal,
 }: WalletHudProps) {
@@ -168,7 +170,11 @@ export function WalletHud({
           onClick={() => onOpenModal("pet")}
           className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800 shadow-xs transition hover:bg-rose-100"
         >
-          🐶 {petAdopted ? `반려견 ♥${petHearts}` : "강아지 입양"}
+          {petAdopted
+            ? petSpecies === "cat"
+              ? `🐱 반려묘 ♥${petHearts}`
+              : `🐶 반려견 ♥${petHearts}`
+            : "🐾 반려동물 입양"}
         </button>
         <button
           type="button"

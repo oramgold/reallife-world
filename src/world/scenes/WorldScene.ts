@@ -376,9 +376,11 @@ export class WorldScene extends Phaser.Scene {
       this.player.setAppearance(savedAppearance);
     }
     const adopted = this.isPetAdopted();
+    const petSpecies =
+      (this.registry.get("petSpecies") as "dog" | "cat" | undefined) ?? "dog";
     const dogTx = adopted ? Math.max(1, spawn.tx - 1) : this.mapDef.dogSpawn.tx;
     const dogTy = adopted ? spawn.ty : this.mapDef.dogSpawn.ty;
-    this.dog = new VillageDog2D(this, dogTx, dogTy, adopted);
+    this.dog = new VillageDog2D(this, dogTx, dogTy, adopted, petSpecies);
 
     this.npcs = [];
     if (this.mapDef.id === "haedeun-town-2d") {
@@ -546,9 +548,12 @@ export class WorldScene extends Phaser.Scene {
       if (hoveredNpc) {
         this.hoveredLabel = `💬 ${hoveredNpc.name} (${hoveredNpc.role}) — 클릭해서 대화/선물`;
       } else if (this.dog.hitTest(worldPoint.x, worldPoint.y)) {
+        const isCat = this.dog.getSpecies() === "cat";
         this.hoveredLabel = this.isPetAdopted()
-          ? "반려견 (클릭하여 밥 주기 · 쓰다듬기 · 산책)"
-          : "마을 강아지 (클릭하여 입양하기)";
+          ? isCat
+            ? "🐱 반려묘 (클릭하여 밥 주기 · 산책)"
+            : "🐶 반려견 (클릭하여 밥 주기 · 산책)"
+          : "🐾 마을 반려동물 (클릭하여 강아지/고양이 입양)";
       } else if (
         tile.tx >= 0 &&
         tile.ty >= 0 &&
@@ -758,6 +763,10 @@ export class WorldScene extends Phaser.Scene {
       }
     } else if (cmd.type === "setPetAdopted") {
       this.registry.set("petAdopted", cmd.adopted);
+      if (cmd.species) {
+        this.registry.set("petSpecies", cmd.species);
+        this.dog.setSpecies(cmd.species);
+      }
       this.dog.setFollowMode(cmd.adopted);
       const pos = this.dog.getPosition();
       this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 12, 6);

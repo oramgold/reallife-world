@@ -314,14 +314,79 @@ export class PlayerActor2D {
   }
 }
 
+const PET_CAT_TEXTURE_KEY = "pet_cat_2d_generated";
+
+function ensureCatTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists(PET_CAT_TEXTURE_KEY)) return;
+  const g = scene.make.graphics({ x: 0, y: 0 }, false);
+
+  // Tail (curled warm ginger-cream)
+  g.lineStyle(7, 0xd88c4a, 1);
+  g.beginPath();
+  g.moveTo(64, 66);
+  g.lineTo(78, 54);
+  g.lineTo(80, 40);
+  g.strokePath();
+
+  // Body (cozy cream-orange tabby)
+  g.fillStyle(0xf5c07a, 1);
+  g.fillEllipse(48, 66, 40, 28);
+  g.fillStyle(0xfff1d6, 1);
+  g.fillEllipse(48, 70, 24, 16);
+
+  // Paws
+  g.fillStyle(0xfff6e5, 1);
+  g.fillCircle(36, 78, 6);
+  g.fillCircle(60, 78, 6);
+
+  // Head
+  g.fillStyle(0xf5c07a, 1);
+  g.fillCircle(48, 44, 20);
+
+  // Pointy cat ears (outer + pink inner)
+  g.fillStyle(0xe59f56, 1);
+  g.fillTriangle(30, 36, 33, 14, 46, 28);
+  g.fillTriangle(66, 36, 63, 14, 50, 28);
+  g.fillStyle(0xffb7c5, 1);
+  g.fillTriangle(33, 33, 35, 20, 43, 29);
+  g.fillTriangle(63, 33, 61, 20, 53, 29);
+
+  // Forehead tabby stripes
+  g.fillStyle(0xc97b38, 1);
+  g.fillRoundedRect(46, 26, 4, 8, 2);
+  g.fillRoundedRect(40, 28, 3, 6, 1);
+  g.fillRoundedRect(53, 28, 3, 6, 1);
+
+  // Eyes & pink nose
+  g.fillStyle(0x2d1d12, 1);
+  g.fillCircle(41, 44, 3);
+  g.fillCircle(55, 44, 3);
+  g.fillStyle(0xffffff, 1);
+  g.fillCircle(40, 43, 1);
+  g.fillCircle(54, 43, 1);
+  g.fillStyle(0xf08090, 1);
+  g.fillTriangle(46, 48, 50, 48, 48, 51);
+
+  // Whiskers
+  g.lineStyle(1.5, 0x7a5538, 0.8);
+  g.lineBetween(24, 47, 36, 48);
+  g.lineBetween(24, 52, 36, 51);
+  g.lineBetween(72, 47, 60, 48);
+  g.lineBetween(72, 52, 60, 51);
+
+  g.generateTexture(PET_CAT_TEXTURE_KEY, 96, 96);
+  g.destroy();
+}
+
 /**
- * Village dog (npc_dog): wanders autonomously around spawn, or trots behind the
- * player once adopted! Supports pointer hit-testing for pet care interactions.
+ * Village companion pet (npc_dog or cozy generated 2D cat): wanders autonomously
+ * around spawn, or trots behind the player once adopted!
  */
 export class VillageDog2D {
   readonly sprite: Phaser.GameObjects.Image;
   readonly shadow: Phaser.GameObjects.Image;
 
+  private readonly scene: Phaser.Scene;
   private x: number;
   private y: number;
   private readonly homeTx: number;
@@ -330,16 +395,20 @@ export class VillageDog2D {
   private waitMs = 1200;
   private bobPhase = 0;
   private followMode = false;
+  private species: "dog" | "cat" = "dog";
 
   constructor(
     scene: Phaser.Scene,
     startTx: number,
     startTy: number,
-    followMode = false
+    followMode = false,
+    species: "dog" | "cat" = "dog"
   ) {
+    this.scene = scene;
     this.homeTx = startTx;
     this.homeTy = startTy;
     this.followMode = followMode;
+    this.species = species;
     const foot = tileToActorFoot(startTx, startTy);
     this.x = foot.x;
     this.y = foot.y;
@@ -356,7 +425,32 @@ export class VillageDog2D {
       .setOrigin(anchor.originX, anchor.originY)
       .setScale(ATLAS_DISPLAY_SCALE);
 
+    if (species === "cat") {
+      this.setSpecies("cat");
+    }
+
     this.syncVisual(0);
+  }
+
+  setSpecies(species: "dog" | "cat"): void {
+    this.species = species;
+    if (species === "cat") {
+      ensureCatTexture(this.scene);
+      this.sprite
+        .setTexture(PET_CAT_TEXTURE_KEY)
+        .setOrigin(0.5, 0.88)
+        .setScale(ATLAS_DISPLAY_SCALE * 1.15);
+    } else {
+      const anchor = WORLD2D_FRAMES.npc_dog;
+      this.sprite
+        .setTexture(WORLD_ATLAS_KEY, "npc_dog")
+        .setOrigin(anchor.originX, anchor.originY)
+        .setScale(ATLAS_DISPLAY_SCALE);
+    }
+  }
+
+  getSpecies(): "dog" | "cat" {
+    return this.species;
   }
 
   setFollowMode(enabled: boolean): void {
