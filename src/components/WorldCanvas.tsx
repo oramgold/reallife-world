@@ -253,7 +253,11 @@ export function WorldCanvas() {
         setPet(questPage.pet ?? null);
 
         if (questPage.pet) {
-          bridgeRef.current?.sendCommand({ type: "setPetAdopted", adopted: true });
+          bridgeRef.current?.sendCommand({
+            type: "setPetAdopted",
+            adopted: true,
+            species: questPage.pet.species,
+          });
         }
 
         if (questPage.home?.id) {
@@ -642,6 +646,7 @@ export function WorldCanvas() {
           apiMode={api.mode}
           authSession={authSession}
           petAdopted={Boolean(pet)}
+          petSpecies={pet?.species ?? null}
           petHearts={pet ? Math.min(5, Math.floor(pet.affinity / 20)) : 0}
           onOpenModal={(modal) => setActiveModal(modal)}
         />
@@ -693,6 +698,7 @@ export function WorldCanvas() {
             title="감성 효과음 및 날씨 소리 켜기/끄기"
           >
             <span>{soundMuted ? "🔇" : "🔊"}</span>
+            <span>{soundMuted ? "음소거" : "소리 ON"}</span>
           </button>
           <button
             type="button"
@@ -1139,6 +1145,7 @@ export function WorldCanvas() {
             bridgeRef.current?.sendCommand({
               type: "setPetAdopted",
               adopted: true,
+              species: next.species,
             });
             await refreshPlayerState();
           }}

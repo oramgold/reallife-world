@@ -76,7 +76,7 @@ export type WorldCommand =
   | { type: "resetCamera" }
   | { type: "toggleFollow" }
   | { type: "switchZone"; zoneId: OutdoorZoneId }
-  | { type: "setPetAdopted"; adopted: boolean }
+  | { type: "setPetAdopted"; adopted: boolean; species?: "dog" | "cat" }
   | { type: "setHomeLayout"; tier: number; width: number; height: number }
   | { type: "setAtmosphere"; timeOfDay: TimeOfDay; weather: WeatherKind }
   | { type: "setInputBlocked"; blocked: boolean }
