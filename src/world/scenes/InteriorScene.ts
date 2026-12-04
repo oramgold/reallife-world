@@ -34,6 +34,7 @@ import {
 } from "../engine/orthoMath";
 import { PlayerActor2D } from "../entities/Actor2D";
 import { ROOMS, type RoomDefinition, type RoomId } from "../maps/interiors";
+import { soundEngine } from "../systems/soundEngine";
 
 export interface InteriorSceneInitData {
   roomId: RoomId;
@@ -360,6 +361,12 @@ export class InteriorScene extends Phaser.Scene {
       Math.max(1, this.room.door.ty - 1),
       "char_up"
     );
+    const savedAppearance = this.registry.get("appearance") as
+      | { tintHex: string | null; hatEmoji: string | null; titleBadge: string | null }
+      | undefined;
+    if (savedAppearance) {
+      this.player.setAppearance(savedAppearance);
+    }
 
     this.hoverCursor = this.add
       .image(0, 0, WORLD_ATLAS_KEY, "ui_tile_cursor")
@@ -670,6 +677,14 @@ export class InteriorScene extends Phaser.Scene {
     } else if (cmd.type === "setInputBlocked") {
       this.inputBlocked = cmd.blocked;
       this.registry.set("inputBlocked", cmd.blocked);
+    } else if (cmd.type === "setAppearance") {
+      const appearance = {
+        tintHex: cmd.tintHex,
+        hatEmoji: cmd.hatEmoji,
+        titleBadge: cmd.titleBadge,
+      };
+      this.registry.set("appearance", appearance);
+      this.player.setAppearance(appearance);
     } else if (cmd.type === "furniturePlaced") {
       if (!this.resolvedSpaceId || cmd.spaceId !== this.resolvedSpaceId) return;
       if (this.placedItems.some((item) => item.id === cmd.placement.id)) return;
@@ -744,13 +759,16 @@ export class InteriorScene extends Phaser.Scene {
         this.spaceKey &&
         Phaser.Input.Keyboard.JustDown(this.spaceKey)
       ) {
-        this.player.jump();
+        if (this.player.jump()) {
+          soundEngine.playJump();
+        }
       }
 
       const dir = this.readKeyboardDir();
       this.player.update(delta, dir, this.isWalkable, () => {
         const p = this.player.getPosition();
         this.sparkleEmitter.emitParticleAt(p.x, p.y - 2, 3);
+        soundEngine.playLand();
       });
 
       if (this.exitCooldownMs <= 0) {

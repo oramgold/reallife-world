@@ -420,6 +420,25 @@ export interface ReallifeApiClient {
     opts?: WriteOptions
   ): Promise<NpcGiftResult>;
 
+  /** Character Wardrobe & Cosmetic Equipment (/v1/wardrobe). */
+  getWardrobe(): Promise<WardrobeState>;
+  purchaseWardrobeItem(
+    body: { item_key: string },
+    opts?: WriteOptions
+  ): Promise<WardrobeState>;
+  equipWardrobe(
+    body: EquipWardrobeRequest,
+    opts?: WriteOptions
+  ): Promise<WardrobeState>;
+
+  /** Village Bulletin Board & Seasonal Festival (/v1/bulletin). */
+  getBulletin(): Promise<BulletinPage>;
+  postBulletin(
+    body: { message: string },
+    opts?: WriteOptions
+  ): Promise<BulletinPost>;
+  cheerFestival(opts?: WriteOptions): Promise<FestivalCheerResult>;
+
   /** Resolves the authenticated character's My Home space UUID from GET /v1/quests home.id. */
   resolveMyHomeSpaceId(): Promise<string>;
 
@@ -641,5 +660,61 @@ export interface NpcGiftResult {
   reaction: string;
   reward_xp: number;
 }
+
+export type WardrobeSlot = "outfit" | "hat";
+
+export interface WardrobeItem {
+  key: string;
+  slot: WardrobeSlot;
+  name: string;
+  price_coins: number;
+  tint_hex?: string | null;
+  badge_emoji?: string | null;
+  unlocked: boolean;
+}
+
+export interface WardrobeEquipped {
+  outfit_key: string;
+  hat_key: string | null;
+  title_badge: string | null;
+}
+
+export interface WardrobeState {
+  equipped: WardrobeEquipped;
+  unlocked_keys: string[];
+  items: WardrobeItem[];
+  available_titles: string[];
+}
+
+export interface EquipWardrobeRequest {
+  outfit_key?: string;
+  hat_key?: string | null;
+  title_badge?: string | null;
+}
+
+export interface BulletinPost {
+  id: string;
+  author_character_id: string;
+  author_name: string;
+  message: string;
+  created_at: string;
+}
+
+export interface BulletinPage {
+  season_title: string;
+  season_subtitle: string;
+  festival_goal: number;
+  festival_progress: number;
+  cheered_today: boolean;
+  posts: BulletinPost[];
+}
+
+export interface FestivalCheerResult {
+  festival_goal: number;
+  festival_progress: number;
+  cheered_today: boolean;
+  reward_xp: number;
+}
+
 
 

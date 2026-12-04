@@ -19,6 +19,8 @@ export type ActiveModalKind =
   | "neighbor-visits"
   | "codex"
   | "npc"
+  | "wardrobe"
+  | "bulletin"
   | "coupons"
   | "quests"
   | "profile"
@@ -195,6 +197,20 @@ export function WalletHud({
           className="rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-900 shadow-xs transition hover:bg-rose-100"
         >
           💬 마을 주민
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenModal("wardrobe")}
+          className="rounded-xl border border-purple-300 bg-purple-50 px-2.5 py-1 text-[11px] font-bold text-purple-900 shadow-xs transition hover:bg-purple-100"
+        >
+          👗 옷장
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenModal("bulletin")}
+          className="rounded-xl border border-orange-300 bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-950 shadow-xs transition hover:bg-orange-100"
+        >
+          📰 소식지
         </button>
         <button
           type="button"

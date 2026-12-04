@@ -80,6 +80,12 @@ export type WorldCommand =
   | { type: "setHomeLayout"; tier: number; width: number; height: number }
   | { type: "setAtmosphere"; timeOfDay: TimeOfDay; weather: WeatherKind }
   | { type: "setInputBlocked"; blocked: boolean }
+  | {
+      type: "setAppearance";
+      tintHex: string | null;
+      hatEmoji: string | null;
+      titleBadge: string | null;
+    }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
   | { type: "exitRoom" }

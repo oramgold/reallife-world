@@ -515,6 +515,57 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     );
   }
 
+  getWardrobe(): Promise<import("./types").WardrobeState> {
+    return this.request<import("./types").WardrobeState>("GET", "/v1/wardrobe");
+  }
+
+  purchaseWardrobeItem(
+    body: { item_key: string },
+    opts?: WriteOptions
+  ): Promise<import("./types").WardrobeState> {
+    return this.request<import("./types").WardrobeState>(
+      "POST",
+      "/v1/wardrobe/purchase",
+      { body, writeOptions: opts }
+    );
+  }
+
+  equipWardrobe(
+    body: import("./types").EquipWardrobeRequest,
+    opts?: WriteOptions
+  ): Promise<import("./types").WardrobeState> {
+    return this.request<import("./types").WardrobeState>(
+      "POST",
+      "/v1/wardrobe/equip",
+      { body, writeOptions: opts }
+    );
+  }
+
+  getBulletin(): Promise<import("./types").BulletinPage> {
+    return this.request<import("./types").BulletinPage>("GET", "/v1/bulletin");
+  }
+
+  postBulletin(
+    body: { message: string },
+    opts?: WriteOptions
+  ): Promise<import("./types").BulletinPost> {
+    return this.request<import("./types").BulletinPost>(
+      "POST",
+      "/v1/bulletin/posts",
+      { body, writeOptions: opts }
+    );
+  }
+
+  cheerFestival(
+    opts?: WriteOptions
+  ): Promise<import("./types").FestivalCheerResult> {
+    return this.request<import("./types").FestivalCheerResult>(
+      "POST",
+      "/v1/bulletin/festival/cheer",
+      { body: {}, writeOptions: opts }
+    );
+  }
+
   createSimulatedClaim(
     body: CreateSimulatedClaimRequest,
     opts?: WriteOptions

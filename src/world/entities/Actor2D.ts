@@ -36,6 +36,7 @@ export function resolveFacing2D(
 export class PlayerActor2D {
   readonly sprite: Phaser.GameObjects.Image;
   readonly shadow: Phaser.GameObjects.Image;
+  readonly badgeLabel: Phaser.GameObjects.Text;
 
   private x: number;
   private y: number;
@@ -71,7 +72,45 @@ export class PlayerActor2D {
       .setOrigin(anchor.originX, anchor.originY)
       .setScale(ATLAS_DISPLAY_SCALE);
 
+    this.badgeLabel = scene.add
+      .text(this.x, this.y - 60, "", {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "10px",
+        fontStyle: "bold",
+        color: "#3f2818",
+        backgroundColor: "#fffaf0e6",
+        padding: { x: 4, y: 1 },
+      })
+      .setOrigin(0.5, 1)
+      .setResolution(2)
+      .setVisible(false);
+
     this.syncVisual(0, 1, 1);
+  }
+
+  /** Apply equipped wardrobe appearance (outfit tint, hat emoji, codex title badge). */
+  setAppearance(appearance: {
+    tintHex: string | null;
+    hatEmoji: string | null;
+    titleBadge: string | null;
+  }): void {
+    if (appearance.tintHex) {
+      const hexNum = Number.parseInt(appearance.tintHex.replace("#", ""), 16);
+      if (!Number.isNaN(hexNum)) {
+        this.sprite.setTint(hexNum);
+      }
+    } else {
+      this.sprite.clearTint();
+    }
+
+    const parts: string[] = [];
+    if (appearance.hatEmoji) parts.push(appearance.hatEmoji);
+    if (appearance.titleBadge) parts.push(`[${appearance.titleBadge}]`);
+    if (parts.length > 0) {
+      this.badgeLabel.setText(parts.join(" ")).setVisible(true);
+    } else {
+      this.badgeLabel.setText("").setVisible(false);
+    }
   }
 
   /** Trigger a playful hop if currently grounded. Returns true if jump started. */
@@ -269,6 +308,9 @@ export class PlayerActor2D {
       ATLAS_DISPLAY_SCALE * scaleMultY
     );
     this.sprite.setDepth(this.y);
+
+    this.badgeLabel.setPosition(this.x, this.y + bobY - 60);
+    this.badgeLabel.setDepth(this.y + 12);
   }
 }
 
