@@ -22,6 +22,8 @@ export interface Backend {
       | "reward_read"
       | "growth_command"
       | "growth_read"
+      | "living_read"
+      | "living_command"
       | "market_command"
       | "market_read"
       | "codex_read"
@@ -43,13 +45,14 @@ type Operation = keyof operations;
 const readRpc: Partial<
   Record<
     Operation,
-    "reward_read" | "growth_read" | "market_read" | "codex_read" | "npc_read" | "village_read"
+    "living_read" | "reward_read" | "growth_read" | "market_read" | "codex_read" | "npc_read" | "village_read"
   >
 > = {
   getClaim: "reward_read",
   listClaims: "reward_read",
   listCouponOffers: "reward_read",
   getRedemption: "reward_read",
+  getHomeLiving: "living_read",
   listQuests: "growth_read",
   listListings: "market_read",
   listHomeDirectory: "market_read",
@@ -64,6 +67,7 @@ const commandRpc: Partial<
     Operation,
     | "reward_command"
     | "growth_command"
+    | "living_command"
     | "market_command"
     | "codex_command"
     | "npc_command"
@@ -76,6 +80,11 @@ const commandRpc: Partial<
   claimQuest: "growth_command",
   adoptPet: "growth_command",
   carePet: "growth_command",
+  restAtHome: "living_command",
+  readAtHome: "living_command",
+  cookAtHome: "living_command",
+  setHomeTheme: "living_command",
+  undoHomeTheme: "living_command",
   upgradeHome: "growth_command",
   createListing: "market_command",
   buyListing: "market_command",
@@ -108,6 +117,8 @@ const statusByCode: Record<string, number> = {
   invalid_delivery_run: 422,
   invalid_expiry: 422,
   invalid_inputs: 422,
+  invalid_book: 422,
+  invalid_recipe: 422,
   invalid_action: 422,
   invalid_facility: 422,
   invalid_asset: 422,
@@ -221,6 +232,12 @@ export function createHandler(backend: Backend, internal?: InternalApi) {
             route.op === "postBulletin" && parsed.error.issues.some((issue) => issue.path[0] === "message")
           ) {
             return failure(422, "invalid_bulletin_message");
+          }
+          if (route.op === "readAtHome" && parsed.error.issues.some(issue => issue.path[0] === "book_key")) {
+            return failure(422, "invalid_book");
+          }
+          if (route.op === "cookAtHome" && parsed.error.issues.some(issue => issue.path[0] === "dish_key")) {
+            return failure(422, "invalid_recipe");
           }
           const badGiftQuantity = route.op === "giftToNpc" &&
             parsed.error.issues.some((issue) => issue.path[0] === "quantity");
