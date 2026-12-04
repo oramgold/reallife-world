@@ -450,6 +450,26 @@ export interface ReallifeApiClient {
   /** Resolves the authenticated character's My Home space UUID from GET /v1/quests home.id. */
   resolveMyHomeSpaceId(): Promise<string>;
 
+  /** Personal My Home living state & activities (/v1/spaces/{spaceId}/living). */
+  getHomeLiving(spaceId: string): Promise<HomeLivingState>;
+  restAtHome(spaceId: string, opts?: WriteOptions): Promise<HomeLivingState>;
+  readAtHome(
+    spaceId: string,
+    body: { book_key: HomeBookKey },
+    opts?: WriteOptions
+  ): Promise<HomeLivingState>;
+  cookAtHome(
+    spaceId: string,
+    body: { dish_key: HomeDishKey },
+    opts?: WriteOptions
+  ): Promise<HomeLivingState>;
+  setHomeTheme(
+    spaceId: string,
+    body: SetHomeThemeRequest,
+    opts?: WriteOptions
+  ): Promise<HomeLivingState>;
+  undoHomeTheme(spaceId: string, opts?: WriteOptions): Promise<HomeLivingState>;
+
   /** Developer-only manual simulator endpoint (/v1/internal/simulated-claims). */
   createSimulatedClaim(
     body: CreateSimulatedClaimRequest,
@@ -754,6 +774,46 @@ export interface O2oCheckinResult {
   total_stamps: number;
   message: string;
 }
+
+export type HomeThemePresetId = "warm_wood" | "forest_study" | "sunset_bistro";
+export type HomeLightingId = "warm" | "daylight" | "moonlight";
+export type HomeFloorTintHex = "#d5ebd8" | "#ffe0cc" | "#d2def2" | null;
+export type HomeBookKey =
+  | "book.woodcraft"
+  | "book.seasonal_cook"
+  | "book.lantern_tales";
+export type HomeDishKey = "mushroom_soup" | "fish_stew" | "carrot_bread";
+
+export interface HomeLivingThemeSnapshot {
+  themePreset: HomeThemePresetId;
+  floorTintHex: HomeFloorTintHex;
+  lightingId: HomeLightingId;
+}
+
+export interface HomePlatedDish {
+  key: HomeDishKey;
+  label: string;
+  emoji: string;
+}
+
+export interface HomeLivingState {
+  themePreset: HomeThemePresetId;
+  floorTintHex: HomeFloorTintHex;
+  lightingId: HomeLightingId;
+  prevSnapshot: HomeLivingThemeSnapshot | null;
+  restCount: number;
+  restedTodayDay: string | null;
+  knowledgeXp: number;
+  readBookKeys: HomeBookKey[];
+  platedDish: HomePlatedDish | null;
+}
+
+export interface SetHomeThemeRequest {
+  themePreset?: HomeThemePresetId;
+  floorTintHex?: HomeFloorTintHex;
+  lightingId?: HomeLightingId;
+}
+
 
 
 
