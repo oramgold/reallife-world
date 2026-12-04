@@ -3873,4 +3873,241 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       }
     );
   }
+
+  private homeLivingState: import("./types").HomeLivingState = {
+    themePreset: "warm_wood",
+    floorTintHex: null,
+    lightingId: "warm",
+    prevSnapshot: null,
+    restCount: 0,
+    restedTodayDay: null,
+    knowledgeXp: 0,
+    readBookKeys: [],
+    platedDish: null,
+  };
+
+  private static readonly HOME_LIVING_BOOKS = new Set<import("./types").HomeBookKey>([
+    "book.woodcraft",
+    "book.seasonal_cook",
+    "book.lantern_tales",
+  ]);
+
+  private static readonly HOME_LIVING_RECIPES: Record<
+    import("./types").HomeDishKey,
+    {
+      key: import("./types").HomeDishKey;
+      label: string;
+      emoji: string;
+      ingredient: string;
+      quantity: number;
+      product: string;
+    }
+  > = {
+    mushroom_soup: {
+      key: "mushroom_soup",
+      label: "솔숲 버섯 수프",
+      emoji: "🍲",
+      ingredient: "ITEM_MUSHROOM",
+      quantity: 2,
+      product: "ITEM_MUSHROOM_SOUP",
+    },
+    fish_stew: {
+      key: "fish_stew",
+      label: "강변 생선 스튜",
+      emoji: "🥘",
+      ingredient: "ITEM_FISH",
+      quantity: 1,
+      product: "ITEM_FISH_STEW",
+    },
+    carrot_bread: {
+      key: "carrot_bread",
+      label: "갓 구운 당근 빵",
+      emoji: "🥐",
+      ingredient: "ITEM_CARROT",
+      quantity: 1,
+      product: "ITEM_BREAD",
+    },
+  };
+
+  private assertOwnedHomeSpace(spaceId: string): void {
+    if (spaceId === this.myHomeSpaceId) return;
+    const space = this.spaces.get(spaceId);
+    if (space?.kind === "home") {
+      throw new ApiClientError(403, {
+        code: "not_permitted",
+        message: "본인 마이홈에서만 사용할 수 있는 기능입니다.",
+      });
+    }
+    throw new ApiClientError(404, {
+      code: "not_found",
+      message: "개인 홈 공간을 찾을 수 없습니다.",
+    });
+  }
+
+  async getHomeLiving(
+    spaceId: string
+  ): Promise<import("./types").HomeLivingState> {
+    this.assertOwnedHomeSpace(spaceId);
+    return this.clone(this.homeLivingState);
+  }
+
+  async restAtHome(
+    spaceId: string,
+    opts?: WriteOptions
+  ): Promise<import("./types").HomeLivingState> {
+    this.assertOwnedHomeSpace(spaceId);
+    return this.withIdempotency(
+      `restAtHome:${spaceId}`,
+      {},
+      opts,
+      () => {
+        this.homeLivingState = {
+          ...this.homeLivingState,
+          restCount: this.homeLivingState.restCount + 1,
+          restedTodayDay: this.getKstDayKey(this.now()),
+        };
+        return this.homeLivingState;
+      }
+    );
+  }
+
+  async readAtHome(
+    spaceId: string,
+    body: { book_key: import("./types").HomeBookKey },
+    opts?: WriteOptions
+  ): Promise<import("./types").HomeLivingState> {
+    this.assertOwnedHomeSpace(spaceId);
+    return this.withIdempotency(
+      `readAtHome:${spaceId}`,
+      body,
+      opts,
+      () => {
+        if (!InMemoryMockApiAdapter.HOME_LIVING_BOOKS.has(body.book_key)) {
+          throw new ApiClientError(422, {
+            code: "invalid_book",
+            message: "읽을 수 없는 책입니다.",
+          });
+        }
+        const alreadyRead = this.homeLivingState.readBookKeys.includes(
+          body.book_key
+        );
+        this.homeLivingState = {
+          ...this.homeLivingState,
+          knowledgeXp: this.homeLivingState.knowledgeXp + 10,
+          readBookKeys: alreadyRead
+            ? this.homeLivingState.readBookKeys
+            : [...this.homeLivingState.readBookKeys, body.book_key],
+        };
+        return this.homeLivingState;
+      }
+    );
+  }
+
+  async cookAtHome(
+    spaceId: string,
+    body: { dish_key: import("./types").HomeDishKey },
+    opts?: WriteOptions
+  ): Promise<import("./types").HomeLivingState> {
+    this.assertOwnedHomeSpace(spaceId);
+    return this.withIdempotency(
+      `cookAtHome:${spaceId}`,
+      body,
+      opts,
+      () => {
+        const recipe = InMemoryMockApiAdapter.HOME_LIVING_RECIPES[body.dish_key];
+        if (!recipe) {
+          throw new ApiClientError(422, {
+            code: "invalid_recipe",
+            message: "유효하지 않은 집 요리 레시피입니다.",
+          });
+        }
+        const have = this.getOrCreateBalance(recipe.ingredient, "item").total;
+        if (have < recipe.quantity) {
+          throw new ApiClientError(409, {
+            code: "insufficient_balance",
+            message: `재료가 부족합니다 (${recipe.ingredient} ${have}/${recipe.quantity}).`,
+          });
+        }
+        const journalId = createIdempotencyKey();
+        this.adjustItem(recipe.ingredient, -recipe.quantity, journalId);
+        this.adjustItem(recipe.product, 1, journalId);
+        this.homeLivingState = {
+          ...this.homeLivingState,
+          platedDish: {
+            key: recipe.key,
+            label: recipe.label,
+            emoji: recipe.emoji,
+          },
+        };
+        return this.homeLivingState;
+      }
+    );
+  }
+
+  async setHomeTheme(
+    spaceId: string,
+    body: import("./types").SetHomeThemeRequest,
+    opts?: WriteOptions
+  ): Promise<import("./types").HomeLivingState> {
+    this.assertOwnedHomeSpace(spaceId);
+    return this.withIdempotency(
+      `setHomeTheme:${spaceId}`,
+      body,
+      opts,
+      () => {
+        const hasAny =
+          body.themePreset !== undefined ||
+          body.floorTintHex !== undefined ||
+          body.lightingId !== undefined;
+        if (!hasAny) {
+          throw new ApiClientError(422, {
+            code: "invalid_request",
+            message: "변경할 테마 항목을 하나 이상 선택해 주세요.",
+          });
+        }
+        const prev = this.homeLivingState;
+        this.homeLivingState = {
+          ...prev,
+          prevSnapshot: {
+            themePreset: prev.themePreset,
+            floorTintHex: prev.floorTintHex,
+            lightingId: prev.lightingId,
+          },
+          themePreset: body.themePreset ?? prev.themePreset,
+          floorTintHex:
+            body.floorTintHex !== undefined
+              ? body.floorTintHex
+              : prev.floorTintHex,
+          lightingId: body.lightingId ?? prev.lightingId,
+        };
+        return this.homeLivingState;
+      }
+    );
+  }
+
+  async undoHomeTheme(
+    spaceId: string,
+    opts?: WriteOptions
+  ): Promise<import("./types").HomeLivingState> {
+    this.assertOwnedHomeSpace(spaceId);
+    return this.withIdempotency(
+      `undoHomeTheme:${spaceId}`,
+      {},
+      opts,
+      () => {
+        const snap = this.homeLivingState.prevSnapshot;
+        if (!snap) {
+          return this.homeLivingState;
+        }
+        this.homeLivingState = {
+          ...this.homeLivingState,
+          themePreset: snap.themePreset,
+          floorTintHex: snap.floorTintHex,
+          lightingId: snap.lightingId,
+          prevSnapshot: null,
+        };
+        return this.homeLivingState;
+      }
+    );
+  }
 }

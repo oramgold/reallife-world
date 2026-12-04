@@ -323,14 +323,17 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   }
 
   private cachedMyHomeSpaceId: string | null = null;
+  private cachedMyHomeToken: string | null = null;
 
   async listQuests(): Promise<import("./types").QuestPage> {
+    const token = this.getAccessToken?.() ?? null;
     const page = await this.request<import("./types").QuestPage>(
       "GET",
       "/v1/quests"
     );
-    if (page.home?.id) {
+    if (page.home?.id && (this.getAccessToken?.() ?? null) === token) {
       this.cachedMyHomeSpaceId = page.home.id;
+      this.cachedMyHomeToken = token;
     }
     return page;
   }
@@ -377,6 +380,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   async upgradeHome(
     opts?: WriteOptions
   ): Promise<import("./types").GrowthHome> {
+    const token = this.getAccessToken?.() ?? null;
     const home = await this.request<import("./types").GrowthHome>(
       "POST",
       "/v1/home/upgrade",
@@ -385,18 +389,23 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
         writeOptions: opts,
       }
     );
-    if (home.id) {
+    if (home.id && (this.getAccessToken?.() ?? null) === token) {
       this.cachedMyHomeSpaceId = home.id;
+      this.cachedMyHomeToken = token;
     }
     return home;
   }
 
   async resolveMyHomeSpaceId(): Promise<string> {
-    if (this.cachedMyHomeSpaceId) {
+    const token = this.getAccessToken?.() ?? null;
+    if (this.cachedMyHomeSpaceId && this.cachedMyHomeToken === token) {
       return this.cachedMyHomeSpaceId;
     }
     const page = await this.listQuests();
-    this.cachedMyHomeSpaceId = page.home.id;
+    if ((this.getAccessToken?.() ?? null) === token) {
+      this.cachedMyHomeSpaceId = page.home.id;
+      this.cachedMyHomeToken = token;
+    }
     return page.home.id;
   }
 
@@ -582,6 +591,71 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
       "POST",
       `/v1/o2o-missions/${missionId}/checkin`,
       { body, writeOptions: opts }
+    );
+  }
+
+  getHomeLiving(spaceId: string): Promise<import("./types").HomeLivingState> {
+    return this.request<import("./types").HomeLivingState>(
+      "GET",
+      `/v1/spaces/${spaceId}/living`
+    );
+  }
+
+  restAtHome(
+    spaceId: string,
+    opts?: WriteOptions
+  ): Promise<import("./types").HomeLivingState> {
+    return this.request<import("./types").HomeLivingState>(
+      "POST",
+      `/v1/spaces/${spaceId}/living/rest`,
+      { body: {}, writeOptions: opts }
+    );
+  }
+
+  readAtHome(
+    spaceId: string,
+    body: { book_key: import("./types").HomeBookKey },
+    opts?: WriteOptions
+  ): Promise<import("./types").HomeLivingState> {
+    return this.request<import("./types").HomeLivingState>(
+      "POST",
+      `/v1/spaces/${spaceId}/living/read`,
+      { body, writeOptions: opts }
+    );
+  }
+
+  cookAtHome(
+    spaceId: string,
+    body: { dish_key: import("./types").HomeDishKey },
+    opts?: WriteOptions
+  ): Promise<import("./types").HomeLivingState> {
+    return this.request<import("./types").HomeLivingState>(
+      "POST",
+      `/v1/spaces/${spaceId}/living/cook`,
+      { body, writeOptions: opts }
+    );
+  }
+
+  setHomeTheme(
+    spaceId: string,
+    body: import("./types").SetHomeThemeRequest,
+    opts?: WriteOptions
+  ): Promise<import("./types").HomeLivingState> {
+    return this.request<import("./types").HomeLivingState>(
+      "POST",
+      `/v1/spaces/${spaceId}/living/theme`,
+      { body, writeOptions: opts }
+    );
+  }
+
+  undoHomeTheme(
+    spaceId: string,
+    opts?: WriteOptions
+  ): Promise<import("./types").HomeLivingState> {
+    return this.request<import("./types").HomeLivingState>(
+      "POST",
+      `/v1/spaces/${spaceId}/living/theme/undo`,
+      { body: {}, writeOptions: opts }
     );
   }
 
