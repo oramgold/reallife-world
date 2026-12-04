@@ -47,7 +47,17 @@ export interface WorldTelemetry {
   zoom: number;
   cameraFollow: boolean;
   hoveredLabel: string | null;
+  nearbyPromptLabel?: string | null;
+  activeFieldActionLabel?: string | null;
 }
+
+export type FieldActionKind =
+  | "fish"
+  | "gather_wood"
+  | "forage_forest"
+  | "forage_beach"
+  | "farm_plant"
+  | "farm_harvest";
 
 export type WorldInteractionEvent =
   | {
@@ -56,6 +66,10 @@ export type WorldInteractionEvent =
       spaceId?: string;
       npcKey?: string;
       label?: string;
+    }
+  | {
+      kind: "fieldActionComplete";
+      actionKind: FieldActionKind;
     }
   | {
       kind: "placeFurniture";
@@ -87,6 +101,28 @@ export type WorldCommand =
       titleBadge: string | null;
     }
   | { type: "showFloatingText"; text: string; color?: string }
+  | { type: "triggerJump" }
+  | { type: "triggerInteract" }
+  | {
+      type: "walkToAndAct";
+      zoneId: OutdoorZoneId;
+      tx: number;
+      ty: number;
+      onArrive:
+        | { mode: "fieldAction"; actionKind: FieldActionKind; durationMs: number; label: string }
+        | { mode: "modal"; activity: ActivityModalTarget };
+    }
+  | {
+      type: "startFieldAction";
+      actionKind: FieldActionKind;
+      durationMs: number;
+      label: string;
+    }
+  | {
+      type: "setFarmPlotState";
+      status: "empty" | "growing" | "ready";
+      remainingSec?: number;
+    }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
   | { type: "exitRoom" }

@@ -122,6 +122,20 @@ export class PlayerActor2D {
     return true;
   }
 
+  setFacing(facing: FacingDir2D): void {
+    this.facing = facing;
+    this.applyFacing();
+  }
+
+  /** Play a small rhythmic bounce pulse for active field actions (chopping, fishing tug, planting). */
+  playWorkPulse(): void {
+    this.landingSquashTimer = LANDING_SQUASH_DURATION_SEC;
+  }
+
+  hasActivePath(): boolean {
+    return this.path.length > 0;
+  }
+
   isAirborne(): boolean {
     return this.jumpZ > 0.1 || this.jumpVz > 0;
   }

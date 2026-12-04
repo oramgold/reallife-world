@@ -3,14 +3,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiClientError,
+  BEACH_WALK_SPACE_ID,
   createIdempotencyKey,
   DECORATE_FURNITURE_ASSETS,
+  FARM_HARVEST_WAIT_SECONDS,
+  FARM_SPACE_ID,
+  FISH_CAST_COOLDOWN_SECONDS,
+  FISHING_PIER_SPACE_ID,
+  FOREST_TRAIL_SPACE_ID,
   formatAssetLabel,
   GATHER_WOOD_COOLDOWN_SECONDS,
   GATHER_WOOD_DAILY_CAP_COINS,
   getApiClient,
   getAuthSession,
   getSkillKoreanLabel,
+  HAEDEUN_MARKET_SPACE_ID,
   HOME_TIER_SPECS,
   PLAZA_STAGE_SPACE_ID,
   subscribeAuthSession,
@@ -29,6 +36,7 @@ import {
 } from "@/lib/api";
 import {
   WorldEventBridge,
+  type FieldActionKind,
   type WorldTelemetry,
 } from "@/world/bridge/worldEvents";
 import { BASE_ZOOM, MAX_ACTIVE_PARTICLES } from "@/world/config/worldConstants";
@@ -394,6 +402,149 @@ export function WorldCanvas() {
     void refreshPlayerState();
   }, [refreshPlayerState]);
 
+  // Sync live farm plot crop visuals (empty -> growing countdown -> ready) to Phaser WorldScene
+  useEffect(() => {
+    const syncFarm = () => {
+      if (farmHarvestReadyAtMs <= 0) {
+        bridgeRef.current?.sendCommand({
+          type: "setFarmPlotState",
+          status: "empty",
+        });
+        return;
+      }
+      const remSec = Math.ceil((farmHarvestReadyAtMs - Date.now()) / 1000);
+      if (remSec > 0) {
+        bridgeRef.current?.sendCommand({
+          type: "setFarmPlotState",
+          status: "growing",
+          remainingSec: remSec,
+        });
+      } else {
+        bridgeRef.current?.sendCommand({
+          type: "setFarmPlotState",
+          status: "ready",
+          remainingSec: 0,
+        });
+      }
+    };
+    syncFarm();
+    if (farmHarvestReadyAtMs <= 0) return;
+    const timer = window.setInterval(syncFarm, 1000);
+    return () => window.clearInterval(timer);
+  }, [farmHarvestReadyAtMs]);
+
+  const handleFieldActionComplete = useCallback(
+    async (actionKind: FieldActionKind) => {
+      const actionMap: Record<
+        FieldActionKind,
+        { actionKey: string; spaceId: string; successPrefix: string }
+      > = {
+        fish: {
+          actionKey: "fish.cast",
+          spaceId: FISHING_PIER_SPACE_ID,
+          successPrefix: "🎣 낚시 대성공!",
+        },
+        gather_wood: {
+          actionKey: "gather.wood",
+          spaceId: HAEDEUN_MARKET_SPACE_ID,
+          successPrefix: "🪵 목재 채집 완료!",
+        },
+        forage_forest: {
+          actionKey: "forage.forest",
+          spaceId: FOREST_TRAIL_SPACE_ID,
+          successPrefix: "🌲 솔숲 채집 완료!",
+        },
+        forage_beach: {
+          actionKey: "forage.beach",
+          spaceId: BEACH_WALK_SPACE_ID,
+          successPrefix: "🐚 해변 채집 완료!",
+        },
+        farm_plant: {
+          actionKey: "farm.plant",
+          spaceId: FARM_SPACE_ID,
+          successPrefix: "🌱 당근 씨앗 심기 완료! (60초 후 수확)",
+        },
+        farm_harvest: {
+          actionKey: "farm.harvest",
+          spaceId: FARM_SPACE_ID,
+          successPrefix: "🥕 싱싱한 당근 수확!",
+        },
+      };
+
+      const spec = actionMap[actionKind];
+      try {
+        const run = await api.runAction(
+          { action_key: spec.actionKey, space_id: spec.spaceId },
+          { idempotencyKey: createIdempotencyKey() }
+        );
+
+        if (actionKind === "fish") {
+          setFishCooldownUntilMs(
+            Date.now() + FISH_CAST_COOLDOWN_SECONDS * 1000
+          );
+        } else if (actionKind === "gather_wood") {
+          setGatherCooldownUntilMs(
+            Date.now() + GATHER_WOOD_COOLDOWN_SECONDS * 1000
+          );
+          const earnedCoins =
+            run.produced.find((p) => p.asset === "COIN")?.quantity ?? 0;
+          setTodayGatherCoins((prev) => {
+            const next = prev + earnedCoins;
+            if (next >= GATHER_WOOD_DAILY_CAP_COINS) {
+              setGatherDailyCapReached(true);
+            }
+            return next;
+          });
+        } else if (actionKind === "farm_plant") {
+          setFarmHarvestReadyAtMs(
+            Date.now() + FARM_HARVEST_WAIT_SECONDS * 1000
+          );
+        } else if (actionKind === "farm_harvest") {
+          setFarmHarvestReadyAtMs(0);
+        }
+
+        const rewardSummary = run.produced
+          .map((p) => `+${p.quantity} ${formatAssetLabel(p.asset)}`)
+          .join(" · ");
+        triggerCelebration(
+          rewardSummary
+            ? `${spec.successPrefix} ${rewardSummary}`
+            : spec.successPrefix
+        );
+        await refreshPlayerState();
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 429) {
+          const waitSec = err.retryAfterSeconds ?? 30;
+          if (actionKind === "fish") {
+            setFishCooldownUntilMs(Date.now() + waitSec * 1000);
+          } else if (actionKind === "gather_wood") {
+            setGatherCooldownUntilMs(Date.now() + waitSec * 1000);
+          }
+          bridgeRef.current?.sendCommand({
+            type: "showFloatingText",
+            text: `⏳ 잠시 휴식 중 (${waitSec}초 남음)`,
+            color: "#ffd080",
+          });
+        } else {
+          bridgeRef.current?.sendCommand({
+            type: "showFloatingText",
+            text:
+              err instanceof ApiClientError
+                ? err.message
+                : "활동을 완료하지 못했습니다.",
+            color: "#ff9b85",
+          });
+        }
+      }
+    },
+    [api, refreshPlayerState, triggerCelebration]
+  );
+
+  const fieldActionHandlerRef = useRef(handleFieldActionComplete);
+  useEffect(() => {
+    fieldActionHandlerRef.current = handleFieldActionComplete;
+  }, [handleFieldActionComplete]);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -415,6 +566,8 @@ export function WorldCanvas() {
           setSelectedNpcKey(event.npcKey ?? null);
         }
         setActiveModal(event.activity);
+      } else if (event.kind === "fieldActionComplete") {
+        void fieldActionHandlerRef.current(event.actionKind);
       } else if (event.kind === "roomEntered") {
         void (async () => {
           try {
@@ -624,6 +777,137 @@ export function WorldCanvas() {
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {/* Mobile-First One-Tap Auto-Walk & Live Field Action Strip */}
+        {!isInterior && (
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-[#84b89c] bg-[#eef8f2]/94 p-1 shadow-sm backdrop-blur-xs">
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                bridgeRef.current?.sendCommand({
+                  type: "walkToAndAct",
+                  zoneId: "haedeun-town-2d",
+                  tx: 20,
+                  ty: 17,
+                  onArrive: {
+                    mode: "fieldAction",
+                    actionKind: "fish",
+                    durationMs: 3600,
+                    label: "🎣 입질 기다리는 중",
+                  },
+                });
+              }}
+              className="rounded-lg bg-sky-100 px-2 py-1 text-[11px] font-bold text-sky-900 transition hover:bg-sky-200 disabled:opacity-50"
+            >
+              🎣 낚시하기
+            </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                const now = Date.now();
+                const isGrowing = farmHarvestReadyAtMs > now;
+                const isReady =
+                  farmHarvestReadyAtMs > 0 && farmHarvestReadyAtMs <= now;
+                bridgeRef.current?.sendCommand({
+                  type: "walkToAndAct",
+                  zoneId: "haedeun-town-2d",
+                  tx: 5,
+                  ty: 6,
+                  onArrive: isGrowing
+                    ? { mode: "modal", activity: "farm" }
+                    : isReady
+                      ? {
+                          mode: "fieldAction",
+                          actionKind: "farm_harvest",
+                          durationMs: 2200,
+                          label: "🥕 당근 수확 중",
+                        }
+                      : {
+                          mode: "fieldAction",
+                          actionKind: "farm_plant",
+                          durationMs: 2200,
+                          label: "🌱 씨앗 심는 중",
+                        },
+                });
+              }}
+              className="rounded-lg bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-900 transition hover:bg-emerald-200 disabled:opacity-50"
+            >
+              {farmHarvestReadyAtMs > 0 && farmHarvestReadyAtMs <= Date.now()
+                ? "🥕 수확하기!"
+                : "🌱 텃밭가기"}
+            </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                bridgeRef.current?.sendCommand({
+                  type: "walkToAndAct",
+                  zoneId: "haedeun-town-2d",
+                  tx: 12,
+                  ty: 11,
+                  onArrive: {
+                    mode: "fieldAction",
+                    actionKind: "gather_wood",
+                    durationMs: 2500,
+                    label: "🪵 목재 채집 중",
+                  },
+                });
+              }}
+              className="rounded-lg bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-950 transition hover:bg-amber-200 disabled:opacity-50"
+            >
+              🪵 목재
+            </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                bridgeRef.current?.sendCommand({
+                  type: "walkToAndAct",
+                  zoneId: "pine-forest-2d",
+                  tx: 11,
+                  ty: 8,
+                  onArrive: {
+                    mode: "fieldAction",
+                    actionKind: "forage_forest",
+                    durationMs: 2600,
+                    label: "🍄 솔숲 채집 중",
+                  },
+                });
+              }}
+              className="rounded-lg bg-lime-100 px-2 py-1 text-[11px] font-bold text-lime-950 transition hover:bg-lime-200 disabled:opacity-50"
+            >
+              🍄 솔숲
+            </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                bridgeRef.current?.sendCommand({
+                  type: "walkToAndAct",
+                  zoneId: "coastal-walk-2d",
+                  tx: 11,
+                  ty: 10,
+                  onArrive: {
+                    mode: "fieldAction",
+                    actionKind: "forage_beach",
+                    durationMs: 2600,
+                    label: "🐚 조개 줍는 중",
+                  },
+                });
+              }}
+              className="rounded-lg bg-cyan-100 px-2 py-1 text-[11px] font-bold text-cyan-950 transition hover:bg-cyan-200 disabled:opacity-50"
+            >
+              🐚 해변
+            </button>
           </div>
         )}
 
@@ -877,16 +1161,43 @@ export function WorldCanvas() {
         WASD 이동 · Space 점프 · E 상호작용
       </div>
 
-      {/* Bottom-Right: Camera Controls */}
-      <div className="absolute right-3 bottom-3 flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => bridgeRef.current?.sendCommand({ type: "zoom", delta: 0.2 })}
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/92 text-base font-bold text-[#3f2818] shadow-sm transition hover:bg-[#fff0d4]"
-          aria-label="확대"
-        >
-          +
-        </button>
+      {/* Bottom-Right: Mobile Thumb Action Buttons + Camera Controls */}
+      <div className="absolute right-3 bottom-3 flex flex-col items-end gap-2">
+        <div className="flex items-center gap-1.5">
+          {telemetry.nearbyPromptLabel && !isInterior && (
+            <button
+              type="button"
+              onClick={() =>
+                bridgeRef.current?.sendCommand({ type: "triggerInteract" })
+              }
+              className="flex h-10 items-center gap-1 rounded-2xl border-2 border-emerald-400 bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-md transition active:scale-95 hover:bg-emerald-700"
+            >
+              <span>✋</span>
+              <span>{telemetry.nearbyPromptLabel}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              bridgeRef.current?.sendCommand({ type: "triggerJump" })
+            }
+            className="flex h-10 items-center gap-1 rounded-2xl border-2 border-amber-300 bg-[#fffaf0]/95 px-3 text-xs font-bold text-[#3f2818] shadow-md transition active:scale-95 hover:bg-[#fff0d4]"
+            aria-label="점프"
+          >
+            <span>⬆️</span>
+            <span>점프</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => bridgeRef.current?.sendCommand({ type: "zoom", delta: 0.2 })}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/92 text-base font-bold text-[#3f2818] shadow-sm transition hover:bg-[#fff0d4]"
+            aria-label="확대"
+          >
+            +
+          </button>
         <button
           type="button"
           onClick={() => bridgeRef.current?.sendCommand({ type: "zoom", delta: -0.2 })}
@@ -915,6 +1226,7 @@ export function WorldCanvas() {
         >
           중앙
         </button>
+        </div>
       </div>
 
       {/* Life-Loop & Activity Modals */}
