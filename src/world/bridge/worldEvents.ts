@@ -86,6 +86,7 @@ export type WorldCommand =
       hatEmoji: string | null;
       titleBadge: string | null;
     }
+  | { type: "showFloatingText"; text: string; color?: string }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
   | { type: "exitRoom" }
