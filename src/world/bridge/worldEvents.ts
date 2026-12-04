@@ -1,6 +1,10 @@
 import type { RoomId } from "../maps/interiors";
 import type { OutdoorZoneId } from "../maps/villageMap";
 import type { TimeOfDay, WeatherKind } from "../systems/atmosphere";
+import type {
+  LanternColorKey,
+  LanternStoryStep,
+} from "../systems/lanternStory";
 
 export type ActivityModalTarget =
   | "order-board"
@@ -18,7 +22,8 @@ export type ActivityModalTarget =
   | "profile"
   | "pet"
   | "npc"
-  | "o2o-missions";
+  | "o2o-missions"
+  | "lantern-story";
 
 export interface VisitHomeTarget {
   spaceId: string;
@@ -123,6 +128,11 @@ export type WorldCommand =
       type: "setFarmPlotState";
       status: "empty" | "growing" | "ready";
       remainingSec?: number;
+    }
+  | {
+      type: "setLanternStoryState";
+      step: LanternStoryStep;
+      lanternColor: LanternColorKey | null;
     }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }

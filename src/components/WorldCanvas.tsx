@@ -50,6 +50,11 @@ import {
   type TimeOfDay,
   type WeatherKind,
 } from "@/world/systems/atmosphere";
+import {
+  loadLanternStory,
+  saveLanternStory,
+  type LanternStoryState,
+} from "@/world/systems/lanternStory";
 import { soundEngine } from "@/world/systems/soundEngine";
 import { ActivityModal, type ActivityTab } from "./ActivityModal";
 import { AuthLoginModal } from "./AuthLoginModal";
@@ -59,6 +64,7 @@ import { CouponModal } from "./CouponModal";
 import { FleaMarketModal } from "./FleaMarketModal";
 import { GatherWoodModal } from "./GatherWoodModal";
 import { KitchenDiningModal } from "./KitchenDiningModal";
+import { LanternStoryModal } from "./LanternStoryModal";
 import { NeighborVisitsModal } from "./NeighborVisitsModal";
 import { NpcModal } from "./NpcModal";
 import { O2oMissionModal } from "./O2oMissionModal";
@@ -179,6 +185,9 @@ export function WorldCanvas() {
     soundEngine.isMuted()
   );
   const [bgmOff, setBgmOff] = useState<boolean>(() => soundEngine.isBgmOff());
+  const [lanternStory, setLanternStory] = useState<LanternStoryState>(() =>
+    loadLanternStory()
+  );
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
   const [gatherings, setGatherings] = useState<Gathering[]>([]);
@@ -227,6 +236,14 @@ export function WorldCanvas() {
       blocked: activeModal !== null,
     });
   }, [activeModal]);
+
+  useEffect(() => {
+    bridgeRef.current?.sendCommand({
+      type: "setLanternStoryState",
+      step: lanternStory.step,
+      lanternColor: lanternStory.lanternColor,
+    });
+  }, [lanternStory.step, lanternStory.lanternColor, telemetry.locationId]);
 
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
@@ -912,6 +929,23 @@ export function WorldCanvas() {
             >
               🐚 해변
             </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                setActiveModal("lantern-story");
+              }}
+              className="rounded-lg border border-amber-400 bg-amber-200/90 px-2 py-1 text-[11px] font-bold text-amber-950 transition hover:bg-amber-300 disabled:opacity-50"
+            >
+              {lanternStory.step === "not_started"
+                ? "🏮 등불 이야기"
+                : lanternStory.step === "found_letter"
+                  ? "🏮 솔숲 단서"
+                  : lanternStory.step === "met_yeonwoo"
+                    ? "🏮 달빛 점화"
+                    : "🏮 등불 켜짐✨"}
+            </button>
           </div>
         )}
 
@@ -1415,6 +1449,47 @@ export function WorldCanvas() {
           onMissionCheckedIn={(msg) => triggerCelebration(msg)}
           onOpenCoupons={() => setActiveModal("coupons")}
           onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "lantern-story" && (
+        <LanternStoryModal
+          story={lanternStory}
+          currentZoneId={telemetry.zoneId ?? "haedeun-town-2d"}
+          onUpdateStory={(next, msg) => {
+            setLanternStory(next);
+            saveLanternStory(next);
+            if (msg) triggerCelebration(msg);
+          }}
+          onGoToZone={(zoneId) => {
+            soundEngine.playClick();
+            if (isInterior) {
+              bridgeRef.current?.sendCommand({ type: "exitRoom" });
+              window.setTimeout(() => {
+                bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
+              }, 260);
+            } else {
+              bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
+            }
+          }}
+          onEnterMyHome={() => {
+            soundEngine.playDoor();
+            if (isInterior) {
+              bridgeRef.current?.sendCommand({ type: "exitRoom" });
+              window.setTimeout(() => {
+                bridgeRef.current?.sendCommand({
+                  type: "enterRoom",
+                  roomId: "interior_my_home",
+                });
+              }, 260);
+            } else {
+              bridgeRef.current?.sendCommand({
+                type: "enterRoom",
+                roomId: "interior_my_home",
+              });
+            }
+          }}
           onClose={() => setActiveModal(null)}
         />
       )}

@@ -34,6 +34,11 @@ import {
 } from "../engine/orthoMath";
 import { PlayerActor2D } from "../entities/Actor2D";
 import { ROOMS, type RoomDefinition, type RoomId } from "../maps/interiors";
+import {
+  LANTERN_COLORS,
+  type LanternColorKey,
+  type LanternStoryStep,
+} from "../systems/lanternStory";
 import { soundEngine } from "../systems/soundEngine";
 
 export interface InteriorSceneInitData {
@@ -99,6 +104,40 @@ export class InteriorScene extends Phaser.Scene {
   private decorateMode = false;
   private selectedDecorateAsset = "ITEM_TABLE";
   private movingItemId: string | null = null;
+  private homeLanternGlow?: Phaser.GameObjects.Arc;
+  private homeLanternIcon?: Phaser.GameObjects.Text;
+
+  private renderMyHomeLanternKeepsake(): void {
+    this.homeLanternGlow?.destroy();
+    this.homeLanternIcon?.destroy();
+    this.homeLanternGlow = undefined;
+    this.homeLanternIcon = undefined;
+
+    if (this.room.id !== "interior_my_home") return;
+    const saved = this.registry.get("lanternStory") as
+      | { step: LanternStoryStep; lanternColor: LanternColorKey | null }
+      | undefined;
+    if (!saved || saved.step !== "lit_lantern" || !saved.lanternColor) return;
+
+    const spec = LANTERN_COLORS[saved.lanternColor];
+    const spot = tileToWorldCenter(Math.min(this.room.width - 2, 3), 2);
+    this.homeLanternGlow = this.add
+      .circle(spot.x, spot.y - 4, 46, spec.phaserColor, 0.34)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(spot.y + 4);
+    this.homeLanternIcon = this.add
+      .text(spot.x, spot.y - 8, `🏮 ${spec.emoji}`, {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "14px",
+        fontStyle: "bold",
+        color: "#3f2818",
+        backgroundColor: "#fffaf0e8",
+        padding: { x: 5, y: 2 },
+      })
+      .setOrigin(0.5, 0.5)
+      .setResolution(2)
+      .setDepth(spot.y + 8);
+  }
 
   private handleScaleResize = (): void => {
     if (!this.scene.isActive("InteriorScene")) return;
@@ -367,6 +406,8 @@ export class InteriorScene extends Phaser.Scene {
     if (savedAppearance) {
       this.player.setAppearance(savedAppearance);
     }
+
+    this.renderMyHomeLanternKeepsake();
 
     this.hoverCursor = this.add
       .image(0, 0, WORLD_ATLAS_KEY, "ui_tile_cursor")
@@ -685,6 +726,12 @@ export class InteriorScene extends Phaser.Scene {
       };
       this.registry.set("appearance", appearance);
       this.player.setAppearance(appearance);
+    } else if (cmd.type === "setLanternStoryState") {
+      this.registry.set("lanternStory", {
+        step: cmd.step,
+        lanternColor: cmd.lanternColor,
+      });
+      this.renderMyHomeLanternKeepsake();
     } else if (cmd.type === "triggerJump") {
       if (!this.isTransitioning && !this.decorateMode && !this.inputBlocked) {
         if (this.player.jump()) {

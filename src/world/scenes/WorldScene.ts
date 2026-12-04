@@ -54,6 +54,11 @@ import {
   type TimeOfDay,
   type WeatherKind,
 } from "../systems/atmosphere";
+import {
+  LANTERN_COLORS,
+  type LanternColorKey,
+  type LanternStoryStep,
+} from "../systems/lanternStory";
 import { soundEngine } from "../systems/soundEngine";
 
 interface RenderedProp2D {
@@ -202,6 +207,17 @@ export class WorldScene extends Phaser.Scene {
   private pendingWalk: PendingWalkAction | null = null;
   private farmCropLabels: Phaser.GameObjects.Text[] = [];
   private farmStatusLabel?: Phaser.GameObjects.Text;
+  private storyBeacon?: {
+    x: number;
+    y: number;
+    label: string;
+    glow: Phaser.GameObjects.Arc;
+    icon: Phaser.GameObjects.Text;
+  };
+  private plazaFestivalLanterns: Array<{
+    glow: Phaser.GameObjects.Arc;
+    icon: Phaser.GameObjects.Text;
+  }> = [];
   private currentTimeOfDay: TimeOfDay = resolveRealtimeTimeOfDay();
   private currentWeather: WeatherKind = "clear";
   private weatherEmitAccumMs = 0;
@@ -577,6 +593,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.buildLandmarkSigns();
     this.buildFarmPlotVisuals();
+    this.buildStoryVisuals();
 
     // Resume cross-zone auto-walk if queued before zone switch
     const queuedWalk = this.registry.get("pendingCrossZoneWalk") as
@@ -718,6 +735,122 @@ export class WorldScene extends Phaser.Scene {
       this.farmStatusLabel
         ?.setText("🥕 수확 가능! (클릭/E)")
         .setVisible(true);
+    }
+  }
+
+  private buildStoryVisuals(): void {
+    if (this.storyBeacon) {
+      this.storyBeacon.glow.destroy();
+      this.storyBeacon.icon.destroy();
+      this.storyBeacon = undefined;
+    }
+    for (const fl of this.plazaFestivalLanterns) {
+      fl.glow.destroy();
+      fl.icon.destroy();
+    }
+    this.plazaFestivalLanterns = [];
+
+    const saved = this.registry.get("lanternStory") as
+      | { step: LanternStoryStep; lanternColor: LanternColorKey | null }
+      | undefined;
+    const step: LanternStoryStep = saved?.step ?? "not_started";
+    const colorKey: LanternColorKey | null = saved?.lanternColor ?? null;
+
+    // 1. Riverside Market: Mysterious Bottle Letter
+    if (this.mapDef.id === "riverside-market-2d" && step === "not_started") {
+      const c = tileToWorldCenter(14, 9);
+      const glow = this.add
+        .circle(c.x, c.y - 6, 30, 0xffd27d, 0.36)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(c.y + 4);
+      const icon = this.add
+        .text(c.x, c.y - 10, "💌 수수께끼 편지", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#4a3220",
+          backgroundColor: "#fff4d6f2",
+          padding: { x: 6, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(c.y + 8);
+      this.storyBeacon = { x: c.x, y: c.y, label: "수수께끼 편지 읽기", glow, icon };
+    }
+
+    // 2. Pine Forest: Lantern Keeper Yeonwoo clue beacon
+    if (this.mapDef.id === "pine-forest-2d" && step === "found_letter") {
+      const c = tileToWorldCenter(12, 8);
+      const glow = this.add
+        .circle(c.x, c.y - 10, 34, 0x8ef0b8, 0.34)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(c.y + 4);
+      const icon = this.add
+        .text(c.x, c.y - 12, "🧙 연우 (등불지기)", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#1e5631",
+          backgroundColor: "#e9f9eef2",
+          padding: { x: 6, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(c.y + 8);
+      this.storyBeacon = { x: c.x, y: c.y, label: "등불지기 연우와 대화", glow, icon };
+    }
+
+    // 3. Moonlight Hill: Lost Haedeun Lantern by the pond
+    if (this.mapDef.id === "moonlight-hill-2d" && step === "met_yeonwoo") {
+      const c = tileToWorldCenter(15, 6);
+      const glow = this.add
+        .circle(c.x, c.y - 8, 36, 0xffb84d, 0.42)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(c.y + 4);
+      const icon = this.add
+        .text(c.x, c.y - 12, "🏮 잃어버린 등불", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#4a3220",
+          backgroundColor: "#ffeec2f5",
+          padding: { x: 6, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(c.y + 8);
+      this.storyBeacon = { x: c.x, y: c.y, label: "해든 등불 점화하기", glow, icon };
+    }
+
+    // 4. Haedeun Town Plaza: Permanent Lit Festival Lanterns in player's chosen wish color!
+    if (
+      this.mapDef.id === "haedeun-town-2d" &&
+      step === "lit_lantern" &&
+      colorKey
+    ) {
+      const spec = LANTERN_COLORS[colorKey];
+      const spots = [
+        { tx: 9, ty: 6 },
+        { tx: 18, ty: 6 },
+        { tx: 9, ty: 12 },
+        { tx: 18, ty: 12 },
+        { tx: 13, ty: 9 },
+      ];
+      for (const s of spots) {
+        const c = tileToWorldCenter(s.tx, s.ty);
+        const glow = this.add
+          .circle(c.x, c.y - 16, 48, spec.phaserColor, 0.34)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(89600);
+        const icon = this.add
+          .text(c.x, c.y - 26, `🏮${spec.emoji}`, {
+            fontSize: "13px",
+          })
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(89700);
+        this.plazaFestivalLanterns.push({ glow, icon });
+      }
     }
   }
 
@@ -965,6 +1098,29 @@ export class WorldScene extends Phaser.Scene {
 
       const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
 
+      // Clicking a glowing cross-zone story beacon opens the Lantern Story modal
+      if (
+        this.storyBeacon &&
+        Math.hypot(
+          worldPoint.x - this.storyBeacon.x,
+          worldPoint.y - this.storyBeacon.y
+        ) <= 36 &&
+        this.bridge
+      ) {
+        soundEngine.playClick();
+        this.sparkleEmitter.emitParticleAt(
+          this.storyBeacon.x,
+          this.storyBeacon.y - 10,
+          6
+        );
+        this.bridge.emitInteraction({
+          kind: "activity",
+          activity: "lantern-story",
+          label: this.storyBeacon.label,
+        });
+        return;
+      }
+
       // Clicking a village NPC opens the NPC Affinity & Story modal
       const clickedNpc = this.npcs.find((n) =>
         n.hitTest(worldPoint.x, worldPoint.y)
@@ -1191,6 +1347,12 @@ export class WorldScene extends Phaser.Scene {
         remainingSec: cmd.remainingSec,
       });
       this.applyFarmPlotVisuals(cmd.status, cmd.remainingSec);
+    } else if (cmd.type === "setLanternStoryState") {
+      this.registry.set("lanternStory", {
+        step: cmd.step,
+        lanternColor: cmd.lanternColor,
+      });
+      this.buildStoryVisuals();
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
@@ -1309,6 +1471,30 @@ export class WorldScene extends Phaser.Scene {
     const p = this.player.getPosition();
     let best: NearbyInteractable | null = null;
     let bestDist = 76;
+
+    // 0. Nearby Cross-Zone Story Beacon
+    if (this.storyBeacon) {
+      const sb = this.storyBeacon;
+      const d = Math.hypot(sb.x - p.x, sb.y - p.y);
+      if (d < 92) {
+        bestDist = d;
+        best = {
+          label: `[E] ${sb.label}`,
+          x: sb.x,
+          y: sb.y - 32,
+          trigger: () => {
+            if (!this.bridge) return;
+            soundEngine.playClick();
+            this.sparkleEmitter.emitParticleAt(sb.x, sb.y - 10, 6);
+            this.bridge.emitInteraction({
+              kind: "activity",
+              activity: "lantern-story",
+              label: sb.label,
+            });
+          },
+        };
+      }
+    }
 
     // 1. Nearby Village NPCs
     for (const npc of this.npcs) {
