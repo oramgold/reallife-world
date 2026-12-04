@@ -1,6 +1,7 @@
 import type { RoomId } from "../maps/interiors";
 import type { OutdoorZoneId } from "../maps/villageMap";
 import type { TimeOfDay, WeatherKind } from "../systems/atmosphere";
+import type { HomeLightingId } from "../systems/homeLiving";
 
 export type ActivityModalTarget =
   | "order-board"
@@ -18,7 +19,10 @@ export type ActivityModalTarget =
   | "profile"
   | "pet"
   | "npc"
-  | "o2o-missions";
+  | "o2o-missions"
+  | "home-study"
+  | "home-kitchen"
+  | "home-theme";
 
 export interface VisitHomeTarget {
   spaceId: string;
@@ -60,6 +64,8 @@ export type FieldActionKind =
   | "farm_plant"
   | "farm_harvest";
 
+export type HomeActionKind = "rest" | "read" | "cook";
+
 export type WorldInteractionEvent =
   | {
       kind: "activity";
@@ -71,6 +77,11 @@ export type WorldInteractionEvent =
   | {
       kind: "fieldActionComplete";
       actionKind: FieldActionKind;
+    }
+  | {
+      kind: "homeActionComplete";
+      actionKind: HomeActionKind;
+      metaKey?: string;
     }
   | {
       kind: "placeFurniture";
@@ -118,6 +129,19 @@ export type WorldCommand =
       actionKind: FieldActionKind;
       durationMs: number;
       label: string;
+    }
+  | {
+      type: "startHomeAction";
+      actionKind: HomeActionKind;
+      durationMs: number;
+      label: string;
+      metaKey?: string;
+    }
+  | {
+      type: "setHomeVisuals";
+      floorTintHex: string | null;
+      lightingId: HomeLightingId;
+      platedDish: { label: string; emoji: string } | null;
     }
   | {
       type: "setFarmPlotState";
