@@ -40,6 +40,7 @@ it("backfills legacy SIM_COIN exactly once and enrolls existing users without ch
         SELECT s.id,'ITEM_SOFA',0,0 FROM world.spaces s JOIN world.characters c ON c.id=s.home_character_id
         WHERE c.owner_id=$1`, [id]);
       await apply("0009_collections_codex.sql");
+      await apply("0010_npc_affinity.sql");
       const legacyFind = await db.query(`SELECT e.quantity::int, e.first_at
         FROM world.characters c CROSS JOIN LATERAL world.codex_entries(c) e
         WHERE c.owner_id=$1 AND e.asset='ITEM_SOFA'`, [id]);

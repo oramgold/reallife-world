@@ -947,6 +947,78 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /v1/npcs:
+    get:
+      operationId: listNpcs
+      summary: List residents, today's interactions in Korea and unlocked story chapters
+      responses:
+        "200":
+          description: Residents in the authenticated character's town
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NpcListPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/npcs/{npcId}/talk:
+    post:
+      operationId: talkToNpc
+      summary: Talk for 10 affinity and 5 community XP once per resident per KST day
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { name: npcId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "200":
+          description: Updated resident and interaction outcome, including on replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NpcTalkResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: already_talked_today or request_payload_conflict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: invalid_request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /v1/npcs/{npcId}/gift:
+    post:
+      operationId: giftToNpc
+      summary: Give one inventory item for affinity and community XP once per resident per KST day
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { name: npcId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NpcGiftRequest" }
+      responses:
+        "200":
+          description: Updated resident and interaction outcome, including on replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NpcGiftResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: already_gifted_today or request_payload_conflict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: invalid_gift_quantity, insufficient_inventory or invalid_request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1532,3 +1604,59 @@ components:
         entries: { type: array, items: { $ref: "#/components/schemas/CodexEntry" } }
         milestones: { type: array, items: { $ref: "#/components/schemas/CodexMilestone" } }
         titles: { type: array, items: { type: string } }
+    NpcStoryChapter:
+      type: object
+      required: [level, title, body, unlocked]
+      properties:
+        level: { type: integer, minimum: 1, maximum: 3 }
+        title: { type: string }
+        body: { type: string, description: Locked chapters show their unlock requirement. }
+        unlocked: { type: boolean }
+    NpcSummary:
+      type: object
+      required: [id, key, name, role, location_label, affinity, level, max_level, hearts, talked_today, gifted_today, favorite_assets, greeting, story_chapters]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        name: { type: string }
+        role: { type: string }
+        location_label: { type: string }
+        affinity: { type: integer, minimum: 0 }
+        level: { type: integer, minimum: 1, maximum: 3 }
+        max_level: { type: integer, enum: [3] }
+        hearts: { type: integer, minimum: 0, maximum: 5 }
+        talked_today: { type: boolean }
+        gifted_today: { type: boolean }
+        favorite_assets: { type: array, items: { type: string } }
+        greeting: { type: string }
+        story_chapters: { type: array, items: { $ref: "#/components/schemas/NpcStoryChapter" } }
+    NpcListPage:
+      type: object
+      required: [day, items]
+      properties:
+        day: { type: string, format: date }
+        items: { type: array, items: { $ref: "#/components/schemas/NpcSummary" } }
+    NpcTalkResult:
+      type: object
+      required: [npc, affinity_gained, dialogue, reward_xp]
+      properties:
+        npc: { $ref: "#/components/schemas/NpcSummary" }
+        affinity_gained: { type: integer, enum: [10] }
+        dialogue: { type: string }
+        reward_xp: { type: integer, enum: [5] }
+    NpcGiftRequest:
+      type: object
+      additionalProperties: false
+      required: [asset, quantity]
+      properties:
+        asset: { type: string }
+        quantity: { type: integer, enum: [1] }
+    NpcGiftResult:
+      type: object
+      required: [npc, affinity_gained, is_favorite, reaction, reward_xp]
+      properties:
+        npc: { $ref: "#/components/schemas/NpcSummary" }
+        affinity_gained: { type: integer, enum: [10, 25] }
+        is_favorite: { type: boolean }
+        reaction: { type: string }
+        reward_xp: { type: integer, enum: [5, 10] }

@@ -25,7 +25,9 @@ export interface Backend {
       | "market_command"
       | "market_read"
       | "codex_read"
-      | "codex_command",
+      | "codex_command"
+      | "npc_command"
+      | "npc_read",
     args: RpcArgs,
   ): Promise<unknown>;
 }
@@ -36,7 +38,9 @@ export class DatabaseError extends Error {
 }
 
 type Operation = keyof operations;
-const readRpc: Partial<Record<Operation, "reward_read" | "growth_read" | "market_read" | "codex_read">> = {
+const readRpc: Partial<
+  Record<Operation, "reward_read" | "growth_read" | "market_read" | "codex_read" | "npc_read">
+> = {
   getClaim: "reward_read",
   listClaims: "reward_read",
   listCouponOffers: "reward_read",
@@ -46,9 +50,10 @@ const readRpc: Partial<Record<Operation, "reward_read" | "growth_read" | "market
   listHomeDirectory: "market_read",
   listGuestbook: "market_read",
   getCodex: "codex_read",
+  listNpcs: "npc_read",
 };
 const commandRpc: Partial<
-  Record<Operation, "reward_command" | "growth_command" | "market_command" | "codex_command">
+  Record<Operation, "reward_command" | "growth_command" | "market_command" | "codex_command" | "npc_command">
 > = {
   createEvidenceUpload: "reward_command",
   createClaim: "reward_command",
@@ -62,6 +67,8 @@ const commandRpc: Partial<
   cancelListing: "market_command",
   writeGuestbook: "market_command",
   claimCodexMilestone: "codex_command",
+  talkToNpc: "npc_command",
+  giftToNpc: "npc_command",
 };
 
 const statusByCode: Record<string, number> = {
@@ -95,6 +102,10 @@ const statusByCode: Record<string, number> = {
   offer_unavailable: 409,
   quest_not_ready: 409,
   milestone_not_ready: 422,
+  already_talked_today: 409,
+  already_gifted_today: 409,
+  insufficient_inventory: 422,
+  invalid_gift_quantity: 422,
   milestone_already_claimed: 409,
   quest_already_claimed: 409,
   pet_already_adopted: 409,
@@ -181,7 +192,11 @@ export function createHandler(backend: Backend, internal?: InternalApi) {
           return failure(422, "invalid_request");
         }
         const parsed = route.body.safeParse(input);
-        if (!parsed.success) return failure(422, "invalid_request");
+        if (!parsed.success) {
+          const badGiftQuantity = route.op === "giftToNpc" &&
+            parsed.error.issues.some((issue) => issue.path[0] === "quantity");
+          return failure(422, badGiftQuantity ? "invalid_gift_quantity" : "invalid_request");
+        }
         const command = commandRpc[route.op] ?? "table_loop_command";
         const result = envelope.parse(
           await backend.rpc(token, command, {
