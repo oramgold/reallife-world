@@ -685,6 +685,12 @@ export class InteriorScene extends Phaser.Scene {
       };
       this.registry.set("appearance", appearance);
       this.player.setAppearance(appearance);
+    } else if (cmd.type === "triggerJump") {
+      if (!this.isTransitioning && !this.decorateMode && !this.inputBlocked) {
+        if (this.player.jump()) {
+          soundEngine.playJump();
+        }
+      }
     } else if (cmd.type === "furniturePlaced") {
       if (!this.resolvedSpaceId || cmd.spaceId !== this.resolvedSpaceId) return;
       if (this.placedItems.some((item) => item.id === cmd.placement.id)) return;

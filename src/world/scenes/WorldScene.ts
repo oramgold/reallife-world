@@ -5,6 +5,7 @@ import {
 } from "../assets/worldAtlas2d";
 import type {
   ActivityModalTarget,
+  FieldActionKind,
   WorldCommand,
   WorldEventBridge,
 } from "../bridge/worldEvents";
@@ -154,6 +155,23 @@ interface NearbyInteractable {
   trigger: () => void;
 }
 
+interface ActiveFieldAction {
+  actionKind: FieldActionKind;
+  label: string;
+  elapsedMs: number;
+  durationMs: number;
+  pulseAccumMs: number;
+  biteShown: boolean;
+}
+
+interface PendingWalkAction {
+  tx: number;
+  ty: number;
+  onArrive:
+    | { mode: "fieldAction"; actionKind: FieldActionKind; durationMs: number; label: string }
+    | { mode: "modal"; activity: ActivityModalTarget };
+}
+
 export class WorldScene extends Phaser.Scene {
   private mapDef: OutdoorMap2D = HAEDEUN_VILLAGE_2D;
   private spawnOverride?: { tx: number; ty: number };
@@ -178,6 +196,12 @@ export class WorldScene extends Phaser.Scene {
   private fireflies: FireflyDot[] = [];
   private interactPrompt?: Phaser.GameObjects.Text;
   private nearbyInteract: NearbyInteractable | null = null;
+  private actionGraphics?: Phaser.GameObjects.Graphics;
+  private actionProgressText?: Phaser.GameObjects.Text;
+  private activeFieldAction: ActiveFieldAction | null = null;
+  private pendingWalk: PendingWalkAction | null = null;
+  private farmCropLabels: Phaser.GameObjects.Text[] = [];
+  private farmStatusLabel?: Phaser.GameObjects.Text;
   private currentTimeOfDay: TimeOfDay = resolveRealtimeTimeOfDay();
   private currentWeather: WeatherKind = "clear";
   private weatherEmitAccumMs = 0;
@@ -535,6 +559,36 @@ export class WorldScene extends Phaser.Scene {
       .setDepth(92000)
       .setVisible(false);
 
+    // Live field action graphics (fishing rod, bobber, progress bar)
+    this.actionGraphics = this.add.graphics().setDepth(91500);
+    this.actionProgressText = this.add
+      .text(0, 0, "", {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "11px",
+        fontStyle: "bold",
+        color: "#fffaf0",
+        backgroundColor: "#3f2818eb",
+        padding: { x: 7, y: 3 },
+      })
+      .setOrigin(0.5, 1)
+      .setResolution(2)
+      .setDepth(92500)
+      .setVisible(false);
+
+    this.buildLandmarkSigns();
+    this.buildFarmPlotVisuals();
+
+    // Resume cross-zone auto-walk if queued before zone switch
+    const queuedWalk = this.registry.get("pendingCrossZoneWalk") as
+      | (PendingWalkAction & { zoneId: OutdoorZoneId })
+      | undefined;
+    if (queuedWalk && queuedWalk.zoneId === this.mapDef.id) {
+      this.registry.remove("pendingCrossZoneWalk");
+      this.time.delayedCall(120, () => {
+        this.beginWalkToAndAct(queuedWalk);
+      });
+    }
+
     const savedAtmo = this.registry.get("atmosphere") as
       | { timeOfDay: TimeOfDay; weather: WeatherKind }
       | undefined;
@@ -543,6 +597,193 @@ export class WorldScene extends Phaser.Scene {
       this.currentWeather = savedAtmo.weather;
     }
     this.applyAtmosphereVisuals();
+  }
+
+  private buildLandmarkSigns(): void {
+    const signs: Array<{ tx: number; ty: number; text: string }> =
+      this.mapDef.id === "haedeun-town-2d"
+        ? [
+            { tx: 5, ty: 7, text: "🥕 해든 텃밭" },
+            { tx: 20, ty: 17, text: "🎣 강변 낚시터" },
+            { tx: 20, ty: 4, text: "🔨 해든 공방" },
+            { tx: 14, ty: 7, text: "📋 의뢰 게시판" },
+            { tx: 13, ty: 12, text: "🏪 주말 마켓" },
+            { tx: 25, ty: 9, text: "🌲 솔숲 →" },
+            { tx: 13, ty: 17, text: "🐚 해변 ↓" },
+          ]
+        : this.mapDef.id === "pine-forest-2d"
+          ? [
+              { tx: 11, ty: 7, text: "🍄 솔숲 채집터" },
+              { tx: 2, ty: 9, text: "← 🏘️ 마을 광장" },
+            ]
+          : [
+              { tx: 11, ty: 10, text: "🐚 조개 해변" },
+              { tx: 11, ty: 2, text: "↑ 🏘️ 마을 광장" },
+            ];
+
+    for (const s of signs) {
+      const c = tileToWorldCenter(s.tx, s.ty);
+      this.add
+        .text(c.x, c.y - 26, s.text, {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "10px",
+          fontStyle: "bold",
+          color: "#4a3220",
+          backgroundColor: "#fff8e8d9",
+          padding: { x: 5, y: 2 },
+        })
+        .setOrigin(0.5, 1)
+        .setResolution(2)
+        .setDepth(85000);
+    }
+  }
+
+  private buildFarmPlotVisuals(): void {
+    this.farmCropLabels = [];
+    this.farmStatusLabel = undefined;
+    if (this.mapDef.id !== "haedeun-town-2d") return;
+
+    const spots = [
+      { tx: 4, ty: 7 },
+      { tx: 5, ty: 8 },
+      { tx: 6, ty: 7 },
+    ];
+    for (const spot of spots) {
+      const c = tileToWorldCenter(spot.tx, spot.ty);
+      const t = this.add
+        .text(c.x, c.y, "", { fontSize: "16px" })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(c.y + 5)
+        .setVisible(false);
+      this.farmCropLabels.push(t);
+    }
+
+    const center = tileToWorldCenter(5, 8);
+    this.farmStatusLabel = this.add
+      .text(center.x, center.y + 20, "", {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "10px",
+        fontStyle: "bold",
+        color: "#1e5631",
+        backgroundColor: "#e9f9eeeb",
+        padding: { x: 6, y: 2 },
+      })
+      .setOrigin(0.5, 0)
+      .setResolution(2)
+      .setDepth(86000)
+      .setVisible(false);
+
+    const savedFarm = this.registry.get("farmPlotState") as
+      | { status: "empty" | "growing" | "ready"; remainingSec?: number }
+      | undefined;
+    if (savedFarm) {
+      this.applyFarmPlotVisuals(savedFarm.status, savedFarm.remainingSec);
+    }
+  }
+
+  private applyFarmPlotVisuals(
+    status: "empty" | "growing" | "ready",
+    remainingSec?: number
+  ): void {
+    if (this.farmCropLabels.length === 0) return;
+    if (status === "empty") {
+      for (const lbl of this.farmCropLabels) lbl.setVisible(false);
+      this.farmStatusLabel?.setVisible(false);
+    } else if (status === "growing") {
+      for (const lbl of this.farmCropLabels) {
+        lbl.setText("🌱").setVisible(true);
+      }
+      this.farmStatusLabel
+        ?.setText(`🌱 당근 자라는 중 (${remainingSec ?? 0}초)`)
+        .setVisible(true);
+    } else {
+      for (const lbl of this.farmCropLabels) {
+        lbl.setText("🥕").setVisible(true);
+      }
+      this.farmStatusLabel
+        ?.setText("🥕 수확 가능! (클릭/E)")
+        .setVisible(true);
+    }
+  }
+
+  private beginWalkToAndAct(target: PendingWalkAction): void {
+    this.activeFieldAction = null;
+    this.actionGraphics?.clear();
+    this.actionProgressText?.setVisible(false);
+
+    const start = this.player.getTile();
+    let goal = { tx: target.tx, ty: target.ty };
+    if (!this.isWalkable(goal.tx, goal.ty)) {
+      const candidates = [
+        { tx: target.tx, ty: target.ty - 1 },
+        { tx: target.tx, ty: target.ty + 1 },
+        { tx: target.tx - 1, ty: target.ty },
+        { tx: target.tx + 1, ty: target.ty },
+      ];
+      const walkable = candidates.find((c) => this.isWalkable(c.tx, c.ty));
+      if (walkable) goal = walkable;
+    }
+
+    if (start.tx === goal.tx && start.ty === goal.ty) {
+      this.executeArrivalAction(target.onArrive);
+      return;
+    }
+
+    const path = findOrthoPath(
+      start,
+      goal,
+      this.mapDef.width,
+      this.mapDef.height,
+      this.isWalkable
+    );
+    if (path.length > 0) {
+      this.pendingWalk = { ...target, tx: goal.tx, ty: goal.ty };
+      this.player.setPath(path);
+      const dest = tileToWorldCenter(goal.tx, goal.ty);
+      this.targetCursor.setPosition(dest.x, dest.y).setVisible(true);
+      this.setCameraFollow(true);
+    } else {
+      this.executeArrivalAction(target.onArrive);
+    }
+  }
+
+  private executeArrivalAction(onArrive: PendingWalkAction["onArrive"]): void {
+    this.pendingWalk = null;
+    if (onArrive.mode === "fieldAction") {
+      this.startFieldAction(
+        onArrive.actionKind,
+        onArrive.durationMs,
+        onArrive.label
+      );
+    } else if (this.bridge) {
+      this.bridge.emitInteraction({
+        kind: "activity",
+        activity: onArrive.activity,
+      });
+    }
+  }
+
+  private startFieldAction(
+    actionKind: FieldActionKind,
+    durationMs: number,
+    label: string
+  ): void {
+    this.player.clearPath();
+    this.targetCursor.setVisible(false);
+    if (actionKind === "fish") {
+      this.player.setFacing("char_down");
+    }
+    this.player.playWorkPulse();
+    soundEngine.playClick();
+    this.activeFieldAction = {
+      actionKind,
+      label,
+      elapsedMs: 0,
+      durationMs: Math.max(800, durationMs),
+      pulseAccumMs: 0,
+      biteShown: false,
+    };
   }
 
   private spawnFloatingText(text: string, color = "#ffe58f"): void {
@@ -907,6 +1148,35 @@ export class WorldScene extends Phaser.Scene {
       this.player.setAppearance(appearance);
     } else if (cmd.type === "showFloatingText") {
       this.spawnFloatingText(cmd.text, cmd.color);
+    } else if (cmd.type === "triggerJump") {
+      if (!this.isTransitioning && !this.inputBlocked) {
+        if (this.player.jump()) {
+          soundEngine.playJump();
+        }
+      }
+    } else if (cmd.type === "triggerInteract") {
+      if (!this.isTransitioning && !this.inputBlocked && this.nearbyInteract) {
+        this.nearbyInteract.trigger();
+      }
+    } else if (cmd.type === "walkToAndAct") {
+      if (cmd.zoneId !== this.mapDef.id) {
+        this.registry.set("pendingCrossZoneWalk", cmd);
+        this.switchZone(cmd.zoneId);
+      } else {
+        this.beginWalkToAndAct({
+          tx: cmd.tx,
+          ty: cmd.ty,
+          onArrive: cmd.onArrive,
+        });
+      }
+    } else if (cmd.type === "startFieldAction") {
+      this.startFieldAction(cmd.actionKind, cmd.durationMs, cmd.label);
+    } else if (cmd.type === "setFarmPlotState") {
+      this.registry.set("farmPlotState", {
+        status: cmd.status,
+        remainingSec: cmd.remainingSec,
+      });
+      this.applyFarmPlotVisuals(cmd.status, cmd.remainingSec);
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
@@ -922,6 +1192,102 @@ export class WorldScene extends Phaser.Scene {
           : this.player.getTile(),
         cmd.visitTarget
       );
+    }
+  }
+
+  private updateFieldAction(time: number, delta: number): void {
+    const g = this.actionGraphics;
+    const txt = this.actionProgressText;
+    if (!g || !txt) return;
+
+    if (!this.activeFieldAction) {
+      g.clear();
+      txt.setVisible(false);
+      return;
+    }
+
+    const act = this.activeFieldAction;
+    act.elapsedMs += delta;
+    act.pulseAccumMs += delta;
+
+    const progress = Math.min(1, act.elapsedMs / act.durationMs);
+    const remainingSec = Math.max(
+      0,
+      (act.durationMs - act.elapsedMs) / 1000
+    ).toFixed(1);
+    const p = this.player.getPosition();
+
+    g.clear();
+
+    // Fishing rod + line + bobbing red-white float on the water!
+    if (act.actionKind === "fish") {
+      const rodStartX = p.x + 8;
+      const rodStartY = p.y - 26;
+      const rodTipX = p.x + 26;
+      const rodTipY = p.y - 38;
+      const bobberY = p.y + 30 + Math.sin(time * 0.008) * 3.5;
+      const bobberX = p.x + 28;
+
+      // Wooden fishing rod
+      g.lineStyle(3, 0x8b5a2b, 1);
+      g.lineBetween(rodStartX, rodStartY, rodTipX, rodTipY);
+
+      // Fishing line
+      g.lineStyle(1.5, 0xf5f5f5, 0.85);
+      g.lineBetween(rodTipX, rodTipY, bobberX, bobberY);
+
+      // Water ripple ring around bobber
+      const rippleR = 6 + ((time * 0.025) % 10);
+      g.lineStyle(1.5, 0xffffff, Math.max(0.1, 0.65 - rippleR / 22));
+      g.strokeEllipse(bobberX, bobberY + 2, rippleR * 2, rippleR * 0.9);
+
+      // Red-white bobber
+      g.fillStyle(0xe35d49, 1);
+      g.fillCircle(bobberX, bobberY - 2, 4);
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(bobberX, bobberY + 1, 3);
+
+      // Dramatic bite alert at 75%!
+      if (progress >= 0.75 && !act.biteShown) {
+        act.biteShown = true;
+        this.player.playWorkPulse();
+        soundEngine.playJump();
+        this.sparkleEmitter.emitParticleAt(bobberX, bobberY, 6);
+        this.spawnFloatingText("❗ 입질 왔다!", "#ff9f43");
+      }
+    } else if (act.pulseAccumMs >= 580) {
+      // Rhythmic chopping / foraging / planting work pulse + sparkles
+      act.pulseAccumMs = 0;
+      this.player.playWorkPulse();
+      soundEngine.playLand();
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 14, 3);
+    }
+
+    // Overhead progress bar
+    const barW = 74;
+    const barH = 7;
+    const barX = p.x - barW / 2;
+    const barY = p.y - 72;
+    g.fillStyle(0x3f2818, 0.88);
+    g.fillRoundedRect(barX - 1, barY - 1, barW + 2, barH + 2, 4);
+    g.fillStyle(0x52c48a, 1);
+    g.fillRoundedRect(barX, barY, Math.max(4, barW * progress), barH, 3);
+
+    txt
+      .setText(`${act.label} (${remainingSec}s)`)
+      .setPosition(p.x, barY - 4)
+      .setVisible(true);
+
+    if (act.elapsedMs >= act.durationMs) {
+      const completedKind = act.actionKind;
+      this.activeFieldAction = null;
+      g.clear();
+      txt.setVisible(false);
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 20, 8);
+      this.bridge?.emitInteraction({
+        kind: "fieldActionComplete",
+        actionKind: completedKind,
+      });
     }
   }
 
@@ -1069,6 +1435,10 @@ export class WorldScene extends Phaser.Scene {
       zoom: Number(this.logicalZoom.toFixed(2)),
       cameraFollow: this.cameraFollow,
       hoveredLabel: this.hoveredLabel,
+      nearbyPromptLabel: this.nearbyInteract
+        ? this.nearbyInteract.label.replace(/^\[E\]\s*/, "")
+        : null,
+      activeFieldActionLabel: this.activeFieldAction?.label ?? null,
     });
   }
 
@@ -1090,11 +1460,32 @@ export class WorldScene extends Phaser.Scene {
       }
 
       const dir = this.readKeyboardDir();
+      if ((dir.dx !== 0 || dir.dy !== 0) && this.activeFieldAction) {
+        // Moving cancels the current live field action cleanly
+        this.activeFieldAction = null;
+        this.actionGraphics?.clear();
+        this.actionProgressText?.setVisible(false);
+      }
+      if (dir.dx !== 0 || dir.dy !== 0) {
+        this.pendingWalk = null;
+      }
+
       this.player.update(delta, dir, this.isWalkable, () => {
         const p = this.player.getPosition();
         this.sparkleEmitter.emitParticleAt(p.x, p.y - 2, 3);
         soundEngine.playLand();
       });
+
+      // Check auto-walk arrival
+      if (this.pendingWalk && !this.player.hasActivePath()) {
+        const arrived = this.pendingWalk;
+        this.pendingWalk = null;
+        this.targetCursor.setVisible(false);
+        this.executeArrivalAction(arrived.onArrive);
+      }
+
+      // Live field action visual & timer update
+      this.updateFieldAction(time, delta);
 
       const playerPos = this.player.getPosition();
       this.dog.update(delta, this.isWalkable, playerPos);
@@ -1102,10 +1493,11 @@ export class WorldScene extends Phaser.Scene {
         this.npcs[i].update(delta, this.isWalkable, playerPos);
       }
 
-      // Proximity [E] prompt
-      this.nearbyInteract = this.inputBlocked
-        ? null
-        : this.findNearbyInteractable();
+      // Proximity [E] prompt (hidden while doing a live field action)
+      this.nearbyInteract =
+        this.inputBlocked || this.activeFieldAction
+          ? null
+          : this.findNearbyInteractable();
       if (this.interactPrompt) {
         if (this.nearbyInteract) {
           const floatOffset = Math.sin(time * 0.005) * 2.5;
