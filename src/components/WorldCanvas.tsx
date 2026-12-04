@@ -61,6 +61,7 @@ import { GatherWoodModal } from "./GatherWoodModal";
 import { KitchenDiningModal } from "./KitchenDiningModal";
 import { NeighborVisitsModal } from "./NeighborVisitsModal";
 import { NpcModal } from "./NpcModal";
+import { O2oMissionModal } from "./O2oMissionModal";
 import { OrderBoardModal } from "./OrderBoardModal";
 import { PetModal } from "./PetModal";
 import { ProfileModal } from "./ProfileModal";
@@ -74,13 +75,14 @@ import {
 } from "./WalletHud";
 import { WardrobeModal } from "./WardrobeModal";
 import { WorkshopModal } from "./WorkshopModal";
+import { WorldMapModal } from "./WorldMapModal";
 
 const INITIAL_TELEMETRY: WorldTelemetry = {
   locationKind: "outdoor",
   locationId: "haedeun-town-2d",
   zoneId: "haedeun-town-2d",
   locationName: "해든 마을 광장",
-  locationSubtitle: "주말 마켓 · 생활 시설 · 동쪽 솔숲 / 남쪽 해변 연결",
+  locationSubtitle: "동: 솔숲 · 남: 해변 · 북: 달빛 언덕 · 서: 강변 시장 연결",
   canDecorate: false,
   decorateMode: false,
   isTransitioning: false,
@@ -97,9 +99,11 @@ const INITIAL_TELEMETRY: WorldTelemetry = {
 };
 
 const QUICK_ZONES: Array<{ id: OutdoorZoneId; label: string }> = [
-  { id: "haedeun-town-2d", label: "🏘️ 마을 광장" },
-  { id: "pine-forest-2d", label: "🌲 솔숲 채집길" },
-  { id: "coastal-walk-2d", label: "🌊 해변 산책로" },
+  { id: "haedeun-town-2d", label: "🏘️ 광장" },
+  { id: "moonlight-hill-2d", label: "🏕️ 달빛언덕" },
+  { id: "riverside-market-2d", label: "🏮 강변시장" },
+  { id: "pine-forest-2d", label: "🌲 솔숲" },
+  { id: "coastal-walk-2d", label: "🐚 해변" },
 ];
 
 const QUICK_ROOMS: Array<{ id: RoomId; label: string }> = [
@@ -1381,6 +1385,35 @@ export function WorldCanvas() {
         <BulletinModal
           api={api}
           onFestivalCheered={(msg) => triggerCelebration(msg)}
+          onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "world-map" && (
+        <WorldMapModal
+          currentZoneId={telemetry.zoneId ?? "haedeun-town-2d"}
+          onSelectZone={(zoneId) => {
+            soundEngine.playClick();
+            if (isInterior) {
+              bridgeRef.current?.sendCommand({ type: "exitRoom" });
+              window.setTimeout(() => {
+                bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
+              }, 260);
+            } else {
+              bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
+            }
+          }}
+          onOpenO2oMissions={() => setActiveModal("o2o-missions")}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "o2o-missions" && (
+        <O2oMissionModal
+          api={api}
+          onMissionCheckedIn={(msg) => triggerCelebration(msg)}
+          onOpenCoupons={() => setActiveModal("coupons")}
           onStateChanged={refreshPlayerState}
           onClose={() => setActiveModal(null)}
         />

@@ -608,6 +608,8 @@ export class WorldScene extends Phaser.Scene {
             { tx: 20, ty: 4, text: "🔨 해든 공방" },
             { tx: 14, ty: 7, text: "📋 의뢰 게시판" },
             { tx: 13, ty: 12, text: "🏪 주말 마켓" },
+            { tx: 13, ty: 2, text: "🏕️ 달빛 언덕 ↑" },
+            { tx: 2, ty: 9, text: "← 🏮 강변 시장" },
             { tx: 25, ty: 9, text: "🌲 솔숲 →" },
             { tx: 13, ty: 17, text: "🐚 해변 ↓" },
           ]
@@ -616,10 +618,22 @@ export class WorldScene extends Phaser.Scene {
               { tx: 11, ty: 7, text: "🍄 솔숲 채집터" },
               { tx: 2, ty: 9, text: "← 🏘️ 마을 광장" },
             ]
-          : [
-              { tx: 11, ty: 10, text: "🐚 조개 해변" },
-              { tx: 11, ty: 2, text: "↑ 🏘️ 마을 광장" },
-            ];
+          : this.mapDef.id === "coastal-walk-2d"
+            ? [
+                { tx: 11, ty: 10, text: "🐚 조개 해변" },
+                { tx: 11, ty: 2, text: "↑ 🏘️ 마을 광장" },
+              ]
+            : this.mapDef.id === "moonlight-hill-2d"
+              ? [
+                  { tx: 11, ty: 5, text: "🌍 현실 미션 게시판" },
+                  { tx: 11, ty: 9, text: "🔥 달빛 캠프파이어" },
+                  { tx: 11, ty: 16, text: "↓ 🏘️ 마을 광장" },
+                ]
+              : [
+                  { tx: 11, ty: 5, text: "🌍 O2O 미션 팝업 부스" },
+                  { tx: 12, ty: 13, text: "🎣 강변 낚시 부두" },
+                  { tx: 24, ty: 8, text: "🏘️ 마을 광장 →" },
+                ];
 
     for (const s of signs) {
       const c = tileToWorldCenter(s.tx, s.ty);

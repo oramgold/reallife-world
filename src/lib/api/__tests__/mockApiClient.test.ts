@@ -1017,4 +1017,36 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
     expect(coinAfterBulletin.total).toBe(coinAfterBuy.total);
     expect(coinAfterBulletin.redeemable).toBe(coinAfterBuy.redeemable);
   });
+
+  it("supports PR #26 Real-Life <-> Game O2O Missions (stamps + non-redeemable COIN + item + daily limit)", async () => {
+    const api = new InMemoryMockApiAdapter();
+
+    const page = await api.listO2oMissions();
+    expect(page.items.length).toBe(4);
+    expect(page.total_stamps).toBe(0);
+    const walk = page.items.find((m) => m.key === "o2o.walk_3000")!;
+
+    const coinBefore = (await api.getWallet()).balances.find((b) => b.asset === "COIN")!;
+    const res = await api.checkinO2oMission(
+      walk.id,
+      { proof_note: "한강 산책 3,500보 완료!" },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(res.mission.completed_today).toBe(true);
+    expect(res.total_stamps).toBe(1);
+
+    // Self-checkin O2O mission awards NON-REDEEMABLE COIN only
+    const coinAfter = (await api.getWallet()).balances.find((b) => b.asset === "COIN")!;
+    expect(coinAfter.total).toBe(coinBefore.total + walk.game_reward.coins);
+    expect(coinAfter.redeemable).toBe(coinBefore.redeemable);
+
+    // Repeat checkin same day -> 409 already_checked_in_today
+    await expect(
+      api.checkinO2oMission(
+        walk.id,
+        {},
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({ status: 409, code: "already_checked_in_today" });
+  });
 });

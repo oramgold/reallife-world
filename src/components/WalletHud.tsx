@@ -21,6 +21,8 @@ export type ActiveModalKind =
   | "npc"
   | "wardrobe"
   | "bulletin"
+  | "world-map"
+  | "o2o-missions"
   | "coupons"
   | "quests"
   | "profile"
@@ -241,12 +243,28 @@ export function BottomGameDock({
         </div>
       )}
 
-      {/* Slim 6-Button Main Game Dock */}
+      {/* Slim Main Game Dock */}
       <div className="flex items-center gap-1 rounded-2xl border-2 border-[#d9c3a3] bg-[#fffaf0]/95 px-2 py-1.5 shadow-lg backdrop-blur-xs">
         <button
           type="button"
+          onClick={() => openAndCloseDrawer("world-map")}
+          className="flex flex-col items-center rounded-xl px-2 py-1 text-[10px] font-bold text-[#3f2818] transition hover:bg-[#f5e7cf]"
+        >
+          <span className="text-base leading-none">🗺️</span>
+          <span className="mt-0.5">지도</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => openAndCloseDrawer("o2o-missions")}
+          className="flex flex-col items-center rounded-xl bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-950 transition hover:bg-amber-100"
+        >
+          <span className="text-base leading-none">🌍</span>
+          <span className="mt-0.5">현실미션</span>
+        </button>
+        <button
+          type="button"
           onClick={() => openAndCloseDrawer("npc")}
-          className="flex flex-col items-center rounded-xl px-2.5 py-1 text-[10px] font-bold text-[#3f2818] transition hover:bg-[#f5e7cf]"
+          className="flex flex-col items-center rounded-xl px-2 py-1 text-[10px] font-bold text-[#3f2818] transition hover:bg-[#f5e7cf]"
         >
           <span className="text-base leading-none">💬</span>
           <span className="mt-0.5">주민</span>
@@ -254,7 +272,7 @@ export function BottomGameDock({
         <button
           type="button"
           onClick={() => openAndCloseDrawer("codex")}
-          className="flex flex-col items-center rounded-xl px-2.5 py-1 text-[10px] font-bold text-[#3f2818] transition hover:bg-[#f5e7cf]"
+          className="flex flex-col items-center rounded-xl px-2 py-1 text-[10px] font-bold text-[#3f2818] transition hover:bg-[#f5e7cf]"
         >
           <span className="text-base leading-none">📖</span>
           <span className="mt-0.5">도감</span>
@@ -262,7 +280,7 @@ export function BottomGameDock({
         <button
           type="button"
           onClick={() => openAndCloseDrawer("wardrobe")}
-          className="flex flex-col items-center rounded-xl px-2.5 py-1 text-[10px] font-bold text-[#3f2818] transition hover:bg-[#f5e7cf]"
+          className="flex flex-col items-center rounded-xl px-2 py-1 text-[10px] font-bold text-[#3f2818] transition hover:bg-[#f5e7cf]"
         >
           <span className="text-base leading-none">👗</span>
           <span className="mt-0.5">옷장</span>
@@ -270,7 +288,7 @@ export function BottomGameDock({
         <button
           type="button"
           onClick={() => openAndCloseDrawer("flea-market")}
-          className="flex flex-col items-center rounded-xl px-2.5 py-1 text-[10px] font-bold text-[#3f2818] transition hover:bg-[#f5e7cf]"
+          className="flex flex-col items-center rounded-xl px-2 py-1 text-[10px] font-bold text-[#3f2818] transition hover:bg-[#f5e7cf]"
         >
           <span className="text-base leading-none">🏪</span>
           <span className="mt-0.5">마켓</span>
@@ -278,7 +296,7 @@ export function BottomGameDock({
         <button
           type="button"
           onClick={() => openAndCloseDrawer("coupons")}
-          className="flex flex-col items-center rounded-xl bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800 transition hover:bg-emerald-100"
+          className="flex flex-col items-center rounded-xl bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800 transition hover:bg-emerald-100"
         >
           <span className="text-base leading-none">🎫</span>
           <span className="mt-0.5">쿠폰</span>
@@ -287,7 +305,7 @@ export function BottomGameDock({
         <button
           type="button"
           onClick={() => setDrawerOpen((v) => !v)}
-          className={`flex flex-col items-center rounded-xl px-2.5 py-1 text-[10px] font-bold transition ${
+          className={`flex flex-col items-center rounded-xl px-2 py-1 text-[10px] font-bold transition ${
             drawerOpen
               ? "bg-[#529b79] text-white"
               : "bg-[#f7ecda] text-[#3f2818] hover:bg-[#ead9be]"

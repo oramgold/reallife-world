@@ -439,6 +439,14 @@ export interface ReallifeApiClient {
   ): Promise<BulletinPost>;
   cheerFestival(opts?: WriteOptions): Promise<FestivalCheerResult>;
 
+  /** Real-Life <-> Game Bidirectional O2O Missions (/v1/o2o-missions). */
+  listO2oMissions(): Promise<O2oMissionPage>;
+  checkinO2oMission(
+    missionId: string,
+    body: { proof_note?: string },
+    opts?: WriteOptions
+  ): Promise<O2oCheckinResult>;
+
   /** Resolves the authenticated character's My Home space UUID from GET /v1/quests home.id. */
   resolveMyHomeSpaceId(): Promise<string>;
 
@@ -715,6 +723,38 @@ export interface FestivalCheerResult {
   cheered_today: boolean;
   reward_xp: number;
 }
+
+export interface O2oMission {
+  id: string;
+  key: string;
+  title: string;
+  real_life_task: string;
+  location_hint: string;
+  category: "walk" | "cafe" | "dining" | "culture";
+  completed_today: boolean;
+  real_life_reward_label: string;
+  game_reward: {
+    coins: number;
+    redeemable: boolean;
+    xp: number;
+    skill: string;
+    item?: string | null;
+    stamps: number;
+  };
+}
+
+export interface O2oMissionPage {
+  day: string;
+  total_stamps: number;
+  items: O2oMission[];
+}
+
+export interface O2oCheckinResult {
+  mission: O2oMission;
+  total_stamps: number;
+  message: string;
+}
+
 
 
 
