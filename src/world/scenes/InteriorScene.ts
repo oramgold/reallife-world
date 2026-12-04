@@ -7,6 +7,7 @@ import {
 import { TILE_INDEX, WORLD2D_FRAMES } from "../assets/worldAtlas2d";
 import type {
   ActivityModalTarget,
+  HomeActionKind,
   WorldCommand,
   WorldEventBridge,
 } from "../bridge/worldEvents";
@@ -34,6 +35,10 @@ import {
 } from "../engine/orthoMath";
 import { PlayerActor2D } from "../entities/Actor2D";
 import { ROOMS, type RoomDefinition, type RoomId } from "../maps/interiors";
+import {
+  HOME_LIGHTING_META,
+  type HomeLightingId,
+} from "../systems/homeLiving";
 import {
   LANTERN_COLORS,
   type LanternColorKey,
@@ -106,6 +111,135 @@ export class InteriorScene extends Phaser.Scene {
   private movingItemId: string | null = null;
   private homeLanternGlow?: Phaser.GameObjects.Arc;
   private homeLanternIcon?: Phaser.GameObjects.Text;
+  private floorLayer?: Phaser.Tilemaps.TilemapLayer;
+  private lightingOverlay?: Phaser.GameObjects.Rectangle;
+  private platedDishLabel?: Phaser.GameObjects.Text;
+  private homeActionGraphics?: Phaser.GameObjects.Graphics;
+  private homeActionText?: Phaser.GameObjects.Text;
+  private activeHomeAction: {
+    actionKind: HomeActionKind;
+    label: string;
+    metaKey?: string;
+    startedAtMs: number;
+    durationMs: number;
+    pulseAccumMs: number;
+    returnTile: { tx: number; ty: number };
+  } | null = null;
+
+  private applyHomeVisuals(): void {
+    if (this.room.id !== "interior_my_home") return;
+    const saved = this.registry.get("homeVisuals") as
+      | {
+          floorTintHex: string | null;
+          lightingId: HomeLightingId;
+          platedDish: { label: string; emoji: string } | null;
+        }
+      | undefined;
+
+    // 1. Floor/wall tone tint
+    if (this.floorLayer) {
+      if (saved?.floorTintHex) {
+        const hexNum = Number.parseInt(saved.floorTintHex.replace("#", ""), 16);
+        if (!Number.isNaN(hexNum)) {
+          this.floorLayer.setTint(hexNum);
+        }
+      } else {
+        this.floorLayer.setTint(0xffffff);
+      }
+    }
+
+    // 2. Indoor lighting overlay
+    if (this.lightingOverlay) {
+      const meta = HOME_LIGHTING_META[saved?.lightingId ?? "warm"];
+      this.lightingOverlay.setFillStyle(meta.overlayColor, meta.overlayAlpha);
+    }
+
+    // 3. Plated dish on My Home's dining table
+    this.platedDishLabel?.destroy();
+    this.platedDishLabel = undefined;
+    if (saved?.platedDish) {
+      const table = this.placedItems.find(
+        (i) => i.frameKey === "prop_dining_table"
+      );
+      const tx = table?.tx ?? 1;
+      const ty = table?.ty ?? 4;
+      const center = tileToWorldCenter(tx, ty);
+      this.platedDishLabel = this.add
+        .text(
+          center.x + 12,
+          center.y - 16,
+          `${saved.platedDish.emoji} ${saved.platedDish.label}`,
+          {
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            fontSize: "10px",
+            fontStyle: "bold",
+            color: "#3f2818",
+            backgroundColor: "#fff8e8f2",
+            padding: { x: 5, y: 2 },
+          }
+        )
+        .setOrigin(0.5, 1)
+        .setResolution(2)
+        .setDepth(center.y + 40);
+    }
+  }
+
+  private startHomeAction(
+    actionKind: HomeActionKind,
+    durationMs: number,
+    label: string,
+    metaKey?: string
+  ): void {
+    if (this.room.id !== "interior_my_home") return;
+    const returnTile = this.player.getTile();
+    this.player.clearPath();
+
+    if (actionKind === "rest") {
+      // Move onto the bed and lie down horizontally!
+      const bed = this.placedItems.find((i) => i.frameKey === "furn_bed");
+      const bx = bed ? bed.tx : 1;
+      const by = bed ? bed.ty : 1;
+      this.player.setTile(bx, by, "char_down");
+      this.player.sprite.setAngle(-90);
+    } else if (actionKind === "read") {
+      const shelf = this.placedItems.find((i) => i.frameKey === "furn_bookshelf");
+      const sx = shelf ? shelf.tx : 4;
+      const sy = shelf ? Math.min(this.room.height - 2, shelf.ty + 1) : 2;
+      this.player.setTile(sx, sy, "char_up");
+      this.player.sprite.setAngle(0);
+    } else if (actionKind === "cook") {
+      const stove = this.placedItems.find((i) => i.frameKey === "furn_stove");
+      const kx = stove ? stove.tx : 7;
+      const ky = stove ? Math.min(this.room.height - 2, stove.ty + 1) : 2;
+      this.player.setTile(kx, ky, "char_up");
+      this.player.sprite.setAngle(0);
+    }
+
+    this.player.playWorkPulse();
+    soundEngine.playClick();
+    this.activeHomeAction = {
+      actionKind,
+      label,
+      metaKey,
+      startedAtMs: Date.now(),
+      durationMs: Math.max(1000, durationMs),
+      pulseAccumMs: 0,
+      returnTile,
+    };
+  }
+
+  private cancelHomeAction(): void {
+    if (!this.activeHomeAction) return;
+    const wasResting = this.activeHomeAction.actionKind === "rest";
+    const back = this.activeHomeAction.returnTile;
+    this.activeHomeAction = null;
+    this.player.sprite.setAngle(0);
+    if (wasResting) {
+      this.player.setTile(back.tx, Math.min(this.room.height - 2, Math.max(2, back.ty)), "char_down");
+    }
+    this.homeActionGraphics?.clear();
+    this.homeActionText?.setVisible(false);
+  }
 
   private renderMyHomeLanternKeepsake(): void {
     this.homeLanternGlow?.destroy();
@@ -300,6 +434,7 @@ export class InteriorScene extends Phaser.Scene {
     if (tileset) {
       const layer = tilemap.createLayer(0, tileset, 0, 0);
       layer?.setScale(ATLAS_DISPLAY_SCALE).setDepth(LAYER_TILEMAP);
+      this.floorLayer = layer ?? undefined;
     }
 
     // Draw transparent door mat overlay on top of floor at exit tile
@@ -409,6 +544,29 @@ export class InteriorScene extends Phaser.Scene {
 
     this.renderMyHomeLanternKeepsake();
 
+    const cam = this.cameras.main;
+    this.lightingOverlay = this.add
+      .rectangle(cam.width / 2, cam.height / 2, cam.width * 2, cam.height * 2, 0xffffff, 0)
+      .setScrollFactor(0)
+      .setDepth(89000);
+
+    this.homeActionGraphics = this.add.graphics().setDepth(91500);
+    this.homeActionText = this.add
+      .text(0, 0, "", {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "11px",
+        fontStyle: "bold",
+        color: "#fffaf0",
+        backgroundColor: "#3f2818eb",
+        padding: { x: 7, y: 3 },
+      })
+      .setOrigin(0.5, 1)
+      .setResolution(2)
+      .setDepth(92500)
+      .setVisible(false);
+
+    this.applyHomeVisuals();
+
     this.hoverCursor = this.add
       .image(0, 0, WORLD_ATLAS_KEY, "ui_tile_cursor")
       .setOrigin(0.5, 0.5)
@@ -500,6 +658,7 @@ export class InteriorScene extends Phaser.Scene {
 
     this.input.on("pointerup", (pointer: Phaser.Input.Pointer) => {
       if (this.isTransitioning) return;
+      if (pointer.event && pointer.event.target !== this.game.canvas) return;
 
       const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       const goal = worldToTile(worldPoint.x, worldPoint.y);
@@ -576,9 +735,13 @@ export class InteriorScene extends Phaser.Scene {
         return;
       }
 
-      // Clicking interior facilities opens their corresponding modal
+      // Clicking interior facilities opens their corresponding modal (or starts My Home bed rest!)
       const clickedFacility = this.facilityByTile.get(key);
       if (clickedFacility && this.bridge) {
+        if (this.room.id === "interior_my_home" && clickedFacility === "furn_bed") {
+          this.startHomeAction("rest", 2600, "🛏️ 침대에서 휴식 중");
+          return;
+        }
         const activity = this.mapFacilityToActivity(clickedFacility);
         if (activity) {
           const center = tileToWorldCenter(goal.tx, goal.ty);
@@ -601,12 +764,22 @@ export class InteriorScene extends Phaser.Scene {
         this.isWalkable
       );
       if (path.length > 0) {
+        this.cancelHomeAction();
         this.player.setPath(path);
       }
     });
   }
 
   private mapFacilityToActivity(frameKey: string): ActivityModalTarget | null {
+    if (this.room.id === "interior_my_home") {
+      if (frameKey === "furn_bookshelf") return "home-study";
+      if (frameKey === "furn_stove") return "home-kitchen";
+      if (frameKey === "prop_dining_table") return "kitchen-dining";
+      return null;
+    }
+    if (this.room.id === "interior_neighbor_house") {
+      return null;
+    }
     if (frameKey === "furn_workbench") return "workshop";
     if (frameKey === "furn_stove") return "cook";
     if (frameKey === "prop_dining_table") return "kitchen-dining";
@@ -732,8 +905,23 @@ export class InteriorScene extends Phaser.Scene {
         lanternColor: cmd.lanternColor,
       });
       this.renderMyHomeLanternKeepsake();
+    } else if (cmd.type === "startHomeAction") {
+      this.startHomeAction(
+        cmd.actionKind,
+        cmd.durationMs,
+        cmd.label,
+        cmd.metaKey
+      );
+    } else if (cmd.type === "setHomeVisuals") {
+      this.registry.set("homeVisuals", {
+        floorTintHex: cmd.floorTintHex,
+        lightingId: cmd.lightingId,
+        platedDish: cmd.platedDish,
+      });
+      this.applyHomeVisuals();
     } else if (cmd.type === "triggerJump") {
       if (!this.isTransitioning && !this.decorateMode && !this.inputBlocked) {
+        this.cancelHomeAction();
         if (this.player.jump()) {
           soundEngine.playJump();
         }
@@ -754,6 +942,86 @@ export class InteriorScene extends Phaser.Scene {
       const center = tileToWorldCenter(cmd.placement.tx, cmd.placement.ty);
       this.sparkleEmitter.emitParticleAt(center.x, center.y - 10, 5);
       this.emitTelemetry(16.67);
+    }
+  }
+
+  private updateHomeAction(delta: number): void {
+    const g = this.homeActionGraphics;
+    const txt = this.homeActionText;
+    if (!g || !txt) return;
+
+    if (!this.activeHomeAction) {
+      g.clear();
+      txt.setVisible(false);
+      return;
+    }
+
+    const act = this.activeHomeAction;
+    const elapsedMs = Date.now() - act.startedAtMs;
+    act.pulseAccumMs += delta;
+
+    const progress = Math.min(1, elapsedMs / act.durationMs);
+    const remSec = Math.max(0, (act.durationMs - elapsedMs) / 1000).toFixed(1);
+    const p = this.player.getPosition();
+
+    if (act.pulseAccumMs >= 650) {
+      act.pulseAccumMs = 0;
+      if (act.actionKind !== "rest") {
+        this.player.playWorkPulse();
+      }
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 3);
+    }
+
+    g.clear();
+    const barW = 72;
+    const barH = 7;
+    const barX = p.x - barW / 2;
+    const barY = p.y - 68;
+    g.fillStyle(0x3f2818, 0.88);
+    g.fillRoundedRect(barX - 1, barY - 1, barW + 2, barH + 2, 4);
+    g.fillStyle(
+      act.actionKind === "rest"
+        ? 0x60a5fa
+        : act.actionKind === "read"
+          ? 0x34d399
+          : 0xf59e0b,
+      1
+    );
+    g.fillRoundedRect(barX, barY, Math.max(4, barW * progress), barH, 3);
+
+    const moodIcon =
+      act.actionKind === "rest"
+        ? "💤"
+        : act.actionKind === "read"
+          ? "📖"
+          : "🍳";
+    txt
+      .setText(`${moodIcon} ${act.label} (${remSec}s)`)
+      .setPosition(p.x, barY - 4)
+      .setVisible(true);
+
+    if (elapsedMs >= act.durationMs) {
+      const doneKind = act.actionKind;
+      const doneMeta = act.metaKey;
+      const back = act.returnTile;
+      this.activeHomeAction = null;
+      this.player.sprite.setAngle(0);
+      if (doneKind === "rest") {
+        this.player.setTile(
+          back.tx,
+          Math.min(this.room.height - 2, Math.max(2, back.ty)),
+          "char_down"
+        );
+      }
+      g.clear();
+      txt.setVisible(false);
+      const fp = this.player.getPosition();
+      this.sparkleEmitter.emitParticleAt(fp.x, fp.y - 18, 8);
+      this.bridge?.emitInteraction({
+        kind: "homeActionComplete",
+        actionKind: doneKind,
+        metaKey: doneMeta,
+      });
     }
   }
 
@@ -797,6 +1065,7 @@ export class InteriorScene extends Phaser.Scene {
       zoom: Number(this.logicalZoom.toFixed(2)),
       cameraFollow: false,
       hoveredLabel: this.hoveredLabel,
+      activeFieldActionLabel: this.activeHomeAction?.label ?? null,
     });
   }
 
@@ -812,19 +1081,25 @@ export class InteriorScene extends Phaser.Scene {
         this.spaceKey &&
         Phaser.Input.Keyboard.JustDown(this.spaceKey)
       ) {
+        this.cancelHomeAction();
         if (this.player.jump()) {
           soundEngine.playJump();
         }
       }
 
       const dir = this.readKeyboardDir();
+      if (dir.dx !== 0 || dir.dy !== 0) {
+        this.cancelHomeAction();
+      }
       this.player.update(delta, dir, this.isWalkable, () => {
         const p = this.player.getPosition();
         this.sparkleEmitter.emitParticleAt(p.x, p.y - 2, 3);
         soundEngine.playLand();
       });
 
-      if (this.exitCooldownMs <= 0) {
+      this.updateHomeAction(delta);
+
+      if (this.exitCooldownMs <= 0 && !this.activeHomeAction) {
         const cur = this.player.getTile();
         if (cur.tx === this.room.door.tx && cur.ty === this.room.door.ty) {
           this.exitToOutdoor();
