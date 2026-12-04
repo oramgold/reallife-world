@@ -1019,6 +1019,153 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /v1/wardrobe:
+    get:
+      operationId: getWardrobe
+      summary: View owned clothing, equipped slots and claimed codex titles
+      responses:
+        "200":
+          description: Current state or original command result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WardrobeState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/wardrobe/purchase:
+    post:
+      operationId: purchaseWardrobeItem
+      summary: Burn COIN and equip the purchased item
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PurchaseWardrobeRequest" }
+      responses:
+        "200":
+          description: Current state or original command result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WardrobeState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: not_found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: already_owned or request_payload_conflict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: insufficient_balance or invalid_request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /v1/wardrobe/equip:
+    post:
+      operationId: equipWardrobe
+      summary: Update the supplied slots and keep omitted slots
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EquipWardrobeRequest" }
+      responses:
+        "200":
+          description: Current state or original command result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WardrobeState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: request_payload_conflict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: item_not_owned, title_not_unlocked or invalid_request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /v1/bulletin:
+    get:
+      operationId: getBulletin
+      summary: Read the latest 20 town posts and current KST week progress
+      responses:
+        "200":
+          description: Current state or original command result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulletinPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: not_found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/bulletin/posts:
+    post:
+      operationId: postBulletin
+      summary: Publish a town post without a currency reward
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateBulletinPost" }
+      responses:
+        "201":
+          description: Created post or original replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulletinPost" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: request_payload_conflict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: invalid_bulletin_message or invalid_request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /v1/bulletin/festival/cheer:
+    post:
+      operationId: cheerFestival
+      summary: Cheer once per KST day for 5 community XP
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "200":
+          description: Current state or original command result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FestivalCheerResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: not_found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: already_cheered_today or request_payload_conflict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1660,3 +1807,75 @@ components:
         is_favorite: { type: boolean }
         reaction: { type: string }
         reward_xp: { type: integer, enum: [5, 10] }
+    WardrobeItem:
+      type: object
+      required: [key, slot, name, price_coins, tint_hex, badge_emoji, unlocked]
+      properties:
+        key: { type: string }
+        slot: { type: string, enum: [outfit, hat] }
+        name: { type: string }
+        price_coins: { type: integer, minimum: 0 }
+        tint_hex: { type: [string, "null"] }
+        badge_emoji: { type: string }
+        unlocked: { type: boolean }
+    WardrobeEquipped:
+      type: object
+      required: [outfit_key, hat_key, title_badge]
+      properties:
+        outfit_key: { type: string }
+        hat_key: { type: [string, "null"] }
+        title_badge: { type: [string, "null"] }
+    WardrobeState:
+      type: object
+      required: [equipped, unlocked_keys, items, available_titles]
+      properties:
+        equipped: { $ref: "#/components/schemas/WardrobeEquipped" }
+        unlocked_keys: { type: array, items: { type: string } }
+        items: { type: array, items: { $ref: "#/components/schemas/WardrobeItem" } }
+        available_titles: { type: array, items: { type: string } }
+    PurchaseWardrobeRequest:
+      type: object
+      additionalProperties: false
+      required: [item_key]
+      properties:
+        item_key: { type: string }
+    EquipWardrobeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        outfit_key: { type: string }
+        hat_key: { type: [string, "null"] }
+        title_badge: { type: [string, "null"] }
+    CreateBulletinPost:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message: { type: string, description: "Between 1 and 160 Unicode characters after trimming surrounding whitespace." }
+    BulletinPost:
+      type: object
+      required: [id, author_character_id, author_name, message, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        author_character_id: { type: string, format: uuid }
+        author_name: { type: string }
+        message: { type: string, minLength: 1, maxLength: 160 }
+        created_at: { type: string, format: date-time }
+    BulletinPage:
+      type: object
+      required: [season_title, season_subtitle, festival_goal, festival_progress, cheered_today, posts]
+      properties:
+        season_title: { type: string }
+        season_subtitle: { type: string }
+        festival_goal: { type: integer, minimum: 1 }
+        festival_progress: { type: integer, minimum: 0 }
+        cheered_today: { type: boolean }
+        posts: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/BulletinPost" } }
+    FestivalCheerResult:
+      type: object
+      required: [festival_goal, festival_progress, cheered_today, reward_xp]
+      properties:
+        festival_goal: { type: integer, minimum: 1 }
+        festival_progress: { type: integer, minimum: 0 }
+        cheered_today: { type: boolean, enum: [true] }
+        reward_xp: { type: integer, enum: [5] }

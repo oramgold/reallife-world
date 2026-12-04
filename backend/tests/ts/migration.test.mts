@@ -41,6 +41,11 @@ it("backfills legacy SIM_COIN exactly once and enrolls existing users without ch
         WHERE c.owner_id=$1`, [id]);
       await apply("0009_collections_codex.sql");
       await apply("0010_npc_affinity.sql");
+      await apply("0011_wardrobe_and_bulletin.sql");
+      const wardrobe = await db.query("SELECT world.wardrobe_state(c) AS state FROM world.characters c WHERE owner_id=$1", [id]);
+      expect(wardrobe.rows[0].state).toMatchObject({
+        unlocked_keys: ["outfit.default"], equipped: { outfit_key: "outfit.default", hat_key: null, title_badge: null },
+      });
       const legacyFind = await db.query(`SELECT e.quantity::int, e.first_at
         FROM world.characters c CROSS JOIN LATERAL world.codex_entries(c) e
         WHERE c.owner_id=$1 AND e.asset='ITEM_SOFA'`, [id]);

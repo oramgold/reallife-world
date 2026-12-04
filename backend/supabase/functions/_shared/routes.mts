@@ -90,6 +90,24 @@ const NpcGiftRequest = z.strictObject({ asset: z.string(), quantity: z.union([z.
 
 const NpcGiftResult = z.strictObject({ npc: NpcSummary, affinity_gained: z.union([z.literal(10), z.literal(25)]), is_favorite: z.boolean(), reaction: z.string(), reward_xp: z.union([z.literal(5), z.literal(10)]) });
 
+const WardrobeEquipped = z.strictObject({ outfit_key: z.string(), hat_key: z.string().nullable(), title_badge: z.string().nullable() });
+
+const WardrobeItem = z.strictObject({ key: z.string(), slot: z.union([z.literal("outfit"), z.literal("hat")]), name: z.string(), price_coins: z.int().min(0), tint_hex: z.string().nullable(), badge_emoji: z.string(), unlocked: z.boolean() });
+
+const WardrobeState = z.strictObject({ equipped: WardrobeEquipped, unlocked_keys: z.array(z.string()), items: z.array(WardrobeItem), available_titles: z.array(z.string()) });
+
+const PurchaseWardrobeRequest = z.strictObject({ item_key: z.string() });
+
+const EquipWardrobeRequest = z.strictObject({ outfit_key: z.string().optional(), hat_key: z.string().nullable().optional(), title_badge: z.string().nullable().optional() });
+
+const BulletinPost = z.strictObject({ id: z.guid(), author_character_id: z.guid(), author_name: z.string(), message: boundedText(1, 160), created_at: z.iso.datetime({ offset: true }) });
+
+const BulletinPage = z.strictObject({ season_title: z.string(), season_subtitle: z.string(), festival_goal: z.int().min(1), festival_progress: z.int().min(0), cheered_today: z.boolean(), posts: z.array(BulletinPost) });
+
+const CreateBulletinPost = z.strictObject({ message: z.string() });
+
+const FestivalCheerResult = z.strictObject({ festival_goal: z.int().min(1), festival_progress: z.int().min(0), cheered_today: z.union([z.literal(true)]), reward_xp: z.union([z.literal(5)]) });
+
 export const routes = [
   { op: "getWallet", path: "/v1/wallet", method: "GET", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Wallet, first: 200, replay: 200 },
@@ -175,6 +193,18 @@ export const routes = [
     query: z.strictObject({  }), body: z.strictObject({  }), response: NpcTalkResult, first: 200, replay: 200 },
   { op: "giftToNpc", path: "/v1/npcs/{npcId}/gift", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: NpcGiftRequest, response: NpcGiftResult, first: 200, replay: 200 },
+  { op: "getWardrobe", path: "/v1/wardrobe", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: WardrobeState, first: 200, replay: 200 },
+  { op: "purchaseWardrobeItem", path: "/v1/wardrobe/purchase", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: PurchaseWardrobeRequest, response: WardrobeState, first: 200, replay: 200 },
+  { op: "equipWardrobe", path: "/v1/wardrobe/equip", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: EquipWardrobeRequest, response: WardrobeState, first: 200, replay: 200 },
+  { op: "getBulletin", path: "/v1/bulletin", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: BulletinPage, first: 200, replay: 200 },
+  { op: "postBulletin", path: "/v1/bulletin/posts", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: CreateBulletinPost, response: BulletinPost, first: 201, replay: 201 },
+  { op: "cheerFestival", path: "/v1/bulletin/festival/cheer", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: FestivalCheerResult, first: 200, replay: 200 },
 ] as const satisfies ReadonlyArray<{
   op: keyof operations; path: string; method: string; auth: "serviceKey" | "partnerSignature" | "bearerAuth"; query: z.ZodType; body: z.ZodType;
   response: z.ZodType; first: number; replay: number;
