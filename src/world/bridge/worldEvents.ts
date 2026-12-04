@@ -1,6 +1,7 @@
 import type { RoomId } from "../maps/interiors";
 import type { OutdoorZoneId } from "../maps/villageMap";
 import type { TimeOfDay, WeatherKind } from "../systems/atmosphere";
+import type { FirstTenState } from "../systems/firstTenMin";
 import type {
   LanternColorKey,
   LanternStoryStep,
@@ -89,6 +90,10 @@ export type WorldInteractionEvent =
       kind: "roomEntered";
       roomId: RoomId;
       spaceId: string | null;
+    }
+  | {
+      kind: "firstTenObjectTap";
+      target: "choose_feast" | "choose_lantern" | "advance";
     };
 
 export type WorldCommand =
@@ -133,6 +138,11 @@ export type WorldCommand =
       type: "setLanternStoryState";
       step: LanternStoryStep;
       lanternColor: LanternColorKey | null;
+    }
+  | {
+      type: "setFirstTenState";
+      state: FirstTenState;
+      todayKst: string;
     }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }

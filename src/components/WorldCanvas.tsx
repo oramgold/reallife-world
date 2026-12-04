@@ -51,6 +51,16 @@ import {
   type WeatherKind,
 } from "@/world/systems/atmosphere";
 import {
+  advanceFirstTenState,
+  getEffectiveKstDay,
+  INITIAL_FIRST_TEN,
+  loadFirstTenState,
+  saveFirstTenState,
+  type FirstTenBranch,
+  type FirstTenState,
+} from "@/world/systems/firstTenMin";
+import {
+  INITIAL_LANTERN_STORY,
   loadLanternStory,
   saveLanternStory,
   type LanternStoryState,
@@ -61,6 +71,7 @@ import { AuthLoginModal } from "./AuthLoginModal";
 import { BulletinModal } from "./BulletinModal";
 import { CodexModal } from "./CodexModal";
 import { CouponModal } from "./CouponModal";
+import { FirstTenGuideBar } from "./FirstTenGuideBar";
 import { FleaMarketModal } from "./FleaMarketModal";
 import { GatherWoodModal } from "./GatherWoodModal";
 import { KitchenDiningModal } from "./KitchenDiningModal";
@@ -181,13 +192,21 @@ export function WorldCanvas() {
     resolveRealtimeTimeOfDay()
   );
   const [weather, setWeather] = useState<WeatherKind>("clear");
-  const [soundMuted, setSoundMuted] = useState<boolean>(() =>
-    soundEngine.isMuted()
+  const [soundMuted, setSoundMuted] = useState<boolean>(false);
+  const [bgmOff, setBgmOff] = useState<boolean>(false);
+  const [lanternStory, setLanternStory] = useState<LanternStoryState>(
+    INITIAL_LANTERN_STORY
   );
-  const [bgmOff, setBgmOff] = useState<boolean>(() => soundEngine.isBgmOff());
-  const [lanternStory, setLanternStory] = useState<LanternStoryState>(() =>
-    loadLanternStory()
-  );
+  const [firstTen, setFirstTen] = useState<FirstTenState>(INITIAL_FIRST_TEN);
+  const [todayKst, setTodayKst] = useState<string>("");
+
+  useEffect(() => {
+    setSoundMuted(soundEngine.isMuted());
+    setBgmOff(soundEngine.isBgmOff());
+    setLanternStory(loadLanternStory());
+    setFirstTen(loadFirstTenState());
+    setTodayKst(getEffectiveKstDay());
+  }, []);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
   const [gatherings, setGatherings] = useState<Gathering[]>([]);
@@ -244,6 +263,15 @@ export function WorldCanvas() {
       lanternColor: lanternStory.lanternColor,
     });
   }, [lanternStory.step, lanternStory.lanternColor, telemetry.locationId]);
+
+  useEffect(() => {
+    if (!todayKst) return;
+    bridgeRef.current?.sendCommand({
+      type: "setFirstTenState",
+      state: firstTen,
+      todayKst,
+    });
+  }, [firstTen, todayKst, telemetry.locationId, telemetry.zoneId]);
 
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
@@ -566,6 +594,65 @@ export function WorldCanvas() {
     fieldActionHandlerRef.current = handleFieldActionComplete;
   }, [handleFieldActionComplete]);
 
+  const handleChooseFirstTenBranch = useCallback(
+    (branch: FirstTenBranch) => {
+      soundEngine.playClick();
+      const next: FirstTenState = {
+        branch,
+        step: "clue_1",
+        dismissed: false,
+        day1CompletedKstDay: null,
+        day2CompletedKstDay: null,
+      };
+      setFirstTen(next);
+      saveFirstTenState(next);
+      triggerCelebration(
+        branch === "feast"
+          ? "🍲 소라의 첫 잔치상 시작! 강변 시장에서 허브 쪽지를 찾아봐요."
+          : "🏮 도윤의 첫 등불길 시작! 해변 산책로에서 조개 반사경을 찾아봐요."
+      );
+    },
+    [triggerCelebration]
+  );
+
+  const handleAdvanceFirstTen = useCallback(() => {
+    soundEngine.playClick();
+    const day = todayKst || getEffectiveKstDay();
+    setFirstTen((prev) => {
+      const { next, toast } = advanceFirstTenState(prev, day);
+      if (next !== prev) {
+        saveFirstTenState(next);
+        if (toast) {
+          window.setTimeout(() => triggerCelebration(toast), 0);
+        }
+      }
+      return next;
+    });
+  }, [todayKst, triggerCelebration]);
+
+  const firstTenTapHandlerRef = useRef(
+    (target: "choose_feast" | "choose_lantern" | "advance") => {
+      if (target === "choose_feast") {
+        handleChooseFirstTenBranch("feast");
+      } else if (target === "choose_lantern") {
+        handleChooseFirstTenBranch("lantern_path");
+      } else {
+        handleAdvanceFirstTen();
+      }
+    }
+  );
+  useEffect(() => {
+    firstTenTapHandlerRef.current = (target) => {
+      if (target === "choose_feast") {
+        handleChooseFirstTenBranch("feast");
+      } else if (target === "choose_lantern") {
+        handleChooseFirstTenBranch("lantern_path");
+      } else {
+        handleAdvanceFirstTen();
+      }
+    };
+  }, [handleAdvanceFirstTen, handleChooseFirstTenBranch]);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -589,6 +676,8 @@ export function WorldCanvas() {
         setActiveModal(event.activity);
       } else if (event.kind === "fieldActionComplete") {
         void fieldActionHandlerRef.current(event.actionKind);
+      } else if (event.kind === "firstTenObjectTap") {
+        firstTenTapHandlerRef.current(event.target);
       } else if (event.kind === "roomEntered") {
         void (async () => {
           try {
@@ -1192,6 +1281,41 @@ export function WorldCanvas() {
               })}
           </div>
         </div>
+      )}
+
+      {/* First-10-Min Diegetic Guide Bar (non-blocking, skippable/resumable) */}
+      {!isInterior && activeModal === null && todayKst && (
+        <FirstTenGuideBar
+          state={firstTen}
+          todayKst={todayKst}
+          currentZoneId={telemetry.zoneId ?? "haedeun-town-2d"}
+          onChooseBranch={handleChooseFirstTenBranch}
+          onGoToZone={(zoneId) => {
+            soundEngine.playClick();
+            bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
+          }}
+          onAdvance={handleAdvanceFirstTen}
+          onDismiss={() => {
+            soundEngine.playClick();
+            setFirstTen((prev) => {
+              const next = { ...prev, dismissed: true };
+              saveFirstTenState(next);
+              return next;
+            });
+          }}
+          onResume={() => {
+            soundEngine.playClick();
+            setFirstTen((prev) => {
+              const next = { ...prev, dismissed: false };
+              saveFirstTenState(next);
+              return next;
+            });
+          }}
+          onOpenLanternStory={() => {
+            soundEngine.playClick();
+            setActiveModal("lantern-story");
+          }}
+        />
       )}
 
       {/* Bottom-Left: Minimal Controls Guide */}
