@@ -1,26 +1,47 @@
-import type { WeatherKind } from "./atmosphere";
+import type { TimeOfDay, WeatherKind } from "./atmosphere";
 
 const STORAGE_KEY_MUTED = "reallife_world_sound_muted";
+const STORAGE_KEY_BGM_OFF = "reallife_world_bgm_off";
+
+// Warm cozy pentatonic chord progression (C major 9 -> A minor 7 -> F major 7 -> G6)
+const DAY_BGM_MELODY_HZ = [
+  523.25, 659.25, 783.99, 987.77, 783.99, 659.25, // Cmaj7
+  440.0, 523.25, 659.25, 783.99, 659.25, 523.25, // Am7
+  349.23, 440.0, 523.25, 659.25, 523.25, 440.0, // Fmaj7
+  392.0, 493.88, 587.33, 783.99, 587.33, 493.88, // G6
+];
+
+const NIGHT_BGM_MELODY_HZ = [
+  261.63, 329.63, 392.0, 493.88, 392.0, 329.63,
+  220.0, 261.63, 329.63, 392.0, 329.63, 261.63,
+  174.61, 220.0, 261.63, 329.63, 261.63, 220.0,
+  196.0, 246.94, 293.66, 392.0, 293.66, 246.94,
+];
 
 /**
- * Lightweight zero-dependency Web Audio synthesizer for cozy village SFX & weather ambience.
- * Automatically unlocks AudioContext on the first user gesture (pointerdown / keydown)
- * and awaits resume() before scheduling tones so short SFX never get swallowed.
+ * Lightweight zero-dependency Web Audio synthesizer for cozy village SFX,
+ * gentle lo-fi/music-box BGM loop, and weather ambience.
  */
 class CozySoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private bgmOff = false;
   private currentWeather: WeatherKind = "clear";
+  private currentTimeOfDay: TimeOfDay = "afternoon";
   private ambienceGain: GainNode | null = null;
   private ambienceSource: AudioBufferSourceNode | null = null;
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
   private unlockBound = false;
 
   constructor() {
     if (typeof window !== "undefined") {
       try {
         this.muted = window.localStorage.getItem(STORAGE_KEY_MUTED) === "1";
+        this.bgmOff = window.localStorage.getItem(STORAGE_KEY_BGM_OFF) === "1";
       } catch {
         this.muted = false;
+        this.bgmOff = false;
       }
       this.bindAutoUnlock();
     }
@@ -34,12 +55,18 @@ class CozySoundEngine {
       if (this.muted) return;
       const ctx = this.getOrCreateContext();
       if (!ctx) return;
+      const onRunning = () => {
+        if (this.currentWeather !== "clear" && !this.ambienceSource) {
+          this.startAmbience(ctx, this.currentWeather);
+        }
+        if (!this.bgmOff) {
+          this.startBgmLoop();
+        }
+      };
       if (ctx.state === "suspended") {
-        void ctx.resume().then(() => {
-          if (this.currentWeather !== "clear" && !this.ambienceSource) {
-            this.startAmbience(ctx, this.currentWeather);
-          }
-        });
+        void ctx.resume().then(onRunning);
+      } else if (ctx.state === "running") {
+        onRunning();
       }
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
@@ -53,6 +80,10 @@ class CozySoundEngine {
     return this.muted;
   }
 
+  isBgmOff(): boolean {
+    return this.bgmOff;
+  }
+
   setMuted(next: boolean): void {
     this.muted = next;
     if (typeof window !== "undefined") {
@@ -64,6 +95,7 @@ class CozySoundEngine {
     }
     if (next) {
       this.stopAmbience();
+      this.stopBgmLoop();
     } else {
       const ctx = this.getOrCreateContext();
       if (ctx) {
@@ -71,9 +103,34 @@ class CozySoundEngine {
           if (this.currentWeather !== "clear") {
             this.startAmbience(ctx, this.currentWeather);
           }
+          if (!this.bgmOff) {
+            this.startBgmLoop();
+          }
         });
       }
     }
+  }
+
+  setBgmOff(next: boolean): void {
+    this.bgmOff = next;
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(STORAGE_KEY_BGM_OFF, next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+    }
+    if (next) {
+      this.stopBgmLoop();
+    } else if (!this.muted) {
+      this.withReadyContext(() => {
+        this.startBgmLoop();
+      });
+    }
+  }
+
+  setTimeOfDay(timeOfDay: TimeOfDay): void {
+    this.currentTimeOfDay = timeOfDay;
   }
 
   private getOrCreateContext(): AudioContext | null {
@@ -103,6 +160,51 @@ class CozySoundEngine {
           }
         })
         .catch(() => undefined);
+    }
+  }
+
+  private startBgmLoop(): void {
+    if (typeof window === "undefined" || this.bgmTimer !== null || this.muted || this.bgmOff) {
+      return;
+    }
+    const tick = () => {
+      if (this.muted || this.bgmOff) {
+        this.stopBgmLoop();
+        return;
+      }
+      const ctx = this.ctx;
+      if (ctx && ctx.state === "running") {
+        const isNight = this.currentTimeOfDay === "night";
+        const notes = isNight ? NIGHT_BGM_MELODY_HZ : DAY_BGM_MELODY_HZ;
+        const freq = notes[this.bgmStep % notes.length];
+        this.bgmStep++;
+
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = isNight ? "sine" : "triangle";
+        osc.frequency.setValueAtTime(freq, now);
+
+        const vol = isNight ? 0.032 : 0.036;
+        const dur = isNight ? 0.72 : 0.52;
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      }
+    };
+
+    this.bgmTimer = window.setInterval(tick, 560);
+  }
+
+  private stopBgmLoop(): void {
+    if (this.bgmTimer !== null && typeof window !== "undefined") {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
     }
   }
 
@@ -205,7 +307,7 @@ class CozySoundEngine {
       filter.frequency.value = weather === "rain" ? 1100 : 480;
 
       const gain = ctx.createGain();
-      gain.gain.value = weather === "rain" ? 0.11 : 0.065;
+      gain.gain.value = weather === "rain" ? 0.1 : 0.055;
 
       source.connect(filter);
       filter.connect(gain);

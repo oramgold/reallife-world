@@ -88,6 +88,11 @@ const HAEDEUN_NPCS: VillageNpcConfig[] = [
     ty: 6,
     facing: "char_down",
     tint: 0xfce4c4,
+    chatterLines: [
+      "오늘 나무결이 참 곱네~",
+      "공방 대패 소리가 제일 좋아",
+      "원목 식탁 하나 깎아볼까?",
+    ],
   },
   {
     key: "npc.sora",
@@ -97,6 +102,11 @@ const HAEDEUN_NPCS: VillageNpcConfig[] = [
     ty: 6,
     facing: "char_down",
     tint: 0xffdfe6,
+    chatterLines: [
+      "방금 구운 빵 냄새 좋다~ 🥐",
+      "따뜻한 라떼 한 잔 어때요?",
+      "비 오는 날엔 버섯 수프지!",
+    ],
   },
   {
     key: "npc.minjae",
@@ -106,6 +116,11 @@ const HAEDEUN_NPCS: VillageNpcConfig[] = [
     ty: 12,
     facing: "char_up",
     tint: 0xffe5d4,
+    chatterLines: [
+      "지글지글~ 패티 굽는 중! 🍔",
+      "공동 식탁에서 같이 먹어야 꿀맛!",
+      "오늘 낚시터 생선이 싱싱하대",
+    ],
   },
   {
     key: "npc.haneul",
@@ -115,8 +130,29 @@ const HAEDEUN_NPCS: VillageNpcConfig[] = [
     ty: 12,
     facing: "char_up",
     tint: 0xdcf5ff,
+    chatterLines: [
+      "해변 바람이 참 시원해~ 🌊",
+      "주말 마켓 축제 기대된다!",
+      "Space로 깡총 뛰어보세요!",
+    ],
   },
 ];
+
+interface FireflyDot {
+  dot: Phaser.GameObjects.Arc;
+  baseX: number;
+  baseY: number;
+  phase: number;
+  speed: number;
+  radius: number;
+}
+
+interface NearbyInteractable {
+  label: string;
+  x: number;
+  y: number;
+  trigger: () => void;
+}
 
 export class WorldScene extends Phaser.Scene {
   private mapDef: OutdoorMap2D = HAEDEUN_VILLAGE_2D;
@@ -139,6 +175,9 @@ export class WorldScene extends Phaser.Scene {
   private weatherEmitter?: Phaser.GameObjects.Particles.ParticleEmitter;
   private atmosphereOverlay?: Phaser.GameObjects.Rectangle;
   private lampGlows: Phaser.GameObjects.Arc[] = [];
+  private fireflies: FireflyDot[] = [];
+  private interactPrompt?: Phaser.GameObjects.Text;
+  private nearbyInteract: NearbyInteractable | null = null;
   private currentTimeOfDay: TimeOfDay = resolveRealtimeTimeOfDay();
   private currentWeather: WeatherKind = "clear";
   private weatherEmitAccumMs = 0;
@@ -151,6 +190,7 @@ export class WorldScene extends Phaser.Scene {
     D: Phaser.Input.Keyboard.Key;
   };
   private spaceKey?: Phaser.Input.Keyboard.Key;
+  private eKey?: Phaser.Input.Keyboard.Key;
   private inputBlocked = false;
 
   private bridge?: WorldEventBridge;
@@ -459,6 +499,42 @@ export class WorldScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(90000);
 
+    // Cozy nighttime fireflies (8 warm glowing dots, BlendModes.ADD, 0 texture swaps)
+    this.fireflies = [];
+    const worldW = this.mapDef.width * TILE_SIZE;
+    const worldH = this.mapDef.height * TILE_SIZE;
+    for (let i = 0; i < 8; i++) {
+      const bx = 96 + Math.random() * Math.max(120, worldW - 192);
+      const by = 96 + Math.random() * Math.max(120, worldH - 192);
+      const dot = this.add
+        .circle(bx, by, 3, 0xffe882, 0)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(90500);
+      this.fireflies.push({
+        dot,
+        baseX: bx,
+        baseY: by,
+        phase: Math.random() * Math.PI * 2,
+        speed: 1.2 + Math.random() * 1.1,
+        radius: 16 + Math.random() * 20,
+      });
+    }
+
+    // Floating [E] proximity interaction prompt
+    this.interactPrompt = this.add
+      .text(0, 0, "", {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "11px",
+        fontStyle: "bold",
+        color: "#fffaf0",
+        backgroundColor: "#3f2818e8",
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(0.5, 1)
+      .setResolution(2)
+      .setDepth(92000)
+      .setVisible(false);
+
     const savedAtmo = this.registry.get("atmosphere") as
       | { timeOfDay: TimeOfDay; weather: WeatherKind }
       | undefined;
@@ -469,6 +545,31 @@ export class WorldScene extends Phaser.Scene {
     this.applyAtmosphereVisuals();
   }
 
+  private spawnFloatingText(text: string, color = "#ffe58f"): void {
+    const p = this.player.getPosition();
+    const label = this.add
+      .text(p.x, p.y - 64, text, {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "12px",
+        fontStyle: "bold",
+        color,
+        stroke: "#3f2818",
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1)
+      .setResolution(2)
+      .setDepth(95000);
+
+    this.tweens.add({
+      targets: label,
+      y: p.y - 108,
+      alpha: 0,
+      duration: 1350,
+      ease: "Cubic.easeOut",
+      onComplete: () => label.destroy(),
+    });
+  }
+
   private applyAtmosphereVisuals(): void {
     const vis = getAtmosphereVisuals(this.currentTimeOfDay, this.currentWeather);
     if (this.atmosphereOverlay) {
@@ -476,6 +577,11 @@ export class WorldScene extends Phaser.Scene {
     }
     for (const halo of this.lampGlows) {
       halo.setAlpha(vis.lampAlpha * 0.32);
+    }
+    const showFireflies =
+      this.currentTimeOfDay === "night" || this.currentTimeOfDay === "sunset";
+    for (const ff of this.fireflies) {
+      ff.dot.setVisible(showFireflies);
     }
     if (this.weatherEmitter) {
       if (vis.ambientKind === "rain") {
@@ -527,6 +633,10 @@ export class WorldScene extends Phaser.Scene {
       };
       this.spaceKey = this.input.keyboard.addKey(
         Phaser.Input.Keyboard.KeyCodes.SPACE,
+        false
+      );
+      this.eKey = this.input.keyboard.addKey(
+        Phaser.Input.Keyboard.KeyCodes.E,
         false
       );
     }
@@ -795,6 +905,8 @@ export class WorldScene extends Phaser.Scene {
       };
       this.registry.set("appearance", appearance);
       this.player.setAppearance(appearance);
+    } else if (cmd.type === "showFloatingText") {
+      this.spawnFloatingText(cmd.text, cmd.color);
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
@@ -811,6 +923,99 @@ export class WorldScene extends Phaser.Scene {
         cmd.visitTarget
       );
     }
+  }
+
+  private findNearbyInteractable(): NearbyInteractable | null {
+    const p = this.player.getPosition();
+    let best: NearbyInteractable | null = null;
+    let bestDist = 76;
+
+    // 1. Nearby Village NPCs
+    for (const npc of this.npcs) {
+      const pos = npc.getPosition();
+      const d = Math.hypot(pos.x - p.x, pos.y - p.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = {
+          label: `[E] ${npc.name}과 대화하기`,
+          x: pos.x,
+          y: pos.y - 74,
+          trigger: () => {
+            if (!this.bridge) return;
+            soundEngine.playClick();
+            this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 24, 5);
+            this.bridge.emitInteraction({
+              kind: "activity",
+              activity: "npc",
+              npcKey: npc.key,
+              label: npc.name,
+            });
+          },
+        };
+      }
+    }
+
+    // 2. Nearby Companion Pet
+    const dogPos = this.dog.getPosition();
+    const dogDist = Math.hypot(dogPos.x - p.x, dogPos.y - p.y);
+    if (dogDist < Math.min(bestDist, 64)) {
+      bestDist = dogDist;
+      const isCat = this.dog.getSpecies() === "cat";
+      best = {
+        label: this.isPetAdopted()
+          ? isCat
+            ? "[E] 반려묘 돌보기"
+            : "[E] 반려견 돌보기"
+          : "[E] 반려동물 입양하기",
+        x: dogPos.x,
+        y: dogPos.y - 38,
+        trigger: () => {
+          if (!this.bridge) return;
+          soundEngine.playClick();
+          this.sparkleEmitter.emitParticleAt(dogPos.x, dogPos.y - 12, 6);
+          this.bridge.emitInteraction({
+            kind: "activity",
+            activity: "pet",
+            label: "반려동물 돌보기",
+          });
+        },
+      };
+    }
+
+    // 3. Nearby Activity Props (farm, pier, stall, workshop, board, forest, beach)
+    const curTile = this.player.getTile();
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const obj = this.interactiveByTile.get(
+          this.tileKey(curTile.tx + dx, curTile.ty + dy)
+        );
+        if (obj?.activity) {
+          const center = tileToWorldCenter(curTile.tx + dx, curTile.ty + dy);
+          const d = Math.hypot(center.x - p.x, center.y - p.y);
+          if (d < bestDist) {
+            bestDist = d;
+            const shortName = (obj.label ?? obj.activity).split("(")[0].trim();
+            best = {
+              label: `[E] ${shortName}`,
+              x: center.x,
+              y: center.y - 34,
+              trigger: () => {
+                if (!this.bridge) return;
+                soundEngine.playClick();
+                this.sparkleEmitter.emitParticleAt(center.x, center.y - 6, 4);
+                this.bridge.emitInteraction({
+                  kind: "activity",
+                  activity: obj.activity as ActivityModalTarget,
+                  label: obj.label,
+                });
+              },
+            };
+          }
+        }
+      }
+    }
+
+    return best;
   }
 
   private readKeyboardDir(): { dx: number; dy: number } {
@@ -867,15 +1072,15 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
-  update(_time: number, delta: number): void {
+  update(time: number, delta: number): void {
     if (this.doorCooldownMs > 0) {
       this.doorCooldownMs = Math.max(0, this.doorCooldownMs - delta);
     }
 
     if (!this.isTransitioning) {
+      const canKeyAct = !this.inputBlocked && !this.isDomInputFocused();
       if (
-        !this.inputBlocked &&
-        !this.isDomInputFocused() &&
+        canKeyAct &&
         this.spaceKey &&
         Phaser.Input.Keyboard.JustDown(this.spaceKey)
       ) {
@@ -890,14 +1095,48 @@ export class WorldScene extends Phaser.Scene {
         this.sparkleEmitter.emitParticleAt(p.x, p.y - 2, 3);
         soundEngine.playLand();
       });
-      this.dog.update(delta, this.isWalkable, this.player.getPosition());
+
+      const playerPos = this.player.getPosition();
+      this.dog.update(delta, this.isWalkable, playerPos);
       for (let i = 0; i < this.npcs.length; i++) {
-        this.npcs[i].update(delta);
+        this.npcs[i].update(delta, this.isWalkable, playerPos);
+      }
+
+      // Proximity [E] prompt
+      this.nearbyInteract = this.inputBlocked
+        ? null
+        : this.findNearbyInteractable();
+      if (this.interactPrompt) {
+        if (this.nearbyInteract) {
+          const floatOffset = Math.sin(time * 0.005) * 2.5;
+          this.interactPrompt
+            .setText(this.nearbyInteract.label)
+            .setPosition(
+              this.nearbyInteract.x,
+              this.nearbyInteract.y + floatOffset
+            )
+            .setVisible(true);
+        } else {
+          this.interactPrompt.setVisible(false);
+        }
+      }
+
+      if (
+        canKeyAct &&
+        this.nearbyInteract &&
+        this.eKey &&
+        Phaser.Input.Keyboard.JustDown(this.eKey)
+      ) {
+        this.nearbyInteract.trigger();
       }
 
       if (this.targetCursor.visible) {
-        const p = this.player.getPosition();
-        if (Math.hypot(p.x - this.targetCursor.x, p.y - this.targetCursor.y) < 10) {
+        if (
+          Math.hypot(
+            playerPos.x - this.targetCursor.x,
+            playerPos.y - this.targetCursor.y
+          ) < 10
+        ) {
           this.targetCursor.setVisible(false);
         }
       }
@@ -912,12 +1151,32 @@ export class WorldScene extends Phaser.Scene {
         } else {
           const trigger = this.doorTriggers.get(key);
           if (trigger) {
+            soundEngine.playDoor();
             this.enterInterior(trigger.roomId, {
               tx: trigger.returnTx,
               ty: trigger.returnTy,
             });
           }
         }
+      }
+    }
+
+    // Animate cozy nighttime fireflies
+    if (
+      this.currentTimeOfDay === "night" ||
+      this.currentTimeOfDay === "sunset"
+    ) {
+      const sec = time / 1000;
+      const baseAlpha = this.currentTimeOfDay === "night" ? 0.72 : 0.35;
+      for (let i = 0; i < this.fireflies.length; i++) {
+        const ff = this.fireflies[i];
+        ff.dot.setPosition(
+          ff.baseX + Math.cos(sec * ff.speed + ff.phase) * ff.radius,
+          ff.baseY + Math.sin(sec * ff.speed * 0.8 + ff.phase) * (ff.radius * 0.65)
+        );
+        ff.dot.setAlpha(
+          baseAlpha * (0.45 + 0.55 * Math.abs(Math.sin(sec * 2.1 + ff.phase)))
+        );
       }
     }
 

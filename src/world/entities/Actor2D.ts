@@ -566,11 +566,13 @@ export interface VillageNpcConfig {
   ty: number;
   facing?: FacingDir2D;
   tint?: number;
+  chatterLines?: string[];
 }
 
 /**
- * Cozy villager NPC standing in Haedeun Town Plaza.
- * Uses the single world2d atlas with a gentle breathing bob and crisp floating name badge.
+ * Living villager NPC in Haedeun Town Plaza:
+ * gently strolls near their home spot, turns to greet nearby players,
+ * and occasionally shows warm ambient chatter bubbles.
  */
 export class VillageNpc2D {
   readonly key: string;
@@ -579,16 +581,30 @@ export class VillageNpc2D {
   readonly sprite: Phaser.GameObjects.Image;
   readonly shadow: Phaser.GameObjects.Image;
   readonly label: Phaser.GameObjects.Text;
+  readonly chatterBubble: Phaser.GameObjects.Text;
 
-  private readonly x: number;
-  private readonly y: number;
+  private x: number;
+  private y: number;
+  private readonly homeTx: number;
+  private readonly homeTy: number;
+  private facing: FacingDir2D;
+  private targetPos: { x: number; y: number } | null = null;
+  private waitMs = 1800 + Math.random() * 2400;
   private idlePhase: number;
+  private walkPhase = 0;
+  private readonly chatterLines: string[];
+  private chatterCooldownMs = 4500 + Math.random() * 7500;
+  private chatterVisibleMs = 0;
 
   constructor(scene: Phaser.Scene, cfg: VillageNpcConfig) {
     this.key = cfg.key;
     this.name = cfg.name;
     this.role = cfg.role;
+    this.homeTx = cfg.tx;
+    this.homeTy = cfg.ty;
+    this.facing = cfg.facing ?? "char_down";
     this.idlePhase = Math.random() * Math.PI * 2;
+    this.chatterLines = cfg.chatterLines ?? ["오늘 해든 마을 날씨가 참 좋네요!"];
 
     const foot = tileToActorFoot(cfg.tx, cfg.ty);
     this.x = foot.x;
@@ -601,10 +617,9 @@ export class VillageNpc2D {
       .setAlpha(0.36)
       .setDepth(this.y - 0.1);
 
-    const frame = cfg.facing ?? "char_down";
-    const anchor = WORLD2D_FRAMES[frame];
+    const anchor = WORLD2D_FRAMES[this.facing];
     this.sprite = scene.add
-      .image(this.x, this.y, WORLD_ATLAS_KEY, frame)
+      .image(this.x, this.y, WORLD_ATLAS_KEY, this.facing)
       .setOrigin(anchor.originX, anchor.originY)
       .setScale(ATLAS_DISPLAY_SCALE)
       .setDepth(this.y);
@@ -614,7 +629,7 @@ export class VillageNpc2D {
     }
 
     this.label = scene.add
-      .text(this.x, this.y - 58, `💬 ${cfg.name}`, {
+      .text(this.x, this.y - 56, `💬 ${cfg.name}`, {
         fontFamily: "system-ui, -apple-system, sans-serif",
         fontSize: "10px",
         fontStyle: "bold",
@@ -625,6 +640,20 @@ export class VillageNpc2D {
       .setOrigin(0.5, 1)
       .setResolution(2)
       .setDepth(this.y + 10);
+
+    this.chatterBubble = scene.add
+      .text(this.x, this.y - 76, "", {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "10px",
+        fontStyle: "normal",
+        color: "#4a3220",
+        backgroundColor: "#ffffffef",
+        padding: { x: 6, y: 3 },
+      })
+      .setOrigin(0.5, 1)
+      .setResolution(2)
+      .setDepth(this.y + 15)
+      .setVisible(false);
   }
 
   getPosition(): { x: number; y: number } {
@@ -637,14 +666,115 @@ export class VillageNpc2D {
     return Math.abs(dx) <= 22 && Math.abs(dy) <= 30;
   }
 
-  update(deltaMs: number): void {
+  private applyFacing(next: FacingDir2D): void {
+    if (this.facing === next) return;
+    this.facing = next;
+    const anchor = WORLD2D_FRAMES[next];
+    this.sprite.setFrame(next);
+    this.sprite.setOrigin(anchor.originX, anchor.originY);
+  }
+
+  update(
+    deltaMs: number,
+    isWalkable?: (tx: number, ty: number) => boolean,
+    playerPos?: { x: number; y: number }
+  ): void {
     const dt = Math.min(deltaMs, 50) / 1000;
     this.idlePhase += dt * 2.4;
-    const breathe = Math.sin(this.idlePhase) * 0.015;
-    this.sprite.setScale(
-      ATLAS_DISPLAY_SCALE * (1 - breathe * 0.4),
-      ATLAS_DISPLAY_SCALE * (1 + breathe)
-    );
-    this.label.setPosition(this.x, this.y - 58 + Math.sin(this.idlePhase) * 1.2);
+
+    // Periodic ambient chatter bubble
+    if (this.chatterVisibleMs > 0) {
+      this.chatterVisibleMs -= deltaMs;
+      if (this.chatterVisibleMs <= 0) {
+        this.chatterBubble.setVisible(false);
+      }
+    } else {
+      this.chatterCooldownMs -= deltaMs;
+      if (this.chatterCooldownMs <= 0 && this.chatterLines.length > 0) {
+        const line =
+          this.chatterLines[Math.floor(Math.random() * this.chatterLines.length)];
+        this.chatterBubble.setText(line).setVisible(true);
+        this.chatterVisibleMs = 3200;
+        this.chatterCooldownMs = 8000 + Math.random() * 8000;
+      }
+    }
+
+    // If player is nearby, pause strolling and turn to greet the player
+    const nearPlayer =
+      playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) < 84;
+    if (nearPlayer && playerPos) {
+      this.targetPos = null;
+      this.walkPhase = 0;
+      this.applyFacing(
+        resolveFacing2D(playerPos.x - this.x, playerPos.y - this.y, this.facing)
+      );
+      this.syncVisual(0, Math.sin(this.idlePhase) * 0.015);
+      return;
+    }
+
+    // Gentle autonomous stroll within +-2 tiles of home spot
+    if (isWalkable) {
+      if (!this.targetPos) {
+        this.waitMs -= deltaMs;
+        if (this.waitMs <= 0) {
+          const cur = worldToTile(this.x, this.y - 4);
+          const dirs = [
+            { dx: 1, dy: 0 },
+            { dx: -1, dy: 0 },
+            { dx: 0, dy: 1 },
+            { dx: 0, dy: -1 },
+          ].sort(() => Math.random() - 0.5);
+          for (const d of dirs) {
+            const ntx = cur.tx + d.dx;
+            const nty = cur.ty + d.dy;
+            if (
+              Math.abs(ntx - this.homeTx) <= 2 &&
+              Math.abs(nty - this.homeTy) <= 2 &&
+              isWalkable(ntx, nty)
+            ) {
+              this.targetPos = tileToActorFoot(ntx, nty);
+              break;
+            }
+          }
+          this.waitMs = 2400 + Math.random() * 3200;
+        }
+      } else {
+        const dx = this.targetPos.x - this.x;
+        const dy = this.targetPos.y - this.y;
+        const dist = Math.hypot(dx, dy);
+        const speed = TILE_SIZE * 1.15 * dt;
+
+        this.applyFacing(resolveFacing2D(dx, dy, this.facing));
+        if (dist <= speed) {
+          this.x = this.targetPos.x;
+          this.y = this.targetPos.y;
+          this.targetPos = null;
+          this.walkPhase = 0;
+        } else {
+          this.x += (dx / dist) * speed;
+          this.y += (dy / dist) * speed;
+          this.walkPhase += 10 * dt;
+        }
+        const bob = -Math.abs(Math.sin(this.walkPhase)) * 1.3;
+        this.syncVisual(bob, 0);
+        return;
+      }
+    }
+
+    this.syncVisual(0, Math.sin(this.idlePhase) * 0.015);
+  }
+
+  private syncVisual(bobY: number, breathe: number): void {
+    this.shadow.setPosition(this.x, this.y).setDepth(this.y - 0.1);
+    this.sprite
+      .setPosition(this.x, this.y + bobY)
+      .setScale(
+        ATLAS_DISPLAY_SCALE * (1 - breathe * 0.4),
+        ATLAS_DISPLAY_SCALE * (1 + breathe)
+      )
+      .setDepth(this.y);
+    const labelY = this.y - 56 + bobY + Math.sin(this.idlePhase) * 1.0;
+    this.label.setPosition(this.x, labelY).setDepth(this.y + 10);
+    this.chatterBubble.setPosition(this.x, labelY - 18).setDepth(this.y + 15);
   }
 }

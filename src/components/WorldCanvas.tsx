@@ -59,7 +59,11 @@ import { ProfileModal } from "./ProfileModal";
 import { QuestModal } from "./QuestModal";
 import { QuestTrackerHud } from "./QuestTrackerHud";
 import { ReceiptSimulatorPanel } from "./ReceiptSimulatorPanel";
-import { WalletHud, type ActiveModalKind } from "./WalletHud";
+import {
+  BottomGameDock,
+  WalletHud,
+  type ActiveModalKind,
+} from "./WalletHud";
 import { WardrobeModal } from "./WardrobeModal";
 import { WorkshopModal } from "./WorkshopModal";
 
@@ -162,6 +166,7 @@ export function WorldCanvas() {
   const [soundMuted, setSoundMuted] = useState<boolean>(() =>
     soundEngine.isMuted()
   );
+  const [bgmOff, setBgmOff] = useState<boolean>(() => soundEngine.isBgmOff());
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
   const [gatherings, setGatherings] = useState<Gathering[]>([]);
@@ -200,6 +205,7 @@ export function WorldCanvas() {
       timeOfDay,
       weather,
     });
+    soundEngine.setTimeOfDay(timeOfDay);
     soundEngine.setWeatherAmbience(weather);
   }, [timeOfDay, weather]);
 
@@ -213,6 +219,10 @@ export function WorldCanvas() {
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
     bridgeRef.current?.sendCommand({ type: "playCelebration" });
+    bridgeRef.current?.sendCommand({
+      type: "showFloatingText",
+      text: message.length > 26 ? `${message.slice(0, 26)}…` : message,
+    });
     if (message.includes("PERFECT")) {
       soundEngine.playPerfect();
     } else {
@@ -645,9 +655,6 @@ export function WorldCanvas() {
           effects={effects}
           apiMode={api.mode}
           authSession={authSession}
-          petAdopted={Boolean(pet)}
-          petSpecies={pet?.species ?? null}
-          petHearts={pet ? Math.min(5, Math.floor(pet.affinity / 20)) : 0}
           onOpenModal={(modal) => setActiveModal(modal)}
         />
 
@@ -658,14 +665,17 @@ export function WorldCanvas() {
         )}
       </div>
 
-      {/* Top-Right: Day/Night & Weather Chips + 60fps Telemetry HUD + Collapsible Mini Quest Tracker */}
+      {/* Top-Right: Day/Night & Weather Chips + Sound/BGM + 60fps Telemetry HUD + Collapsible Mini Quest Tracker */}
       <div className="pointer-events-none absolute top-3 right-3 flex flex-col items-end gap-2">
-        <div className="pointer-events-auto flex items-center gap-1.5">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
           {!isInterior && (
             <>
               <button
                 type="button"
-                onClick={() => setTimeOfDay((cur) => getNextTimeOfDay(cur))}
+                onClick={() => {
+                  soundEngine.playClick();
+                  setTimeOfDay((cur) => getNextTimeOfDay(cur));
+                }}
                 className="flex items-center gap-1 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-2.5 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
                 title="클릭하여 아침 / 오후 / 노을 / 밤 전환"
               >
@@ -686,6 +696,18 @@ export function WorldCanvas() {
               </button>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              const nextBgmOff = !bgmOff;
+              soundEngine.setBgmOff(nextBgmOff);
+              setBgmOff(nextBgmOff);
+            }}
+            className="flex items-center gap-1 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-2.5 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
+            title="잔잔한 마을 BGM 켜기/끄기"
+          >
+            <span>{bgmOff || soundMuted ? "🎵 OFF" : "🎵 BGM"}</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -710,7 +732,7 @@ export function WorldCanvas() {
             >
               {telemetry.fps} FPS
             </span>
-            <span>{showPerfPanel ? "성능 숨기기" : "성능 보기"}</span>
+            <span>{showPerfPanel ? "숨기기" : "성능"}</span>
           </button>
         </div>
 
@@ -751,6 +773,23 @@ export function WorldCanvas() {
           onOpenQuestModal={() => setActiveModal("quests")}
         />
       </div>
+
+      {/* Bottom-Center: Cozy Main Game Dock (or My Home Decorate Toolbar above it) */}
+      {!telemetry.canDecorate && (
+        <div className="pointer-events-none absolute bottom-3 left-1/2 z-30 -translate-x-1/2">
+          <BottomGameDock
+            apiMode={api.mode}
+            authSession={authSession}
+            petAdopted={Boolean(pet)}
+            petSpecies={pet?.species ?? null}
+            petHearts={pet ? Math.min(5, Math.floor(pet.affinity / 20)) : 0}
+            onOpenModal={(modal) => {
+              soundEngine.playClick();
+              setActiveModal(modal);
+            }}
+          />
+        </div>
+      )}
 
       {/* Bottom-Center: My Home Decorate Mode & Home Expansion Toolbar */}
       {telemetry.canDecorate && (
@@ -834,8 +873,8 @@ export function WorldCanvas() {
       )}
 
       {/* Bottom-Left: Minimal Controls Guide */}
-      <div className="pointer-events-none absolute bottom-3 left-3 hidden rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/88 px-3 py-1.5 text-[11px] text-[#6d5038] shadow-xs sm:block">
-        WASD/방향키·클릭 이동 · Space 점프 · 건물 문/주민 클릭 상호작용 · 텃밭/낚시터/자전거 활동
+      <div className="pointer-events-none absolute bottom-3 left-3 hidden rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/88 px-3 py-1.5 text-[11px] text-[#6d5038] shadow-xs lg:block">
+        WASD 이동 · Space 점프 · E 상호작용
       </div>
 
       {/* Bottom-Right: Camera Controls */}
