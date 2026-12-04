@@ -25,6 +25,7 @@ import {
   type Quest,
   type SkillSummary,
   type Wallet,
+  type WardrobeState,
 } from "@/lib/api";
 import {
   WorldEventBridge,
@@ -41,8 +42,10 @@ import {
   type TimeOfDay,
   type WeatherKind,
 } from "@/world/systems/atmosphere";
+import { soundEngine } from "@/world/systems/soundEngine";
 import { ActivityModal, type ActivityTab } from "./ActivityModal";
 import { AuthLoginModal } from "./AuthLoginModal";
+import { BulletinModal } from "./BulletinModal";
 import { CodexModal } from "./CodexModal";
 import { CouponModal } from "./CouponModal";
 import { FleaMarketModal } from "./FleaMarketModal";
@@ -57,6 +60,7 @@ import { QuestModal } from "./QuestModal";
 import { QuestTrackerHud } from "./QuestTrackerHud";
 import { ReceiptSimulatorPanel } from "./ReceiptSimulatorPanel";
 import { WalletHud, type ActiveModalKind } from "./WalletHud";
+import { WardrobeModal } from "./WardrobeModal";
 import { WorkshopModal } from "./WorkshopModal";
 
 const INITIAL_TELEMETRY: WorldTelemetry = {
@@ -155,6 +159,9 @@ export function WorldCanvas() {
     resolveRealtimeTimeOfDay()
   );
   const [weather, setWeather] = useState<WeatherKind>("clear");
+  const [soundMuted, setSoundMuted] = useState<boolean>(() =>
+    soundEngine.isMuted()
+  );
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
   const [gatherings, setGatherings] = useState<Gathering[]>([]);
@@ -174,12 +181,26 @@ export function WorldCanvas() {
     [timeOfDay, weather]
   );
 
+  const applyWardrobeAppearance = useCallback((state: WardrobeState) => {
+    const outfit = state.items.find((i) => i.key === state.equipped.outfit_key);
+    const hat = state.equipped.hat_key
+      ? state.items.find((i) => i.key === state.equipped.hat_key)
+      : null;
+    bridgeRef.current?.sendCommand({
+      type: "setAppearance",
+      tintHex: outfit?.tint_hex ?? null,
+      hatEmoji: hat?.badge_emoji ?? null,
+      titleBadge: state.equipped.title_badge ?? null,
+    });
+  }, []);
+
   useEffect(() => {
     bridgeRef.current?.sendCommand({
       type: "setAtmosphere",
       timeOfDay,
       weather,
     });
+    soundEngine.setWeatherAmbience(weather);
   }, [timeOfDay, weather]);
 
   useEffect(() => {
@@ -192,6 +213,11 @@ export function WorldCanvas() {
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
     bridgeRef.current?.sendCommand({ type: "playCelebration" });
+    if (message.includes("PERFECT")) {
+      soundEngine.playPerfect();
+    } else {
+      soundEngine.playCelebration();
+    }
     window.setTimeout(() => {
       setCelebrationToast((cur) => (cur === message ? null : cur));
     }, 3200);
@@ -203,15 +229,20 @@ export function WorldCanvas() {
 
   const refreshPlayerState = useCallback(async () => {
     try {
-      const [nextWallet, nextInv, nextEffects, questPage] = await Promise.all([
-        api.getWallet(),
-        api.getInventory(),
-        api.listEffects(),
-        api.listQuests().catch(() => null),
-      ]);
+      const [nextWallet, nextInv, nextEffects, questPage, wardrobeState] =
+        await Promise.all([
+          api.getWallet(),
+          api.getInventory(),
+          api.listEffects(),
+          api.listQuests().catch(() => null),
+          api.getWardrobe().catch(() => null),
+        ]);
       setWallet(nextWallet);
       setInventory(nextInv.items);
       setEffects(nextEffects.items);
+      if (wardrobeState) {
+        applyWardrobeAppearance(wardrobeState);
+      }
 
       if (questPage) {
         setQuestDay(questPage.day);
@@ -260,7 +291,7 @@ export function WorldCanvas() {
     } catch {
       // Errors are surfaced inline inside action modals
     }
-  }, [api, triggerCelebration]);
+  }, [api, applyWardrobeAppearance, triggerCelebration]);
 
   const handleClaimQuest = useCallback(
     async (questId: string) => {
@@ -638,7 +669,10 @@ export function WorldCanvas() {
               </button>
               <button
                 type="button"
-                onClick={() => setWeather((cur) => getNextWeather(cur))}
+                onClick={() => {
+                  soundEngine.playClick();
+                  setWeather((cur) => getNextWeather(cur));
+                }}
                 className="flex items-center gap-1 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-2.5 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
                 title="클릭하여 맑음 / 산들바람 / 보슬비 전환"
               >
@@ -647,6 +681,19 @@ export function WorldCanvas() {
               </button>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              const nextMuted = !soundMuted;
+              soundEngine.setMuted(nextMuted);
+              setSoundMuted(nextMuted);
+              if (!nextMuted) soundEngine.playClick();
+            }}
+            className="flex items-center gap-1 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/92 px-2.5 py-1.5 text-xs font-semibold text-[#4a3220] shadow-sm backdrop-blur-xs transition hover:bg-[#fff3dc]"
+            title="감성 효과음 및 날씨 소리 켜기/끄기"
+          >
+            <span>{soundMuted ? "🔇" : "🔊"}</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowPerfPanel((v) => !v)}
@@ -958,6 +1005,27 @@ export function WorldCanvas() {
             setSelectedNpcKey(null);
             setActiveModal(null);
           }}
+        />
+      )}
+
+      {activeModal === "wardrobe" && (
+        <WardrobeModal
+          api={api}
+          onWardrobeChanged={async (state, notice) => {
+            applyWardrobeAppearance(state);
+            if (notice) triggerCelebration(notice);
+            await refreshPlayerState();
+          }}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "bulletin" && (
+        <BulletinModal
+          api={api}
+          onFestivalCheered={(msg) => triggerCelebration(msg)}
+          onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
         />
       )}
 

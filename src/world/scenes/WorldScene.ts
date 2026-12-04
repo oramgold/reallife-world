@@ -53,6 +53,7 @@ import {
   type TimeOfDay,
   type WeatherKind,
 } from "../systems/atmosphere";
+import { soundEngine } from "../systems/soundEngine";
 
 interface RenderedProp2D {
   placement: MapObjectPlacement;
@@ -368,6 +369,12 @@ export class WorldScene extends Phaser.Scene {
   private buildActors(): void {
     const spawn = this.spawnOverride ?? this.mapDef.spawn;
     this.player = new PlayerActor2D(this, spawn.tx, spawn.ty, "char_down");
+    const savedAppearance = this.registry.get("appearance") as
+      | { tintHex: string | null; hatEmoji: string | null; titleBadge: string | null }
+      | undefined;
+    if (savedAppearance) {
+      this.player.setAppearance(savedAppearance);
+    }
     const adopted = this.isPetAdopted();
     const dogTx = adopted ? Math.max(1, spawn.tx - 1) : this.mapDef.dogSpawn.tx;
     const dogTy = adopted ? spawn.ty : this.mapDef.dogSpawn.ty;
@@ -771,10 +778,19 @@ export class WorldScene extends Phaser.Scene {
     } else if (cmd.type === "setInputBlocked") {
       this.inputBlocked = cmd.blocked;
       this.registry.set("inputBlocked", cmd.blocked);
+    } else if (cmd.type === "setAppearance") {
+      const appearance = {
+        tintHex: cmd.tintHex,
+        hatEmoji: cmd.hatEmoji,
+        titleBadge: cmd.titleBadge,
+      };
+      this.registry.set("appearance", appearance);
+      this.player.setAppearance(appearance);
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
     } else if (cmd.type === "enterRoom") {
+      soundEngine.playDoor();
       const doorEntry = Array.from(this.doorTriggers.values()).find(
         (d) => d.roomId === cmd.roomId
       );
@@ -854,13 +870,16 @@ export class WorldScene extends Phaser.Scene {
         this.spaceKey &&
         Phaser.Input.Keyboard.JustDown(this.spaceKey)
       ) {
-        this.player.jump();
+        if (this.player.jump()) {
+          soundEngine.playJump();
+        }
       }
 
       const dir = this.readKeyboardDir();
       this.player.update(delta, dir, this.isWalkable, () => {
         const p = this.player.getPosition();
         this.sparkleEmitter.emitParticleAt(p.x, p.y - 2, 3);
+        soundEngine.playLand();
       });
       this.dog.update(delta, this.isWalkable, this.player.getPosition());
       for (let i = 0; i < this.npcs.length; i++) {

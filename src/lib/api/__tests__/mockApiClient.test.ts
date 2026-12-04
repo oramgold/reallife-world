@@ -951,4 +951,70 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
     expect(coinAfter.total).toBe(coinBefore.total);
     expect(coinAfter.redeemable).toBe(coinBefore.redeemable);
   });
+
+  it("supports PR #21 Character Wardrobe (COIN sink + equip) and Village Bulletin / Festival Cheer (0 COIN)", async () => {
+    const api = new InMemoryMockApiAdapter();
+
+    // 1. Wardrobe initial state & purchase (COIN sink)
+    const initialWardrobe = await api.getWardrobe();
+    expect(initialWardrobe.equipped.outfit_key).toBe("outfit.default");
+    expect(initialWardrobe.items.length).toBe(6);
+
+    const coinBefore = (await api.getWallet()).balances.find((b) => b.asset === "COIN")!;
+    const afterPurchase = await api.purchaseWardrobeItem(
+      { item_key: "outfit.forest_green" },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(afterPurchase.unlocked_keys).toContain("outfit.forest_green");
+    expect(afterPurchase.equipped.outfit_key).toBe("outfit.forest_green");
+
+    const coinAfterBuy = (await api.getWallet()).balances.find((b) => b.asset === "COIN")!;
+    expect(coinAfterBuy.total).toBe(coinBefore.total - 40);
+
+    // Repeat purchase -> 409 already_owned
+    await expect(
+      api.purchaseWardrobeItem(
+        { item_key: "outfit.forest_green" },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({ status: 409, code: "already_owned" });
+
+    // Equip unowned hat -> 422 item_not_owned
+    await expect(
+      api.equipWardrobe(
+        { hat_key: "hat.crown" },
+        { idempotencyKey: createIdempotencyKey() }
+      )
+    ).rejects.toMatchObject({ status: 422, code: "item_not_owned" });
+
+    // 2. Village Bulletin Board & Seasonal Festival Cheer (0 COIN)
+    const bulletin = await api.getBulletin();
+    expect(bulletin.posts.length).toBeGreaterThanOrEqual(2);
+    expect(bulletin.cheered_today).toBe(false);
+
+    const post = await api.postBulletin(
+      { message: "오늘 솔숲에서 버섯 듬뿍 땄어요!" },
+      { idempotencyKey: createIdempotencyKey() }
+    );
+    expect(post.message).toBe("오늘 솔숲에서 버섯 듬뿍 땄어요!");
+
+    const cheer = await api.cheerFestival({
+      idempotencyKey: createIdempotencyKey(),
+    });
+    expect(cheer.cheered_today).toBe(true);
+    expect(cheer.festival_progress).toBe(bulletin.festival_progress + 1);
+    expect(cheer.reward_xp).toBe(5);
+
+    // Repeat cheer same day -> 409 already_cheered_today
+    await expect(
+      api.cheerFestival({ idempotencyKey: createIdempotencyKey() })
+    ).rejects.toMatchObject({ status: 409, code: "already_cheered_today" });
+
+    // Economy invariant: Bulletin post & festival cheer award 0 COIN
+    const coinAfterBulletin = (await api.getWallet()).balances.find(
+      (b) => b.asset === "COIN"
+    )!;
+    expect(coinAfterBulletin.total).toBe(coinAfterBuy.total);
+    expect(coinAfterBulletin.redeemable).toBe(coinAfterBuy.redeemable);
+  });
 });

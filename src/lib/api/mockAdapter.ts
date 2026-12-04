@@ -3434,4 +3434,272 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       };
     });
   }
+
+  /** PR #21 (0011 planned): Character Wardrobe (COIN sink) & Village Bulletin + Seasonal Festival (0 COIN) */
+  private wardrobeUnlocked = new Set<string>(["outfit.default"]);
+  private wardrobeEquipped: import("./types").WardrobeEquipped = {
+    outfit_key: "outfit.default",
+    hat_key: null,
+    title_badge: null,
+  };
+
+  private static readonly WARDROBE_CATALOG: Array<{
+    key: string;
+    slot: import("./types").WardrobeSlot;
+    name: string;
+    price_coins: number;
+    tint_hex?: string | null;
+    badge_emoji?: string | null;
+  }> = [
+    {
+      key: "outfit.default",
+      slot: "outfit",
+      name: "해든 기본 튜닉",
+      price_coins: 0,
+      tint_hex: null,
+      badge_emoji: "👕",
+    },
+    {
+      key: "outfit.forest_green",
+      slot: "outfit",
+      name: "솔숲 탐험 망토",
+      price_coins: 40,
+      tint_hex: "#c8f0d4",
+      badge_emoji: "🧥",
+    },
+    {
+      key: "outfit.sunset_coral",
+      slot: "outfit",
+      name: "노을빛 카디건",
+      price_coins: 60,
+      tint_hex: "#ffd2be",
+      badge_emoji: "🧶",
+    },
+    {
+      key: "outfit.ocean_blue",
+      slot: "outfit",
+      name: "해변 마린 셔츠",
+      price_coins: 80,
+      tint_hex: "#c7e6ff",
+      badge_emoji: "⚓",
+    },
+    {
+      key: "hat.straw",
+      slot: "hat",
+      name: "해든 밀짚모자",
+      price_coins: 50,
+      tint_hex: null,
+      badge_emoji: "👒",
+    },
+    {
+      key: "hat.crown",
+      slot: "hat",
+      name: "축제 작은 왕관",
+      price_coins: 120,
+      tint_hex: null,
+      badge_emoji: "👑",
+    },
+  ];
+
+  private buildWardrobeState(): import("./types").WardrobeState {
+    const entries = this.buildCodexEntries();
+    const availableTitles = InMemoryMockApiAdapter.CODEX_MILESTONES.map((def) =>
+      this.buildCodexMilestoneDto(def, entries)
+    )
+      .filter((m) => m.status === "claimed" && m.reward.title_badge)
+      .map((m) => m.reward.title_badge!);
+
+    return {
+      equipped: { ...this.wardrobeEquipped },
+      unlocked_keys: Array.from(this.wardrobeUnlocked),
+      items: InMemoryMockApiAdapter.WARDROBE_CATALOG.map((item) => ({
+        ...item,
+        unlocked: this.wardrobeUnlocked.has(item.key),
+      })),
+      available_titles: availableTitles,
+    };
+  }
+
+  async getWardrobe(): Promise<import("./types").WardrobeState> {
+    return this.clone(this.buildWardrobeState());
+  }
+
+  async purchaseWardrobeItem(
+    body: { item_key: string },
+    opts?: WriteOptions
+  ): Promise<import("./types").WardrobeState> {
+    return this.withIdempotency("purchaseWardrobeItem", body, opts, () => {
+      const def = InMemoryMockApiAdapter.WARDROBE_CATALOG.find(
+        (i) => i.key === body.item_key
+      );
+      if (!def) {
+        throw new ApiClientError(404, {
+          code: "not_found",
+          message: "옷장 아이템을 찾을 수 없습니다.",
+        });
+      }
+      if (this.wardrobeUnlocked.has(def.key)) {
+        throw new ApiClientError(409, {
+          code: "already_owned",
+          message: "이미 보유한 옷장 아이템입니다.",
+        });
+      }
+
+      const coin = this.getOrCreateBalance("COIN", "coin");
+      if (coin.total < def.price_coins) {
+        throw new ApiClientError(422, {
+          code: "insufficient_balance",
+          message: `코인이 부족합니다. (${def.price_coins} COIN 필요)`,
+        });
+      }
+
+      // Coin sink: consume non-redeemable first, then redeemable if needed
+      const nonRedeemable = coin.total - coin.redeemable;
+      const redeemableUsed = Math.max(0, def.price_coins - nonRedeemable);
+      coin.total -= def.price_coins;
+      coin.redeemable -= redeemableUsed;
+
+      this.addLedger({
+        journal_id: createIdempotencyKey(),
+        kind: "consumption",
+        asset: "COIN",
+        quantity: def.price_coins,
+        direction: "out",
+        redeemable_part: redeemableUsed,
+      });
+
+      this.wardrobeUnlocked.add(def.key);
+      if (def.slot === "outfit") {
+        this.wardrobeEquipped.outfit_key = def.key;
+      } else {
+        this.wardrobeEquipped.hat_key = def.key;
+      }
+
+      return this.buildWardrobeState();
+    });
+  }
+
+  async equipWardrobe(
+    body: import("./types").EquipWardrobeRequest,
+    opts?: WriteOptions
+  ): Promise<import("./types").WardrobeState> {
+    return this.withIdempotency("equipWardrobe", body, opts, () => {
+      if (body.outfit_key !== undefined) {
+        if (!this.wardrobeUnlocked.has(body.outfit_key)) {
+          throw new ApiClientError(422, {
+            code: "item_not_owned",
+            message: "보유하지 않은 의상은 장착할 수 없습니다.",
+          });
+        }
+        this.wardrobeEquipped.outfit_key = body.outfit_key;
+      }
+
+      if (body.hat_key !== undefined) {
+        if (body.hat_key !== null && !this.wardrobeUnlocked.has(body.hat_key)) {
+          throw new ApiClientError(422, {
+            code: "item_not_owned",
+            message: "보유하지 않은 모자는 장착할 수 없습니다.",
+          });
+        }
+        this.wardrobeEquipped.hat_key = body.hat_key;
+      }
+
+      if (body.title_badge !== undefined) {
+        if (body.title_badge !== null) {
+          const state = this.buildWardrobeState();
+          if (!state.available_titles.includes(body.title_badge)) {
+            throw new ApiClientError(422, {
+              code: "title_not_unlocked",
+              message: "아직 해금하지 않은 도감 칭호입니다.",
+            });
+          }
+        }
+        this.wardrobeEquipped.title_badge = body.title_badge;
+      }
+
+      return this.buildWardrobeState();
+    });
+  }
+
+  private bulletinPosts: import("./types").BulletinPost[] = [
+    {
+      id: "93000000-0000-4000-8000-000000000001",
+      author_character_id: "92000000-0000-4000-8000-000000000004",
+      author_name: "하늘 (광장 안내인)",
+      message: "이번 주말 해든 광장 마켓이 열립니다! 솔숲 버섯과 따뜻한 빵을 나눠요 🎪",
+      created_at: new Date(Date.now() - 3600_000 * 3).toISOString(),
+    },
+    {
+      id: "93000000-0000-4000-8000-000000000002",
+      author_character_id: "92000000-0000-4000-8000-000000000002",
+      author_name: "소라 (베이커리)",
+      message: "비 오는 날엔 따뜻한 버섯 수프 한 그릇 드시러 들르세요! 🥐",
+      created_at: new Date(Date.now() - 3600_000).toISOString(),
+    },
+  ];
+  private seasonFestivalGoal = 50;
+  private seasonFestivalProgress = 18;
+  private festivalCheeredDay: string | null = null;
+
+  async getBulletin(): Promise<import("./types").BulletinPage> {
+    const day = this.getKstDayKey(this.now());
+    return this.clone({
+      season_title: "봄빛 해든 주말 마켓 축제",
+      season_subtitle: "마을 주민 모두가 함께 채우는 주간 공동 응원 게이지",
+      festival_goal: this.seasonFestivalGoal,
+      festival_progress: this.seasonFestivalProgress,
+      cheered_today: this.festivalCheeredDay === day,
+      posts: this.bulletinPosts.slice(0, 20),
+    });
+  }
+
+  async postBulletin(
+    body: { message: string },
+    opts?: WriteOptions
+  ): Promise<import("./types").BulletinPost> {
+    return this.withIdempotency("postBulletin", body, opts, () => {
+      const trimmed = (body.message ?? "").trim();
+      if (!trimmed || trimmed.length > 160) {
+        throw new ApiClientError(422, {
+          code: "invalid_bulletin_message",
+          message: "마을 소식은 1~160자 이내로 작성해 주세요.",
+        });
+      }
+      const post: import("./types").BulletinPost = {
+        id: createIdempotencyKey(),
+        author_character_id: this.currentCharacterId,
+        author_name: "나 (해든 주민)",
+        message: trimmed,
+        created_at: new Date(this.now()).toISOString(),
+      };
+      this.bulletinPosts.unshift(post);
+      return post;
+    });
+  }
+
+  async cheerFestival(
+    opts?: WriteOptions
+  ): Promise<import("./types").FestivalCheerResult> {
+    return this.withIdempotency("cheerFestival", {}, opts, () => {
+      const day = this.getKstDayKey(this.now());
+      if (this.festivalCheeredDay === day) {
+        throw new ApiClientError(409, {
+          code: "already_cheered_today",
+          message: "오늘 이미 주말 마켓 축제를 응원했습니다!",
+        });
+      }
+      this.festivalCheeredDay = day;
+      this.seasonFestivalProgress = Math.min(
+        this.seasonFestivalGoal,
+        this.seasonFestivalProgress + 1
+      );
+      this.recordSkillXp("community", 5);
+      return {
+        festival_goal: this.seasonFestivalGoal,
+        festival_progress: this.seasonFestivalProgress,
+        cheered_today: true,
+        reward_xp: 5,
+      };
+    });
+  }
 }
