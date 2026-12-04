@@ -108,6 +108,12 @@ const CreateBulletinPost = z.strictObject({ message: z.string() });
 
 const FestivalCheerResult = z.strictObject({ festival_goal: z.int().min(1), festival_progress: z.int().min(0), cheered_today: z.union([z.literal(true)]), reward_xp: z.union([z.literal(5)]) });
 
+const O2oMission = z.strictObject({ id: z.guid(), key: z.string(), title: z.string(), real_life_task: z.string(), location_hint: z.string(), category: z.union([z.literal("walk"), z.literal("cafe"), z.literal("dining"), z.literal("culture")]), completed_today: z.boolean(), real_life_reward_label: z.string(), game_reward: z.strictObject({ coins: z.int().min(1), redeemable: z.union([z.literal(false)]), xp: z.int().min(1), skill: z.string(), item: z.string().nullable(), stamps: z.int().min(1) }) });
+
+const O2oMissionPage = z.strictObject({ day: z.string(), total_stamps: z.int().min(0), items: z.array(O2oMission) });
+
+const O2oCheckinResult = z.strictObject({ mission: O2oMission, total_stamps: z.int().min(1), message: z.string() });
+
 export const routes = [
   { op: "getWallet", path: "/v1/wallet", method: "GET", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: Wallet, first: 200, replay: 200 },
@@ -205,6 +211,10 @@ export const routes = [
     query: z.strictObject({  }), body: CreateBulletinPost, response: BulletinPost, first: 201, replay: 201 },
   { op: "cheerFestival", path: "/v1/bulletin/festival/cheer", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: FestivalCheerResult, first: 200, replay: 200 },
+  { op: "listO2oMissions", path: "/v1/o2o-missions", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: O2oMissionPage, first: 200, replay: 200 },
+  { op: "checkinO2oMission", path: "/v1/o2o-missions/{missionId}/checkin", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({ proof_note: boundedText(0, 140).optional() }), response: O2oCheckinResult, first: 200, replay: 200 },
 ] as const satisfies ReadonlyArray<{
   op: keyof operations; path: string; method: string; auth: "serviceKey" | "partnerSignature" | "bearerAuth"; query: z.ZodType; body: z.ZodType;
   response: z.ZodType; first: number; replay: number;
