@@ -473,6 +473,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{spaceId}/living": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read personal home state */
+        get: operations["getHomeLiving"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{spaceId}/living/rest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete one rest and record the KST day */
+        post: operations["restAtHome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{spaceId}/living/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete one reading and gain ten home knowledge points */
+        post: operations["readAtHome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{spaceId}/living/cook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consume home recipe ingredients, credit one dish and update the plate atomically */
+        post: operations["cookAtHome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{spaceId}/living/theme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save at least one theme setting and keep one undo snapshot */
+        post: operations["setHomeTheme"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{spaceId}/living/theme/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore the previous theme snapshot if present */
+        post: operations["undoHomeTheme"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/home/upgrade": {
         parameters: {
             query?: never;
@@ -1060,6 +1162,33 @@ export interface components {
             affinity: number;
             /** Format: date-time */
             next_care_at?: string;
+        };
+        HomeLivingState: {
+            /** @enum {string} */
+            themePreset: "warm_wood" | "forest_study" | "sunset_bistro";
+            /** @enum {string|null} */
+            floorTintHex: "#d5ebd8" | "#ffe0cc" | "#d2def2" | null;
+            /** @enum {string} */
+            lightingId: "warm" | "daylight" | "moonlight";
+            prevSnapshot: {
+                /** @enum {string} */
+                themePreset: "warm_wood" | "forest_study" | "sunset_bistro";
+                /** @enum {string|null} */
+                floorTintHex: "#d5ebd8" | "#ffe0cc" | "#d2def2" | null;
+                /** @enum {string} */
+                lightingId: "warm" | "daylight" | "moonlight";
+            } | null;
+            restCount: number;
+            /** Format: date */
+            restedTodayDay: string | null;
+            knowledgeXp: number;
+            readBookKeys: ("book.woodcraft" | "book.seasonal_cook" | "book.lantern_tales")[];
+            platedDish: {
+                /** @enum {string} */
+                key: "mushroom_soup" | "fish_stew" | "carrot_bread";
+                label: string;
+                emoji: string;
+            } | null;
         };
         GrowthHome: {
             /** Format: uuid */
@@ -2281,6 +2410,215 @@ export interface operations {
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
+        };
+    };
+    getHomeLiving: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner's home state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeLivingState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    restAtHome: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Owner's home state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeLivingState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    readAtHome: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    book_key: "book.woodcraft" | "book.seasonal_cook" | "book.lantern_tales";
+                };
+            };
+        };
+        responses: {
+            /** @description Owner's home state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeLivingState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    cookAtHome: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    dish_key: "mushroom_soup" | "fish_stew" | "carrot_bread";
+                };
+            };
+        };
+        responses: {
+            /** @description Owner's home state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeLivingState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    setHomeTheme: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    themePreset?: "warm_wood" | "forest_study" | "sunset_bistro";
+                    /** @enum {string|null} */
+                    floorTintHex?: "#d5ebd8" | "#ffe0cc" | "#d2def2" | null;
+                    /** @enum {string} */
+                    lightingId?: "warm" | "daylight" | "moonlight";
+                };
+            };
+        };
+        responses: {
+            /** @description Owner's home state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeLivingState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    undoHomeTheme: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Owner's home state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeLivingState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     upgradeHome: {

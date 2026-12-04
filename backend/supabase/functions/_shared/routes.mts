@@ -60,6 +60,8 @@ const GrowthHome = z.strictObject({ id: z.guid(), tier: z.int(), width: z.int(),
 
 const QuestPage = z.strictObject({ day: z.string(), items: z.array(Quest), xp: z.int(), level: z.int(), skills: z.array(z.strictObject({ skill: z.string(), xp: z.int(), level: z.int() })), pet: Pet.optional(), home: GrowthHome, festival: z.strictObject({ target: z.int(), contributions: z.int(), mine: z.int(), ends_at: z.iso.datetime({ offset: true }) }) });
 
+const HomeLivingState = z.strictObject({ themePreset: z.union([z.literal("warm_wood"), z.literal("forest_study"), z.literal("sunset_bistro")]), floorTintHex: z.union([z.literal("#d5ebd8"), z.literal("#ffe0cc"), z.literal("#d2def2"), z.literal(null)]).nullable(), lightingId: z.union([z.literal("warm"), z.literal("daylight"), z.literal("moonlight")]), prevSnapshot: z.strictObject({ themePreset: z.union([z.literal("warm_wood"), z.literal("forest_study"), z.literal("sunset_bistro")]), floorTintHex: z.union([z.literal("#d5ebd8"), z.literal("#ffe0cc"), z.literal("#d2def2"), z.literal(null)]).nullable(), lightingId: z.union([z.literal("warm"), z.literal("daylight"), z.literal("moonlight")]) }).nullable(), restCount: z.int().min(0), restedTodayDay: z.string().nullable(), knowledgeXp: z.int().min(0), readBookKeys: z.array(z.union([z.literal("book.woodcraft"), z.literal("book.seasonal_cook"), z.literal("book.lantern_tales")])), platedDish: z.strictObject({ key: z.union([z.literal("mushroom_soup"), z.literal("fish_stew"), z.literal("carrot_bread")]), label: z.string(), emoji: z.string() }).nullable() });
+
 const ListingStatus = z.union([z.literal("active"), z.literal("sold"), z.literal("cancelled")]);
 
 const MarketListing = z.strictObject({ id: z.guid(), seller_character_id: z.guid(), seller_name: z.string(), space_id: z.guid(), item: Quantity, price: Quantity, fee_bps: z.int().min(0), status: ListingStatus, note: boundedText(0, 80).optional(), created_at: z.iso.datetime({ offset: true }) });
@@ -167,6 +169,18 @@ export const routes = [
     query: z.strictObject({  }), body: z.strictObject({ species: z.union([z.literal("dog"), z.literal("cat")]) }), response: Pet, first: 201, replay: 200 },
   { op: "carePet", path: "/v1/pets/{petId}/care", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({ activity: z.union([z.literal("feed"), z.literal("walk")]) }), response: Pet, first: 200, replay: 200 },
+  { op: "getHomeLiving", path: "/v1/spaces/{spaceId}/living", method: "GET", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: HomeLivingState, first: 200, replay: 200 },
+  { op: "restAtHome", path: "/v1/spaces/{spaceId}/living/rest", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: HomeLivingState, first: 200, replay: 200 },
+  { op: "readAtHome", path: "/v1/spaces/{spaceId}/living/read", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({ book_key: z.union([z.literal("book.woodcraft"), z.literal("book.seasonal_cook"), z.literal("book.lantern_tales")]) }), response: HomeLivingState, first: 200, replay: 200 },
+  { op: "cookAtHome", path: "/v1/spaces/{spaceId}/living/cook", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({ dish_key: z.union([z.literal("mushroom_soup"), z.literal("fish_stew"), z.literal("carrot_bread")]) }), response: HomeLivingState, first: 200, replay: 200 },
+  { op: "setHomeTheme", path: "/v1/spaces/{spaceId}/living/theme", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({ themePreset: z.union([z.literal("warm_wood"), z.literal("forest_study"), z.literal("sunset_bistro")]).optional(), floorTintHex: z.union([z.literal("#d5ebd8"), z.literal("#ffe0cc"), z.literal("#d2def2"), z.literal(null)]).nullable().optional(), lightingId: z.union([z.literal("warm"), z.literal("daylight"), z.literal("moonlight")]).optional() }), response: HomeLivingState, first: 200, replay: 200 },
+  { op: "undoHomeTheme", path: "/v1/spaces/{spaceId}/living/theme/undo", method: "POST", auth: "bearerAuth",
+    query: z.strictObject({  }), body: z.strictObject({  }), response: HomeLivingState, first: 200, replay: 200 },
   { op: "upgradeHome", path: "/v1/home/upgrade", method: "POST", auth: "bearerAuth",
     query: z.strictObject({  }), body: z.strictObject({  }), response: GrowthHome, first: 200, replay: 200 },
   { op: "listListings", path: "/v1/listings", method: "GET", auth: "bearerAuth",
