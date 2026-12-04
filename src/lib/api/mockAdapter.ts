@@ -3898,34 +3898,35 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       key: import("./types").HomeDishKey;
       label: string;
       emoji: string;
-      ingredient: string;
-      quantity: number;
-      product: string;
+      ingredients: Array<{ asset: string; quantity: number }>;
+      product: string | null;
+      requiredCookingXp?: number;
     }
   > = {
     mushroom_soup: {
       key: "mushroom_soup",
       label: "솔숲 버섯 수프",
       emoji: "🍲",
-      ingredient: "ITEM_MUSHROOM",
-      quantity: 2,
+      ingredients: [{ asset: "ITEM_MUSHROOM", quantity: 2 }],
       product: "ITEM_MUSHROOM_SOUP",
+      requiredCookingXp: 100,
     },
     fish_stew: {
       key: "fish_stew",
       label: "강변 생선 스튜",
       emoji: "🥘",
-      ingredient: "ITEM_FISH",
-      quantity: 1,
+      ingredients: [
+        { asset: "ITEM_FISH", quantity: 1 },
+        { asset: "ITEM_CARROT", quantity: 1 },
+      ],
       product: "ITEM_FISH_STEW",
     },
     carrot_bread: {
       key: "carrot_bread",
       label: "갓 구운 당근 빵",
       emoji: "🥐",
-      ingredient: "ITEM_CARROT",
-      quantity: 1,
-      product: "ITEM_BREAD",
+      ingredients: [{ asset: "ITEM_CARROT", quantity: 1 }],
+      product: null,
     },
   };
 
@@ -4021,16 +4022,31 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
             message: "유효하지 않은 집 요리 레시피입니다.",
           });
         }
-        const have = this.getOrCreateBalance(recipe.ingredient, "item").total;
-        if (have < recipe.quantity) {
+        if (
+          recipe.requiredCookingXp !== undefined &&
+          (this.skillXp.get("cooking") ?? 0) < recipe.requiredCookingXp
+        ) {
           throw new ApiClientError(409, {
-            code: "insufficient_balance",
-            message: `재료가 부족합니다 (${recipe.ingredient} ${have}/${recipe.quantity}).`,
+            code: "missing_skill",
+            message: "요리 Lv.3(100 XP) 달성 후 버섯 수프를 조리할 수 있습니다.",
           });
         }
+        for (const ing of recipe.ingredients) {
+          const have = this.getOrCreateBalance(ing.asset, "item").total;
+          if (have < ing.quantity) {
+            throw new ApiClientError(409, {
+              code: "insufficient_balance",
+              message: `재료가 부족합니다 (${ing.asset} ${have}/${ing.quantity}).`,
+            });
+          }
+        }
         const journalId = createIdempotencyKey();
-        this.adjustItem(recipe.ingredient, -recipe.quantity, journalId);
-        this.adjustItem(recipe.product, 1, journalId);
+        for (const ing of recipe.ingredients) {
+          this.adjustItem(ing.asset, -ing.quantity, journalId);
+        }
+        if (recipe.product) {
+          this.adjustItem(recipe.product, 1, journalId);
+        }
         this.homeLivingState = {
           ...this.homeLivingState,
           platedDish: {

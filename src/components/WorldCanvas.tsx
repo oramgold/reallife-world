@@ -662,6 +662,15 @@ export function WorldCanvas() {
       if (err.status === 403) {
         return "본인 마이홈에서만 저장할 수 있습니다.";
       }
+      if (err.code === "missing_skill") {
+        return "요리 Lv.3(100 XP) 달성 후 버섯 수프를 조리할 수 있습니다.";
+      }
+      if (err.status === 429) {
+        return "공동부엌과 공유하는 조리 쿨다운 중입니다. 잠시 후 다시 시도해 주세요.";
+      }
+      if (err.code === "invalid_facility") {
+        return "마을 공동부엌 시설을 이용할 수 없어 조리하지 못했습니다.";
+      }
       if (err.code === "insufficient_balance") {
         return "재료가 부족해 조리할 수 없습니다. 재료를 모은 뒤 다시 시도해 주세요.";
       }
@@ -752,9 +761,12 @@ export function WorldCanvas() {
           );
         } else if (cmd.kind === "cook") {
           const plated = updated.platedDish;
+          const spec = HOME_DISHES.find((d) => d.key === cmd.dishKey);
           if (plated) {
             triggerCelebration(
-              `${plated.emoji} [${plated.label}] 완성! 마이홈 식탁에 올렸어요!`
+              spec?.displayOnly
+                ? `${plated.emoji} [${plated.label}] 완성! 마이홈 식탁에 전시했어요! (식탁 전시 전용 · 인벤토리 미지급)`
+                : `${plated.emoji} [${plated.label}] 완성! 인벤토리 지급 + 마이홈 식탁에 올렸어요!`
             );
           } else {
             triggerCelebration("🍳 마이홈 요리 완성!");
@@ -1807,11 +1819,15 @@ export function WorldCanvas() {
 
       {(activeModal === "home-study" ||
         activeModal === "home-kitchen" ||
-        activeModal === "home-theme") && (
+        activeModal === "home-theme") && (() => {
+        const cookingSkill = skills.find((s) => s.skill === "cooking");
+        return (
         <HomeLivingModal
           tab={activeModal as HomeModalTab}
           state={homeLiving}
           inventory={inventory}
+          cookingLevel={cookingSkill?.level ?? 1}
+          cookingXp={cookingSkill?.xp ?? 0}
           busy={homeLivingBusy || Boolean(telemetry.activeFieldActionLabel)}
           errorMessage={homeLivingError}
           canRetry={Boolean(homeLivingRetry)}
@@ -1913,7 +1929,8 @@ export function WorldCanvas() {
           }}
           onClose={() => setActiveModal(null)}
         />
-      )}
+        );
+      })()}
       {activeModal === "coupons" && (
         <CouponModal
           api={api}

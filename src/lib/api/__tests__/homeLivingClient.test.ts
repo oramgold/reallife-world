@@ -157,12 +157,21 @@ describe("InMemoryMockApiAdapter home living semantics", () => {
     expect(u1.themePreset).toBe("warm_wood");
     expect(u1.prevSnapshot).toBeNull();
 
-    // Cook without ingredients fails with 409 insufficient_balance
+    // Mushroom soup rejects with missing_skill when cooking Lv < 3 (100 XP)
     await expect(
       adapter.cookAtHome(
         myHomeId,
         { dish_key: "mushroom_soup" },
-        { idempotencyKey: "cook-fail-1" }
+        { idempotencyKey: "cook-skill-1" }
+      )
+    ).rejects.toMatchObject({ status: 409, code: "missing_skill" });
+
+    // Fish stew requires fish + carrot -> fails with insufficient_balance when empty
+    await expect(
+      adapter.cookAtHome(
+        myHomeId,
+        { dish_key: "fish_stew" },
+        { idempotencyKey: "cook-fish-fail-1" }
       )
     ).rejects.toMatchObject({ status: 409, code: "insufficient_balance" });
 

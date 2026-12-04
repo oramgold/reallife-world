@@ -110,13 +110,20 @@ export const HOME_BOOKS: HomeBookSpec[] = [
   },
 ];
 
+export interface HomeDishIngredient {
+  asset: string;
+  quantity: number;
+}
+
 export interface HomeDishSpec {
   key: HomeDishKey;
   title: string;
   emoji: string;
-  ingredientAsset: string;
-  ingredientQty: number;
-  producedAsset: string;
+  ingredients: HomeDishIngredient[];
+  producedAsset: string | null;
+  displayOnly: boolean;
+  requiredCookingLevel?: number;
+  requiredCookingXp?: number;
 }
 
 export const HOME_DISHES: HomeDishSpec[] = [
@@ -124,25 +131,30 @@ export const HOME_DISHES: HomeDishSpec[] = [
     key: "mushroom_soup",
     title: "솔숲 버섯 수프",
     emoji: "🍲",
-    ingredientAsset: "ITEM_MUSHROOM",
-    ingredientQty: 2,
+    ingredients: [{ asset: "ITEM_MUSHROOM", quantity: 2 }],
     producedAsset: "ITEM_MUSHROOM_SOUP",
+    displayOnly: false,
+    requiredCookingLevel: 3,
+    requiredCookingXp: 100,
   },
   {
     key: "fish_stew",
     title: "강변 생선 스튜",
     emoji: "🥘",
-    ingredientAsset: "ITEM_FISH",
-    ingredientQty: 1,
+    ingredients: [
+      { asset: "ITEM_FISH", quantity: 1 },
+      { asset: "ITEM_CARROT", quantity: 1 },
+    ],
     producedAsset: "ITEM_FISH_STEW",
+    displayOnly: false,
   },
   {
     key: "carrot_bread",
     title: "갓 구운 당근 빵",
     emoji: "🥐",
-    ingredientAsset: "ITEM_CARROT",
-    ingredientQty: 1,
-    producedAsset: "ITEM_BREAD",
+    ingredients: [{ asset: "ITEM_CARROT", quantity: 1 }],
+    producedAsset: null,
+    displayOnly: true,
   },
 ];
 

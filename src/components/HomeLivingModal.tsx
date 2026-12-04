@@ -23,6 +23,8 @@ interface HomeLivingModalProps {
   tab: HomeModalTab;
   state: HomeLivingState;
   inventory: Quantity[];
+  cookingLevel?: number;
+  cookingXp?: number;
   busy?: boolean;
   errorMessage?: string | null;
   canRetry?: boolean;
@@ -52,6 +54,8 @@ export function HomeLivingModal({
   tab,
   state,
   inventory,
+  cookingLevel = 1,
+  cookingXp = 0,
   busy = false,
   errorMessage = null,
   canRetry = false,
@@ -85,7 +89,7 @@ export function HomeLivingModal({
               {tab === "home-study"
                 ? `읽을 책을 고르면 캐릭터가 책장 앞에서 독서합니다 (누적 지식 ${state.knowledgeXp})`
                 : tab === "home-kitchen"
-                  ? "집 부엌 전용 조리로 재료 1회 차감 후 완성품 지급과 식탁 진열이 함께 반영됩니다."
+                  ? `내 요리 Lv.${cookingLevel} (${cookingXp} XP) · 재료 1회 차감 · 코인/XP 미발행`
                   : "침실·독서·부엌 분위기를 1탭으로 바꾸고 마음에 안 들면 바로 되돌리세요."}
             </p>
           </div>
@@ -179,32 +183,68 @@ export function HomeLivingModal({
               )}
 
               {HOME_DISHES.map((dish) => {
-                const have = getQty(dish.ingredientAsset);
-                const canCook = have >= dish.ingredientQty;
+                const hasIngredients = dish.ingredients.every(
+                  (ing) => getQty(ing.asset) >= ing.quantity
+                );
+                const meetsSkill =
+                  !dish.requiredCookingLevel ||
+                  cookingLevel >= dish.requiredCookingLevel ||
+                  (dish.requiredCookingXp !== undefined &&
+                    cookingXp >= dish.requiredCookingXp);
+                const canCook = hasIngredients && meetsSkill;
                 return (
                   <div
                     key={dish.key}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e5d2b5] bg-white p-3.5"
                   >
-                    <div>
-                      <div className="text-sm font-bold">
-                        {dish.emoji} {dish.title}
-                      </div>
-                      <div className="mt-0.5 text-xs text-[#6d5038]">
-                        재료: {formatAssetLabel(dish.ingredientAsset)}{" "}
-                        {dish.ingredientQty}개 필요{" "}
-                        <span
-                          className={
-                            canCook
-                              ? "font-bold text-emerald-700"
-                              : "font-bold text-rose-600"
-                          }
-                        >
-                          (보유 {have}개)
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-sm font-bold">
+                        <span>
+                          {dish.emoji} {dish.title}
                         </span>
+                        {dish.displayOnly && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                            식탁 전시 전용
+                          </span>
+                        )}
+                        {dish.requiredCookingLevel && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              meetsSkill
+                                ? "bg-emerald-100 text-emerald-900"
+                                : "bg-rose-100 text-rose-800"
+                            }`}
+                          >
+                            요리 Lv.{dish.requiredCookingLevel} (
+                            {dish.requiredCookingXp ?? 100} XP)
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[#6d5038]">
+                        <span>재료:</span>
+                        {dish.ingredients.map((ing) => {
+                          const have = getQty(ing.asset);
+                          const ok = have >= ing.quantity;
+                          return (
+                            <span key={ing.asset}>
+                              {formatAssetLabel(ing.asset)} {ing.quantity}개{" "}
+                              <span
+                                className={
+                                  ok
+                                    ? "font-bold text-emerald-700"
+                                    : "font-bold text-rose-600"
+                                }
+                              >
+                                (보유 {have})
+                              </span>
+                            </span>
+                          );
+                        })}
                       </div>
                       <div className="text-[11px] text-[#8a6a4d]">
-                        완성: {formatAssetLabel(dish.producedAsset)} 1개 + 마이홈 식탁 전시 (0 COIN)
+                        {dish.displayOnly || !dish.producedAsset
+                          ? "완성: 마이홈 식탁 전시만 (인벤토리·시장 지급 없음 · 0 COIN)"
+                          : `완성: ${formatAssetLabel(dish.producedAsset)} 1개 지급 + 마이홈 식탁 전시 (0 COIN · 공동부엌 쿨다운 공유)`}
                       </div>
                     </div>
                     <button
@@ -216,7 +256,15 @@ export function HomeLivingModal({
                       }}
                       className="rounded-xl bg-[#d97736] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#b85f25] disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      {busy ? "처리 중..." : canCook ? "요리 시작" : "재료 부족"}
+                      {busy
+                        ? "처리 중..."
+                        : !meetsSkill
+                          ? `요리 Lv.${dish.requiredCookingLevel} 필요`
+                          : !hasIngredients
+                            ? "재료 부족"
+                            : dish.displayOnly
+                              ? "식탁 전시 조리"
+                              : "요리 시작"}
                     </button>
                   </div>
                 );
