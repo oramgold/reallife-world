@@ -533,7 +533,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Consume home recipe ingredients, credit one dish and update the plate atomically */
+        /**
+         * Plate a home dish using the server recipe
+         * @description Tradable fish stew and mushroom soup use the latest communal action definition, skill, facility and shared timer. Carrot bread consumes one carrot for display only. No home recipe awards coins or XP.
+         */
         post: operations["cookAtHome"];
         delete?: never;
         options?: never;
@@ -2544,6 +2547,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
         };
     };
     setHomeTheme: {

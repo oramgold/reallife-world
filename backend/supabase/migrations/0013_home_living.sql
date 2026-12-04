@@ -1,18 +1,20 @@
 BEGIN;
 SET LOCAL search_path = pg_catalog,world,economy,pg_temp;
 
--- Home recipes correspond to the ingredients shown by HOME_DISHES. They are
--- independent of the public kitchen action definitions and never issue coins.
+-- Tradable dishes use the latest communal action definition. A display-only
+-- dish has a consumed ingredient but no inventory product or economic action.
 CREATE TABLE world.home_recipes (
     key text PRIMARY KEY, label text NOT NULL, emoji text NOT NULL,
-    ingredient text NOT NULL REFERENCES assets(code) CHECK (left(ingredient,5)='ITEM_'),
-    quantity int NOT NULL CHECK(quantity>0),
-    product text NOT NULL REFERENCES assets(code) CHECK (left(product,5)='ITEM_')
+    action_key text UNIQUE,
+    product text REFERENCES assets(code) CHECK (left(product,5)='ITEM_'),
+    display_ingredient text REFERENCES assets(code) CHECK (left(display_ingredient,5)='ITEM_'),
+    CHECK ((action_key IS NOT NULL) = (product IS NOT NULL)),
+    CHECK ((action_key IS NULL) = (display_ingredient IS NOT NULL))
 );
 INSERT INTO home_recipes VALUES
-    ('mushroom_soup','솔숲 버섯 수프','🍲','ITEM_MUSHROOM',2,'ITEM_MUSHROOM_SOUP'),
-    ('fish_stew','강변 생선 스튜','🥘','ITEM_FISH',1,'ITEM_FISH_STEW'),
-    ('carrot_bread','갓 구운 당근 빵','🥐','ITEM_CARROT',1,'ITEM_BREAD');
+    ('mushroom_soup','솔숲 버섯 수프','🍲','cook.mushroom_soup','ITEM_MUSHROOM_SOUP',NULL),
+    ('fish_stew','강변 생선 스튜','🥘','cook.fish_stew','ITEM_FISH_STEW',NULL),
+    ('carrot_bread','갓 구운 당근 빵','🥐',NULL,NULL,'ITEM_CARROT');
 
 CREATE TABLE world.home_living (
     character_id uuid PRIMARY KEY REFERENCES characters,
@@ -61,13 +63,47 @@ END $$;
 
 CREATE FUNCTION world.cook_home_dish(c characters, dish_key text) RETURNS void
 LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
-DECLARE recipe home_recipes; journal uuid;
+DECLARE recipe home_recipes; d action_defs; journal uuid; ingredients jsonb; part jsonb;
+    sink uuid; run_id uuid; kitchen uuid;
 BEGIN
     SELECT * INTO recipe FROM home_recipes WHERE key=dish_key;
     IF NOT FOUND THEN RAISE EXCEPTION 'invalid_recipe'; END IF;
+    IF recipe.action_key IS NULL THEN
+        ingredients:=jsonb_build_array(jsonb_build_object('asset',recipe.display_ingredient,'quantity',1));
+    ELSE
+        SELECT * INTO d FROM action_defs WHERE key=recipe.action_key ORDER BY version DESC LIMIT 1;
+        -- Only serve a canonical single-item recipe. An incompatible new
+        -- definition must be reviewed before the home can issue that item.
+        IF NOT FOUND OR d.produces<>jsonb_build_array(jsonb_build_object('asset',recipe.product,'quantity',1))
+            OR jsonb_typeof(d.consumes)<>'array' OR jsonb_array_length(d.consumes)=0
+            THEN RAISE EXCEPTION 'invalid_recipe'; END IF;
+        IF d.skill IS NOT NULL AND NOT EXISTS (
+            SELECT FROM character_skills WHERE character_id=c.id AND skill=d.skill
+        ) THEN RAISE EXCEPTION 'missing_skill'; END IF;
+        -- The home UI can use only a kitchen the character could cook in directly.
+        SELECT s.id INTO kitchen FROM spaces s WHERE s.town_id=c.town_id AND s.kind=ANY(d.space_kinds)
+            AND permitted(c,s.id,'act') AND (d.facility IS NULL OR EXISTS (
+                SELECT FROM placements p JOIN facilities f USING(asset) WHERE p.space_id=s.id AND f.kind=d.facility))
+            ORDER BY s.id LIMIT 1;
+        IF NOT FOUND THEN RAISE EXCEPTION 'invalid_facility'; END IF;
+        ingredients:=d.consumes;
+    END IF;
+
+    SELECT id INTO STRICT sink FROM accounts WHERE purpose='sink';
     INSERT INTO journals(kind) VALUES('consumption') RETURNING id INTO journal;
-    PERFORM move_asset(journal,recipe.ingredient,c.wallet,(SELECT id FROM accounts WHERE purpose='sink'),recipe.quantity);
-    PERFORM move_asset(journal,recipe.product,(SELECT id FROM accounts WHERE purpose='issuance'),c.wallet,1);
+    FOR part IN SELECT value FROM jsonb_array_elements(ingredients) LOOP
+        PERFORM move_asset(journal,part->>'asset',c.wallet,sink,(part->>'quantity')::bigint);
+    END LOOP;
+    IF recipe.product IS NOT NULL THEN
+        PERFORM move_asset(journal,recipe.product,(SELECT id FROM accounts WHERE purpose='issuance'),c.wallet,1);
+        -- The real definition/run shares the existing actor-wide cooldown and
+        -- prerequisite guards with /actions, including rollback on rejection.
+        run_id:=gen_random_uuid();
+        INSERT INTO action_runs(id,actor,definition,space_id,result)
+            VALUES(run_id,c.id,d.id,kitchen,jsonb_build_object('id',run_id,'status','completed',
+                'action_key',d.key,'consumed',ingredients,'produced',d.produces,'xp','[]'::jsonb,
+                'effects_used','[]'::jsonb,'effects_created','[]'::jsonb,'journal_id',journal));
+    END IF;
     -- The plate displays the last dish cooked; it is not a second inventory item.
     UPDATE home_living SET plated=recipe.key WHERE character_id=c.id;
 END $$;
@@ -117,7 +153,7 @@ BEGIN
         END CASE;
         result:=living_json(c.id);
     EXCEPTION WHEN raise_exception THEN
-        IF SQLERRM NOT IN ('invalid_request','invalid_book','invalid_recipe','insufficient_balance') THEN RAISE; END IF;
+        IF SQLERRM NOT IN ('invalid_request','invalid_book','invalid_recipe','insufficient_balance','missing_skill','invalid_facility','invalid_inputs') THEN RAISE; END IF;
         fault:=SQLERRM;
     END;
     INSERT INTO command_receipts VALUES(c.id,op,request_key,payload,coalesce(result,'null'::jsonb),fault);

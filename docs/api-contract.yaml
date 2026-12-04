@@ -726,7 +726,11 @@ paths:
   /v1/spaces/{spaceId}/living/cook:
     post:
       operationId: cookAtHome
-      summary: Consume home recipe ingredients, credit one dish and update the plate atomically
+      summary: Plate a home dish using the server recipe
+      description: >
+        Tradable fish stew and mushroom soup use the latest communal action definition,
+        skill, facility and shared timer. Carrot bread consumes one carrot for display
+        only. No home recipe awards coins or XP.
       parameters:
         - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -746,6 +750,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/spaces/{spaceId}/living/theme:
     post:
       operationId: setHomeTheme
