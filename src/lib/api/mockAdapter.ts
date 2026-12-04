@@ -3702,4 +3702,175 @@ export class InMemoryMockApiAdapter implements ReallifeApiClient {
       };
     });
   }
+
+  /** PR #26 (0012 planned): Real-Life <-> Game Bidirectional O2O Missions (non-redeemable self-checkin COIN + item + XP + stamps) */
+  private o2oTotalStamps = 0;
+  private o2oCompletedDay = new Map<string, string>();
+
+  private static readonly O2O_MISSIONS: Array<{
+    id: string;
+    key: string;
+    title: string;
+    real_life_task: string;
+    location_hint: string;
+    category: "walk" | "cafe" | "dining" | "culture";
+    real_life_reward_label: string;
+    game_reward: {
+      coins: number;
+      redeemable: boolean;
+      xp: number;
+      skill: string;
+      item: string | null;
+      stamps: number;
+    };
+  }> = [
+    {
+      id: "94000000-0000-4000-8000-000000000001",
+      key: "o2o.walk_3000",
+      title: "동네 산책 3,000보 걷기",
+      real_life_task: "밖에서 가볍게 20분 산책하고 오늘의 걸음을 인증해 주세요.",
+      location_hint: "어디서나 산책로 · 공원",
+      category: "walk",
+      real_life_reward_label: "현실 건강 스탬프 +1",
+      game_reward: {
+        coins: 30,
+        redeemable: false,
+        xp: 15,
+        skill: "foraging",
+        item: "ITEM_WOOD",
+        stamps: 1,
+      },
+    },
+    {
+      id: "94000000-0000-4000-8000-000000000002",
+      key: "o2o.eco_tumbler",
+      title: "동네 카페 텀블러 사용하기",
+      real_life_task: "카페에서 일회용 컵 대신 개인 텀블러를 사용하고 체크인하세요.",
+      location_hint: "동네 카페 · 로컬 로스터리",
+      category: "cafe",
+      real_life_reward_label: "에코 스탬프 +1 (제휴 카페 할인 연계)",
+      game_reward: {
+        coins: 25,
+        redeemable: false,
+        xp: 15,
+        skill: "community",
+        item: "ITEM_BREAD",
+        stamps: 1,
+      },
+    },
+    {
+      id: "94000000-0000-4000-8000-000000000003",
+      key: "o2o.local_dining",
+      title: "로컬 식당에서 따뜻한 한 끼",
+      real_life_task: "동네 식당/버거 가게에서 식사하고 캐릭터에게도 버거를 선물하세요.",
+      location_hint: "버거 골목 제휴 매장 · 동네 식당",
+      category: "dining",
+      real_life_reward_label: "미식 스탬프 +1 (영수증 검증 시 교환 가능 코인 별도 지급)",
+      game_reward: {
+        coins: 35,
+        redeemable: false,
+        xp: 15,
+        skill: "cooking",
+        item: "ITEM_MEAL_BURGER",
+        stamps: 1,
+      },
+    },
+    {
+      id: "94000000-0000-4000-8000-000000000004",
+      key: "o2o.bookstore_visit",
+      title: "서점·도서관 20분 머물기",
+      real_life_task: "조용한 서점이나 도서관에서 책 한 권을 펼치고 체크인하세요.",
+      location_hint: "동네 책방 · 도서관",
+      category: "culture",
+      real_life_reward_label: "문화 스탬프 +1",
+      game_reward: {
+        coins: 25,
+        redeemable: false,
+        xp: 20,
+        skill: "codex",
+        item: null,
+        stamps: 1,
+      },
+    },
+  ];
+
+  async listO2oMissions(): Promise<import("./types").O2oMissionPage> {
+    const day = this.getKstDayKey(this.now());
+    return this.clone({
+      day,
+      total_stamps: this.o2oTotalStamps,
+      items: InMemoryMockApiAdapter.O2O_MISSIONS.map((m) => ({
+        ...m,
+        completed_today: this.o2oCompletedDay.get(m.id) === day,
+      })),
+    });
+  }
+
+  async checkinO2oMission(
+    missionId: string,
+    body: { proof_note?: string },
+    opts?: WriteOptions
+  ): Promise<import("./types").O2oCheckinResult> {
+    return this.withIdempotency(
+      "checkinO2oMission",
+      { missionId, body },
+      opts,
+      () => {
+        const def = InMemoryMockApiAdapter.O2O_MISSIONS.find(
+          (m) => m.id === missionId || m.key === missionId
+        );
+        if (!def) {
+          throw new ApiClientError(404, {
+            code: "not_found",
+            message: "현실 미션을 찾을 수 없습니다.",
+          });
+        }
+        const day = this.getKstDayKey(this.now());
+        if (this.o2oCompletedDay.get(def.id) === day) {
+          throw new ApiClientError(409, {
+            code: "already_checked_in_today",
+            message: "오늘 이미 완료한 현실 미션입니다!",
+          });
+        }
+
+        const note = (body.proof_note ?? "").trim();
+        if (note.length > 140) {
+          throw new ApiClientError(422, {
+            code: "invalid_proof_note",
+            message: "인증 메모는 140자 이내로 입력해 주세요.",
+          });
+        }
+
+        this.o2oCompletedDay.set(def.id, day);
+        this.o2oTotalStamps += def.game_reward.stamps;
+
+        const journalId = createIdempotencyKey();
+        // Self-checkin O2O mission awards NON-REDEEMABLE COIN only (strict anti-inflation rule)
+        const coin = this.getOrCreateBalance("COIN", "coin");
+        coin.total += def.game_reward.coins;
+        this.addLedger({
+          journal_id: journalId,
+          kind: "transfer",
+          asset: "COIN",
+          quantity: def.game_reward.coins,
+          direction: "in",
+          redeemable_part: 0,
+        });
+
+        if (def.game_reward.item) {
+          this.adjustItem(def.game_reward.item, 1, journalId);
+        }
+        this.recordSkillXp(def.game_reward.skill, def.game_reward.xp);
+
+        return {
+          mission: {
+            ...def,
+            completed_today: true,
+          },
+          total_stamps: this.o2oTotalStamps,
+          message: `🌍 [${def.title}] 현실·캐릭터 동시 보상 지급 완료! (+${def.game_reward.coins} COIN · 스탬프 +${def.game_reward.stamps})`,
+        };
+      }
+    );
+  }
 }

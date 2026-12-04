@@ -4,7 +4,9 @@ import type { RoomId } from "./interiors";
 export type OutdoorZoneId =
   | "haedeun-town-2d"
   | "pine-forest-2d"
-  | "coastal-walk-2d";
+  | "coastal-walk-2d"
+  | "moonlight-hill-2d"
+  | "riverside-market-2d";
 
 export type OutdoorActivityKind =
   | "order-board"
@@ -18,7 +20,8 @@ export type OutdoorActivityKind =
   | "forest"
   | "beach"
   | "quests"
-  | "pet";
+  | "pet"
+  | "o2o-missions";
 
 export interface MapObjectPlacement {
   id: string;
@@ -64,6 +67,16 @@ function buildVillageGround(): number[][] {
   for (let ty = 0; ty < TOWN_H; ty++) {
     const row: number[] = [];
     for (let tx = 0; tx < TOWN_W; tx++) {
+      // North portal to Moonlight Hill Camping (tx 13..14, ty 1)
+      if ((tx === 13 || tx === 14) && ty === 1) {
+        row.push(TILE_INDEX.tile_portal);
+        continue;
+      }
+      // West portal to Riverside Market Street (tx 1, ty 9..10)
+      if (tx === 1 && (ty === 9 || ty === 10)) {
+        row.push(TILE_INDEX.tile_portal);
+        continue;
+      }
       // East portal to Pine Forest (tx 26, ty 9..10)
       if (tx === 26 && (ty === 9 || ty === 10)) {
         row.push(TILE_INDEX.tile_portal);
@@ -81,12 +94,12 @@ function buildVillageGround(): number[][] {
         continue;
       }
 
-      // Main village cobble plaza & avenues
+      // Main village cobble plaza & avenues (extended to North/West portals)
       const isCentralSquare = tx >= 9 && tx <= 18 && ty >= 6 && ty <= 12;
       const isMainHorizontal = ty >= 9 && ty <= 10 && tx >= 2 && tx <= 25;
       const isNorthEntranceStrip = ty === 5 && tx >= 3 && tx <= 23;
       const isSouthEntranceStrip = ty === 15 && tx >= 3 && tx <= 23;
-      const isNorthSouthRoad = (tx === 13 || tx === 14) && ty >= 5 && ty <= 17;
+      const isNorthSouthRoad = (tx === 13 || tx === 14) && ty >= 2 && ty <= 17;
       if (
         isCentralSquare ||
         isMainHorizontal ||
@@ -122,13 +135,41 @@ function buildVillageGround(): number[][] {
 export const HAEDEUN_VILLAGE_2D: OutdoorMap2D = {
   id: "haedeun-town-2d",
   name: "해든 마을 광장",
-  subtitle: "주말 마켓 · 생활 시설 · 동쪽 솔숲 / 남쪽 해변 연결",
+  subtitle: "동: 솔숲 · 남: 해변 · 북: 달빛 언덕 · 서: 강변 시장 연결",
   width: TOWN_W,
   height: TOWN_H,
   spawn: { tx: 13, ty: 9 },
   dogSpawn: { tx: 14, ty: 10 },
   ground: buildVillageGround(),
   portals: [
+    {
+      tx: 13,
+      ty: 1,
+      targetZone: "moonlight-hill-2d",
+      targetSpawn: { tx: 11, ty: 15 },
+      label: "북쪽 포털 → 달빛 언덕 캠핑장",
+    },
+    {
+      tx: 14,
+      ty: 1,
+      targetZone: "moonlight-hill-2d",
+      targetSpawn: { tx: 12, ty: 15 },
+      label: "북쪽 포털 → 달빛 언덕 캠핑장",
+    },
+    {
+      tx: 1,
+      ty: 9,
+      targetZone: "riverside-market-2d",
+      targetSpawn: { tx: 23, ty: 8 },
+      label: "서쪽 포털 → 강변 시장 거리",
+    },
+    {
+      tx: 1,
+      ty: 10,
+      targetZone: "riverside-market-2d",
+      targetSpawn: { tx: 23, ty: 9 },
+      label: "서쪽 포털 → 강변 시장 거리",
+    },
     {
       tx: 26,
       ty: 9,
@@ -626,8 +667,247 @@ export const COASTAL_WALK_2D: OutdoorMap2D = {
   ],
 };
 
+/* -------------------------------------------------------------------------- */
+/* 4. 달빛 언덕 캠핑장 (Moonlight Hill Camping — 24×18)                         */
+/* -------------------------------------------------------------------------- */
+const HILL_W = 24;
+const HILL_H = 18;
+
+function buildMoonlightHillGround(): number[][] {
+  const g: number[][] = [];
+  for (let ty = 0; ty < HILL_H; ty++) {
+    const row: number[] = [];
+    for (let tx = 0; tx < HILL_W; tx++) {
+      // South portal back to Haedeun Town Plaza (tx 11..12, ty 17)
+      if ((tx === 11 || tx === 12) && ty === 17) {
+        row.push(TILE_INDEX.tile_portal);
+        continue;
+      }
+      // Small mountain pond at top-right
+      if (tx >= 17 && tx <= 21 && ty >= 2 && ty <= 5) {
+        row.push(TILE_INDEX.tile_water);
+        continue;
+      }
+      // Central stargazing deck & climbing trail
+      const isDeck = tx >= 8 && tx <= 15 && ty >= 6 && ty <= 11;
+      const isTrail = (tx === 11 || tx === 12) && ty >= 4 && ty <= 16;
+      const isSidePath = ty === 8 && tx >= 4 && tx <= 19;
+      if (isDeck) {
+        row.push(TILE_INDEX.tile_cobble);
+        continue;
+      }
+      if (isTrail || isSidePath) {
+        row.push(TILE_INDEX.tile_dirt);
+        continue;
+      }
+      row.push(TILE_INDEX.tile_grass);
+    }
+    g.push(row);
+  }
+  return g;
+}
+
+export const MOONLIGHT_HILL_2D: OutdoorMap2D = {
+  id: "moonlight-hill-2d",
+  name: "달빛 언덕 캠핑장",
+  subtitle: "별빛 전망대 · 캠프파이어 식탁 · 장작 채집 & 야간 반딧불이 명소",
+  width: HILL_W,
+  height: HILL_H,
+  spawn: { tx: 11, ty: 15 },
+  dogSpawn: { tx: 12, ty: 14 },
+  ground: buildMoonlightHillGround(),
+  portals: [
+    {
+      tx: 11,
+      ty: 17,
+      targetZone: "haedeun-town-2d",
+      targetSpawn: { tx: 13, ty: 2 },
+      label: "남쪽 포털 → 해든 마을 광장",
+    },
+    {
+      tx: 12,
+      ty: 17,
+      targetZone: "haedeun-town-2d",
+      targetSpawn: { tx: 14, ty: 2 },
+      label: "남쪽 포털 → 해든 마을 광장",
+    },
+  ],
+  objects: [
+    {
+      id: "hill-sign",
+      frameKey: "prop_mailbox",
+      tx: 10,
+      ty: 15,
+      label: "이정표: ↓ 해든 마을 광장 / ↑ 달빛 언덕 전망대",
+    },
+    {
+      id: "hill-o2o-board",
+      frameKey: "prop_quest_board",
+      tx: 11,
+      ty: 5,
+      label: "현실 산책 · 별빛 미션 게시판 (현실 ↔ 게임 보상)",
+      activity: "o2o-missions",
+    },
+    {
+      id: "hill-camp-table",
+      frameKey: "prop_dining_table",
+      tx: 11,
+      ty: 9,
+      label: "달빛 캠프파이어 식탁 (함께 식사 · 버프)",
+      activity: "kitchen-dining",
+    },
+    {
+      id: "hill-wood-w",
+      frameKey: "prop_tree_oak",
+      tx: 4,
+      ty: 5,
+      label: "언덕 참나무 장작 (목재 채집)",
+      activity: "gather-wood",
+    },
+    {
+      id: "hill-wood-e",
+      frameKey: "prop_tree_oak",
+      tx: 18,
+      ty: 10,
+      label: "별빛 소나무 (목재 채집)",
+      activity: "gather-wood",
+    },
+    {
+      id: "hill-forage",
+      frameKey: "prop_farm_plot",
+      tx: 5,
+      ty: 11,
+      label: "언덕 야생 버섯 군락지 (솔숲 채집)",
+      activity: "forest",
+    },
+    { id: "hlamp-1", frameKey: "prop_street_lamp", tx: 8, ty: 6 },
+    { id: "hlamp-2", frameKey: "prop_street_lamp", tx: 15, ty: 6 },
+    { id: "hlamp-3", frameKey: "prop_street_lamp", tx: 8, ty: 11 },
+    { id: "hlamp-4", frameKey: "prop_street_lamp", tx: 15, ty: 11 },
+  ],
+};
+
+/* -------------------------------------------------------------------------- */
+/* 5. 강변 시장 거리 (Riverside Market Street — 26×18)                          */
+/* -------------------------------------------------------------------------- */
+const MARKET_W = 26;
+const MARKET_H = 18;
+
+function buildRiversideMarketGround(): number[][] {
+  const g: number[][] = [];
+  for (let ty = 0; ty < MARKET_H; ty++) {
+    const row: number[] = [];
+    for (let tx = 0; tx < MARKET_W; tx++) {
+      // East portal back to Haedeun Town Plaza (tx 25, ty 8..9)
+      if (tx === 25 && (ty === 8 || ty === 9)) {
+        row.push(TILE_INDEX.tile_portal);
+        continue;
+      }
+      // Southern riverside canal
+      if (ty >= 15) {
+        row.push(TILE_INDEX.tile_water);
+        continue;
+      }
+      // Long market promenade & side alleys
+      const isAvenue = ty >= 7 && ty <= 10 && tx >= 2 && tx <= 24;
+      const isPlaza = tx >= 9 && tx <= 16 && ty >= 4 && ty <= 13;
+      const isRiverWalk = ty === 13 && tx >= 3 && tx <= 23;
+      if (isAvenue || isPlaza || isRiverWalk) {
+        row.push(TILE_INDEX.tile_cobble);
+        continue;
+      }
+      row.push(TILE_INDEX.tile_grass);
+    }
+    g.push(row);
+  }
+  return g;
+}
+
+export const RIVERSIDE_MARKET_2D: OutdoorMap2D = {
+  id: "riverside-market-2d",
+  name: "강변 시장 거리",
+  subtitle: "로컬 제휴 팝업 부스 · 현실 미션 교환소 · 강변 산책로 & 낚시",
+  width: MARKET_W,
+  height: MARKET_H,
+  spawn: { tx: 23, ty: 8 },
+  dogSpawn: { tx: 22, ty: 9 },
+  ground: buildRiversideMarketGround(),
+  portals: [
+    {
+      tx: 25,
+      ty: 8,
+      targetZone: "haedeun-town-2d",
+      targetSpawn: { tx: 2, ty: 9 },
+      label: "동쪽 포털 → 해든 마을 광장",
+    },
+    {
+      tx: 25,
+      ty: 9,
+      targetZone: "haedeun-town-2d",
+      targetSpawn: { tx: 2, ty: 10 },
+      label: "동쪽 포털 → 해든 마을 광장",
+    },
+  ],
+  objects: [
+    {
+      id: "rm-sign",
+      frameKey: "prop_mailbox",
+      tx: 23,
+      ty: 6,
+      label: "이정표: → 해든 마을 광장 / ← 강변 시장 거리",
+    },
+    {
+      id: "rm-o2o-hub",
+      frameKey: "prop_market_stall",
+      tx: 11,
+      ty: 5,
+      label: "🌍 현실 ↔ 게임 O2O 미션 팝업 부스 (체크인 · 양방향 보상)",
+      activity: "o2o-missions",
+    },
+    {
+      id: "rm-stall-w",
+      frameKey: "prop_market_stall",
+      tx: 5,
+      ty: 5,
+      label: "로컬 장터 노점 (배달 · 장터 활동)",
+      activity: "market",
+    },
+    {
+      id: "rm-stall-e",
+      frameKey: "prop_market_stall",
+      tx: 17,
+      ty: 5,
+      label: "강변 의뢰 게시판",
+      activity: "order-board",
+    },
+    {
+      id: "rm-pier",
+      frameKey: "prop_fishing_pier",
+      tx: 12,
+      ty: 13,
+      label: "강변 시장 낚시 부두 (낚시하기)",
+      activity: "fish",
+    },
+    {
+      id: "rm-dining",
+      frameKey: "prop_dining_table",
+      tx: 6,
+      ty: 11,
+      label: "강변 테라스 식탁 (함께 식사)",
+      activity: "kitchen-dining",
+    },
+    { id: "rmlamp-1", frameKey: "prop_street_lamp", tx: 4, ty: 7 },
+    { id: "rmlamp-2", frameKey: "prop_street_lamp", tx: 12, ty: 7 },
+    { id: "rmlamp-3", frameKey: "prop_street_lamp", tx: 20, ty: 7 },
+    { id: "rmtree-1", frameKey: "prop_tree_oak", tx: 2, ty: 2, label: "강변 느티나무 (목재 채집)", activity: "gather-wood" },
+    { id: "rmtree-2", frameKey: "prop_tree_oak", tx: 22, ty: 2, label: "강변 버드나무 (목재 채집)", activity: "gather-wood" },
+  ],
+};
+
 export const OUTDOOR_ZONES: Record<OutdoorZoneId, OutdoorMap2D> = {
   "haedeun-town-2d": HAEDEUN_VILLAGE_2D,
   "pine-forest-2d": PINE_FOREST_2D,
   "coastal-walk-2d": COASTAL_WALK_2D,
+  "moonlight-hill-2d": MOONLIGHT_HILL_2D,
+  "riverside-market-2d": RIVERSIDE_MARKET_2D,
 };

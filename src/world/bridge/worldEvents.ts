@@ -17,7 +17,8 @@ export type ActivityModalTarget =
   | "quests"
   | "profile"
   | "pet"
-  | "npc";
+  | "npc"
+  | "o2o-missions";
 
 export interface VisitHomeTarget {
   spaceId: string;

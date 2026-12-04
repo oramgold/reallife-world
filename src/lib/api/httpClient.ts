@@ -566,6 +566,25 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     );
   }
 
+  listO2oMissions(): Promise<import("./types").O2oMissionPage> {
+    return this.request<import("./types").O2oMissionPage>(
+      "GET",
+      "/v1/o2o-missions"
+    );
+  }
+
+  checkinO2oMission(
+    missionId: string,
+    body: { proof_note?: string },
+    opts?: WriteOptions
+  ): Promise<import("./types").O2oCheckinResult> {
+    return this.request<import("./types").O2oCheckinResult>(
+      "POST",
+      `/v1/o2o-missions/${missionId}/checkin`,
+      { body, writeOptions: opts }
+    );
+  }
+
   createSimulatedClaim(
     body: CreateSimulatedClaimRequest,
     opts?: WriteOptions
