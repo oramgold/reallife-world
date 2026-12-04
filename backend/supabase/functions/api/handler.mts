@@ -27,7 +27,9 @@ export interface Backend {
       | "codex_read"
       | "codex_command"
       | "npc_command"
-      | "npc_read",
+      | "npc_read"
+      | "village_read"
+      | "village_command",
     args: RpcArgs,
   ): Promise<unknown>;
 }
@@ -39,7 +41,10 @@ export class DatabaseError extends Error {
 
 type Operation = keyof operations;
 const readRpc: Partial<
-  Record<Operation, "reward_read" | "growth_read" | "market_read" | "codex_read" | "npc_read">
+  Record<
+    Operation,
+    "reward_read" | "growth_read" | "market_read" | "codex_read" | "npc_read" | "village_read"
+  >
 > = {
   getClaim: "reward_read",
   listClaims: "reward_read",
@@ -51,9 +56,19 @@ const readRpc: Partial<
   listGuestbook: "market_read",
   getCodex: "codex_read",
   listNpcs: "npc_read",
+  getWardrobe: "village_read",
+  getBulletin: "village_read",
 };
 const commandRpc: Partial<
-  Record<Operation, "reward_command" | "growth_command" | "market_command" | "codex_command" | "npc_command">
+  Record<
+    Operation,
+    | "reward_command"
+    | "growth_command"
+    | "market_command"
+    | "codex_command"
+    | "npc_command"
+    | "village_command"
+  >
 > = {
   createEvidenceUpload: "reward_command",
   createClaim: "reward_command",
@@ -69,6 +84,10 @@ const commandRpc: Partial<
   claimCodexMilestone: "codex_command",
   talkToNpc: "npc_command",
   giftToNpc: "npc_command",
+  purchaseWardrobeItem: "village_command",
+  equipWardrobe: "village_command",
+  postBulletin: "village_command",
+  cheerFestival: "village_command",
 };
 
 const statusByCode: Record<string, number> = {
@@ -102,6 +121,11 @@ const statusByCode: Record<string, number> = {
   offer_unavailable: 409,
   quest_not_ready: 409,
   milestone_not_ready: 422,
+  already_owned: 409,
+  item_not_owned: 422,
+  title_not_unlocked: 422,
+  invalid_bulletin_message: 422,
+  already_cheered_today: 409,
   already_talked_today: 409,
   already_gifted_today: 409,
   insufficient_inventory: 422,
@@ -193,6 +217,11 @@ export function createHandler(backend: Backend, internal?: InternalApi) {
         }
         const parsed = route.body.safeParse(input);
         if (!parsed.success) {
+          if (
+            route.op === "postBulletin" && parsed.error.issues.some((issue) => issue.path[0] === "message")
+          ) {
+            return failure(422, "invalid_bulletin_message");
+          }
           const badGiftQuantity = route.op === "giftToNpc" &&
             parsed.error.issues.some((issue) => issue.path[0] === "quantity");
           return failure(422, badGiftQuantity ? "invalid_gift_quantity" : "invalid_request");
