@@ -773,6 +773,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/o2o-missions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the character's missions for the current day in Asia/Seoul */
+        get: operations["listO2oMissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/o2o-missions/{missionId}/checkin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Self-check in once per character, mission and KST day */
+        post: operations["checkinO2oMission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1306,6 +1340,38 @@ export interface components {
             cheered_today: true;
             /** @enum {integer} */
             reward_xp: 5;
+        };
+        O2oMission: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            title: string;
+            real_life_task: string;
+            location_hint: string;
+            /** @enum {string} */
+            category: "walk" | "cafe" | "dining" | "culture";
+            completed_today: boolean;
+            real_life_reward_label: string;
+            game_reward: {
+                coins: number;
+                /** @enum {boolean} */
+                redeemable: false;
+                xp: number;
+                skill: string;
+                item: string | null;
+                stamps: number;
+            };
+        };
+        O2oMissionPage: {
+            /** Format: date */
+            day: string;
+            total_stamps: number;
+            items: components["schemas"]["O2oMission"][];
+        };
+        O2oCheckinResult: {
+            mission: components["schemas"]["O2oMission"];
+            total_stamps: number;
+            message: string;
         };
     };
     responses: {
@@ -2959,6 +3025,79 @@ export interface operations {
                 };
             };
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    listO2oMissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mission catalog, today's completion flags and lifetime stamps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["O2oMissionPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    checkinO2oMission: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per account and command. Same key with a different body is 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                missionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    proof_note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Settled rewards and stamp total, or the original result on replay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["O2oCheckinResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description already_checked_in_today or request_payload_conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_proof_note or invalid_request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }
