@@ -144,6 +144,12 @@ export type WorldCommand =
       state: FirstTenState;
       todayKst: string;
     }
+  | {
+      type: "walkToFirstTenBeacon";
+      tx: number;
+      ty: number;
+      label: string;
+    }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
   | { type: "exitRoom" }

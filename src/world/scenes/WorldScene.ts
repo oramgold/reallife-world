@@ -933,6 +933,14 @@ export class WorldScene extends Phaser.Scene {
           .setOrigin(0.5, 0.5)
           .setResolution(2)
           .setDepth(c.y + 12);
+        this.tweens.add({
+          targets: icon,
+          y: icon.y - 4,
+          duration: 950,
+          yoyo: true,
+          repeat: -1,
+          ease: "Sine.easeInOut",
+        });
         this.firstTenBeacons.push({
           x: c.x,
           y: c.y - 10,
@@ -970,6 +978,14 @@ export class WorldScene extends Phaser.Scene {
         .setOrigin(0.5, 0.5)
         .setResolution(2)
         .setDepth(c.y + 12);
+      this.tweens.add({
+        targets: icon,
+        y: icon.y - 4,
+        duration: 850,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
       this.firstTenBeacons.push({
         x: c.x,
         y: c.y - 8,
@@ -979,7 +995,7 @@ export class WorldScene extends Phaser.Scene {
       });
     }
 
-    // 3. Permanent visible Plaza world changes after Day 1 & Day 2 completion!
+    // 3. Permanent visible Plaza world changes + ambient villager reactions after Day 1 & Day 2!
     if (
       this.mapDef.id === "haedeun-town-2d" &&
       (state.step === "day1_done" || state.step === "day2_done") &&
@@ -1003,7 +1019,26 @@ export class WorldScene extends Phaser.Scene {
           .setOrigin(0.5, 0.5)
           .setResolution(2)
           .setDepth(89620);
-        this.firstTenProps.push(glow, prop);
+        const cheer = this.add
+          .text(
+            c.x,
+            c.y - 36,
+            state.step === "day2_done"
+              ? "💬 주민: 다과회까지 열리니 광장이 북적여!"
+              : "💬 주민: 와, 잔치상 냄새 너무 좋다!",
+            {
+              fontFamily: "system-ui, -apple-system, sans-serif",
+              fontSize: "10px",
+              fontStyle: "bold",
+              color: "#5c3416",
+              backgroundColor: "#fffaf0eb",
+              padding: { x: 5, y: 2 },
+            }
+          )
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(89630);
+        this.firstTenProps.push(glow, prop, cheer);
 
         if (state.step === "day2_done") {
           const c2 = tileToWorldCenter(13, 11);
@@ -1043,7 +1078,26 @@ export class WorldScene extends Phaser.Scene {
           .setOrigin(0.5, 0.5)
           .setResolution(2)
           .setDepth(89620);
-        this.firstTenProps.push(glow, prop);
+        const cheer = this.add
+          .text(
+            c.x,
+            c.y - 36,
+            state.step === "day2_done"
+              ? "💬 주민: 풍향계가 별빛을 반짝이고 있어!"
+              : "💬 주민: 등불길 덕분에 광장이 환해졌어!",
+            {
+              fontFamily: "system-ui, -apple-system, sans-serif",
+              fontSize: "10px",
+              fontStyle: "bold",
+              color: "#4a3210",
+              backgroundColor: "#fffaf0eb",
+              padding: { x: 5, y: 2 },
+            }
+          )
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(89630);
+        this.firstTenProps.push(glow, prop, cheer);
 
         if (state.step === "day2_done") {
           const c2 = tileToWorldCenter(16, 11);
@@ -1588,6 +1642,52 @@ export class WorldScene extends Phaser.Scene {
         todayKst: cmd.todayKst,
       });
       this.buildFirstTenVisuals();
+    } else if (cmd.type === "walkToFirstTenBeacon") {
+      const start = this.player.getTile();
+      let goal = { tx: cmd.tx, ty: cmd.ty };
+      if (!this.isWalkable(goal.tx, goal.ty)) {
+        const adj = [
+          { tx: cmd.tx, ty: cmd.ty + 1 },
+          { tx: cmd.tx, ty: cmd.ty - 1 },
+          { tx: cmd.tx - 1, ty: cmd.ty },
+          { tx: cmd.tx + 1, ty: cmd.ty },
+        ].find((c) => this.isWalkable(c.tx, c.ty));
+        if (adj) goal = adj;
+      }
+      const path = findOrthoPath(
+        start,
+        goal,
+        this.mapDef.width,
+        this.mapDef.height,
+        this.isWalkable
+      );
+      if (path.length > 0) {
+        this.player.setPath(path);
+        this.setCameraFollow(true);
+      }
+      this.player.playWorkPulse();
+      const dest = tileToWorldCenter(cmd.tx, cmd.ty);
+      this.sparkleEmitter.emitParticleAt(dest.x, dest.y - 12, 14);
+      const pop = this.add
+        .text(dest.x, dest.y - 26, `✨ ${cmd.label}`, {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "12px",
+          fontStyle: "bold",
+          color: "#6b3410",
+          backgroundColor: "#fff8e1f5",
+          padding: { x: 6, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(90000);
+      this.tweens.add({
+        targets: pop,
+        y: pop.y - 30,
+        alpha: 0,
+        duration: 950,
+        ease: "Cubic.easeOut",
+        onComplete: () => pop.destroy(),
+      });
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);

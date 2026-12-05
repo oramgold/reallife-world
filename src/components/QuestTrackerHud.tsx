@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FestivalProgress, Quest } from "@/lib/api";
 
 interface QuestTrackerHudProps {
@@ -19,6 +19,12 @@ export function QuestTrackerHud({
   onOpenQuestModal,
 }: QuestTrackerHudProps) {
   const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth <= 480) {
+      setCollapsed(true);
+    }
+  }, []);
 
   const readyCount = quests.filter((q) => q.status === "ready").length;
   // Prioritize ready quests first, then active, skip claimed & locked, max 3

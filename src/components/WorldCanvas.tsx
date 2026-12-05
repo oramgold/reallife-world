@@ -53,6 +53,7 @@ import {
 import {
   advanceFirstTenState,
   getEffectiveKstDay,
+  getFirstTenActiveSpec,
   INITIAL_FIRST_TEN,
   loadFirstTenState,
   saveFirstTenState,
@@ -619,9 +620,18 @@ export function WorldCanvas() {
     soundEngine.playClick();
     const day = todayKst || getEffectiveKstDay();
     setFirstTen((prev) => {
+      const spec = getFirstTenActiveSpec(prev, day);
       const { next, toast } = advanceFirstTenState(prev, day);
       if (next !== prev) {
         saveFirstTenState(next);
+        if (spec) {
+          bridgeRef.current?.sendCommand({
+            type: "walkToFirstTenBeacon",
+            tx: spec.tx,
+            ty: spec.ty,
+            label: spec.objectLabel,
+          });
+        }
         if (toast) {
           window.setTimeout(() => triggerCelebration(toast), 0);
         }
