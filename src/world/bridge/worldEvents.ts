@@ -2,6 +2,11 @@ import type { RoomId } from "../maps/interiors";
 import type { OutdoorZoneId } from "../maps/villageMap";
 import type { TimeOfDay, WeatherKind } from "../systems/atmosphere";
 import type { HomeLightingId } from "../systems/homeLiving";
+import type { FirstTenState } from "../systems/firstTenMin";
+import type {
+  LanternColorKey,
+  LanternStoryStep,
+} from "../systems/lanternStory";
 
 export type ActivityModalTarget =
   | "order-board"
@@ -22,7 +27,8 @@ export type ActivityModalTarget =
   | "o2o-missions"
   | "home-study"
   | "home-kitchen"
-  | "home-theme";
+  | "home-theme"
+  | "lantern-story";
 
 export interface VisitHomeTarget {
   spaceId: string;
@@ -95,6 +101,10 @@ export type WorldInteractionEvent =
       kind: "roomEntered";
       roomId: RoomId;
       spaceId: string | null;
+    }
+  | {
+      kind: "firstTenObjectTap";
+      target: "choose_feast" | "choose_lantern" | "advance";
     };
 
 export type WorldCommand =
@@ -147,6 +157,22 @@ export type WorldCommand =
       type: "setFarmPlotState";
       status: "empty" | "growing" | "ready";
       remainingSec?: number;
+    }
+  | {
+      type: "setLanternStoryState";
+      step: LanternStoryStep;
+      lanternColor: LanternColorKey | null;
+    }
+  | {
+      type: "setFirstTenState";
+      state: FirstTenState;
+      todayKst: string;
+    }
+  | {
+      type: "walkToFirstTenBeacon";
+      tx: number;
+      ty: number;
+      label: string;
     }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }

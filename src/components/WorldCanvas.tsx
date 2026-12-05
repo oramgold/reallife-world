@@ -63,16 +63,37 @@ import {
   type HomeLivingState,
 } from "@/world/systems/homeLiving";
 import type { SetHomeThemeRequest } from "@/lib/api";
+import {
+  advanceFirstTenState,
+  carePlazaProp,
+  getEffectiveKstDay,
+  getFirstTenActiveSpec,
+  INITIAL_FIRST_TEN,
+  loadFirstTenState,
+  observeAdventureDay,
+  saveFirstTenState,
+  startOtherBranch,
+  type FirstTenBranch,
+  type FirstTenState,
+} from "@/world/systems/firstTenMin";
+import {
+  INITIAL_LANTERN_STORY,
+  loadLanternStory,
+  saveLanternStory,
+  type LanternStoryState,
+} from "@/world/systems/lanternStory";
 import { soundEngine } from "@/world/systems/soundEngine";
 import { ActivityModal, type ActivityTab } from "./ActivityModal";
 import { AuthLoginModal } from "./AuthLoginModal";
 import { BulletinModal } from "./BulletinModal";
 import { CodexModal } from "./CodexModal";
 import { CouponModal } from "./CouponModal";
+import { FirstTenGuideBar } from "./FirstTenGuideBar";
 import { FleaMarketModal } from "./FleaMarketModal";
 import { GatherWoodModal } from "./GatherWoodModal";
 import { HomeLivingModal, type HomeModalTab } from "./HomeLivingModal";
 import { KitchenDiningModal } from "./KitchenDiningModal";
+import { LanternStoryModal } from "./LanternStoryModal";
 import { NeighborVisitsModal } from "./NeighborVisitsModal";
 import { NpcModal } from "./NpcModal";
 import { O2oMissionModal } from "./O2oMissionModal";
@@ -99,7 +120,7 @@ const INITIAL_TELEMETRY: WorldTelemetry = {
   locationSubtitle: "동: 솔숲 · 남: 해변 · 북: 달빛 언덕 · 서: 강변 시장 연결",
   canDecorate: false,
   decorateMode: false,
-  isTransitioning: false,
+  isTransitioning: true,
   fps: 60,
   frameTimeMs: 16.7,
   visibleProps: 0,
@@ -218,6 +239,7 @@ export function WorldCanvas() {
     | null
   >(null);
   const homeLivingGenRef = useRef(0);
+  const homeLivingWriteRevision = useRef(0);
   const homeLivingInFlightRef = useRef(false);
   const pendingHomeActionRef = useRef<{
     gen: number;
@@ -253,6 +275,17 @@ export function WorldCanvas() {
       platedDish: null,
     });
   }, [api, authSession?.userId, authSession?.accessToken]);
+  const [lanternStory, setLanternStory] = useState<LanternStoryState>(
+    INITIAL_LANTERN_STORY
+  );
+  const [firstTen, setFirstTen] = useState<FirstTenState>(INITIAL_FIRST_TEN);
+  const [todayKst, setTodayKst] = useState<string>("");
+
+  useEffect(() => {
+    setLanternStory(loadLanternStory());
+    setFirstTen(loadFirstTenState());
+    return observeAdventureDay(setTodayKst);
+  }, []);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
   const [gatherings, setGatherings] = useState<Gathering[]>([]);
@@ -321,6 +354,25 @@ export function WorldCanvas() {
     homeLiving.platedDish,
     telemetry.locationId,
   ]);
+
+  useEffect(() => {
+    if (telemetry.isTransitioning) return;
+    bridgeRef.current?.sendCommand({
+      type: "setLanternStoryState",
+      step: lanternStory.step,
+      lanternColor: lanternStory.lanternColor,
+    });
+  }, [lanternStory.step, lanternStory.lanternColor, telemetry.locationId, telemetry.isTransitioning]);
+
+  useEffect(() => {
+    if (!todayKst || telemetry.isTransitioning) return;
+    bridgeRef.current?.sendCommand({
+      type: "setFirstTenState",
+      state: firstTen,
+      todayKst,
+    });
+  }, [firstTen, todayKst, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
+
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
     bridgeRef.current?.sendCommand({ type: "playCelebration" });
@@ -386,10 +438,11 @@ export function WorldCanvas() {
             height: questPage.home.height,
           });
           const gen = homeLivingGenRef.current;
+          const revision = homeLivingWriteRevision.current;
           void api
             .getHomeLiving(homeId)
             .then((living) => {
-              if (gen !== homeLivingGenRef.current) return;
+              if (gen !== homeLivingGenRef.current || revision !== homeLivingWriteRevision.current) return;
               setHomeLiving(living);
               setHomeLivingError(null);
             })
@@ -745,6 +798,8 @@ export function WorldCanvas() {
         }
 
         if (gen !== homeLivingGenRef.current) return;
+        // Reads started before this settlement can still arrive afterwards.
+        homeLivingWriteRevision.current += 1;
         setHomeLiving(updated);
         setHomeLivingRetry(null);
         setHomeLivingError(null);
@@ -842,6 +897,114 @@ export function WorldCanvas() {
   useEffect(() => {
     homeActionHandlerRef.current = handleHomeActionComplete;
   }, [handleHomeActionComplete]);
+  const handleChooseFirstTenBranch = useCallback(
+    (branch: FirstTenBranch) => {
+      soundEngine.playClick();
+      setFirstTen((prev) => {
+        const next: FirstTenState = {
+          ...prev,
+          branch,
+          step: "clue_1",
+          dismissed: false,
+          day1CompletedKstDay: null,
+          day2CompletedKstDay: null,
+        };
+        saveFirstTenState(next);
+        return next;
+      });
+      triggerCelebration(
+        branch === "feast"
+          ? "🍲 소라의 첫 잔치상 시작! 강변 시장에서 허브 쪽지를 찾아봐요."
+          : "🏮 도윤의 첫 등불길 시작! 해변 산책로에서 조개 반사경을 찾아봐요."
+      );
+    },
+    [triggerCelebration]
+  );
+
+  const handleCarePlaza = useCallback(() => {
+    soundEngine.playClick();
+    const day = getEffectiveKstDay();
+    setFirstTen((prev) => {
+      const { next, toast } = carePlazaProp(prev, day);
+      if (next !== prev) {
+        saveFirstTenState(next);
+        const isFeast = prev.branch === "feast";
+        bridgeRef.current?.sendCommand({
+          type: "walkToFirstTenBeacon",
+          tx: isFeast ? 12 : 15,
+          ty: 10,
+          label: isFeast ? "🍲 광장 온기 +1" : "✨ 광장 온기 +1",
+        });
+        if (toast) {
+          window.setTimeout(() => triggerCelebration(toast), 0);
+        }
+      }
+      return next;
+    });
+  }, [triggerCelebration]);
+
+  const handleStartOtherBranch = useCallback(() => {
+    soundEngine.playClick();
+    setFirstTen((prev) => {
+      const next = startOtherBranch(prev);
+      if (next !== prev) {
+        saveFirstTenState(next);
+        const msg =
+          next.branch === "lantern_path"
+            ? "🏮 도윤의 첫 등불길도 이어서 시작해요! 해변 산책로로 가볼까요?"
+            : "🍲 소라의 첫 잔치상도 이어서 시작해요! 강변 시장으로 가볼까요?";
+        window.setTimeout(() => triggerCelebration(msg), 0);
+      }
+      return next;
+    });
+  }, [triggerCelebration]);
+
+  const handleAdvanceFirstTen = useCallback(() => {
+    soundEngine.playClick();
+    const day = getEffectiveKstDay();
+    setFirstTen((prev) => {
+      const spec = getFirstTenActiveSpec(prev, day);
+      const { next, toast } = advanceFirstTenState(prev, day);
+      if (next !== prev) {
+        saveFirstTenState(next);
+        if (spec) {
+          bridgeRef.current?.sendCommand({
+            type: "walkToFirstTenBeacon",
+            tx: spec.tx,
+            ty: spec.ty,
+            label: spec.objectLabel,
+          });
+        }
+        if (toast) {
+          window.setTimeout(() => triggerCelebration(toast), 0);
+        }
+      }
+      return next;
+    });
+  }, [triggerCelebration]);
+
+  const firstTenTapHandlerRef = useRef(
+    (target: "choose_feast" | "choose_lantern" | "advance") => {
+      if (target === "choose_feast") {
+        handleChooseFirstTenBranch("feast");
+      } else if (target === "choose_lantern") {
+        handleChooseFirstTenBranch("lantern_path");
+      } else {
+        handleAdvanceFirstTen();
+      }
+    }
+  );
+  useEffect(() => {
+    firstTenTapHandlerRef.current = (target) => {
+      if (target === "choose_feast") {
+        handleChooseFirstTenBranch("feast");
+      } else if (target === "choose_lantern") {
+        handleChooseFirstTenBranch("lantern_path");
+      } else {
+        handleAdvanceFirstTen();
+      }
+    };
+  }, [handleAdvanceFirstTen, handleChooseFirstTenBranch]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -868,6 +1031,8 @@ export function WorldCanvas() {
         void fieldActionHandlerRef.current(event.actionKind);
       } else if (event.kind === "homeActionComplete") {
         void homeActionHandlerRef.current(event.actionKind, event.metaKey);
+      } else if (event.kind === "firstTenObjectTap") {
+        firstTenTapHandlerRef.current(event.target);
       } else if (event.kind === "roomEntered") {
         void (async () => {
           const gen = homeLivingGenRef.current;
@@ -893,9 +1058,10 @@ export function WorldCanvas() {
 
             // Only load personal living state for the owner's own My Home (never neighbor houses)
             if (event.roomId === "interior_my_home") {
+              const revision = homeLivingWriteRevision.current;
               try {
                 const living = await api.getHomeLiving(targetSpaceId);
-                if (destroyed || gen !== homeLivingGenRef.current) return;
+                if (destroyed || gen !== homeLivingGenRef.current || revision !== homeLivingWriteRevision.current) return;
                 setHomeLiving(living);
                 setHomeLivingError(null);
                 bridge.sendCommand({
@@ -910,7 +1076,7 @@ export function WorldCanvas() {
                     : null,
                 });
               } catch (livingErr) {
-                if (destroyed || gen !== homeLivingGenRef.current) return;
+                if (destroyed || gen !== homeLivingGenRef.current || revision !== homeLivingWriteRevision.current) return;
                 const msg = formatHomeLivingError(livingErr);
                 setHomeLivingError(msg);
                 setDecorateNotice(msg);
@@ -1235,6 +1401,23 @@ export function WorldCanvas() {
             >
               🐚 해변
             </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                setActiveModal("lantern-story");
+              }}
+              className="rounded-lg border border-amber-400 bg-amber-200/90 px-2 py-1 text-[11px] font-bold text-amber-950 transition hover:bg-amber-300 disabled:opacity-50"
+            >
+              {lanternStory.step === "not_started"
+                ? "🏮 등불 이야기"
+                : lanternStory.step === "found_letter"
+                  ? "🏮 솔숲 단서"
+                  : lanternStory.step === "met_yeonwoo"
+                    ? "🏮 달빛 점화"
+                    : "🏮 등불 켜짐✨"}
+            </button>
           </div>
         )}
 
@@ -1387,7 +1570,7 @@ export function WorldCanvas() {
 
       {/* Bottom-Center: Cozy Main Game Dock (or My Home Decorate Toolbar above it) */}
       {!telemetry.canDecorate && (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 z-30 -translate-x-1/2">
+        <div className="pointer-events-none absolute bottom-3 left-1/2 z-[31] -translate-x-1/2">
           <BottomGameDock
             apiMode={api.mode}
             authSession={authSession}
@@ -1556,6 +1739,43 @@ export function WorldCanvas() {
               })}
           </div>
         </div>
+      )}
+
+      {/* First-10-Min Diegetic Guide Bar (non-blocking, skippable/resumable) */}
+      {!isInterior && activeModal === null && todayKst && (
+        <FirstTenGuideBar
+          state={firstTen}
+          todayKst={todayKst}
+          currentZoneId={telemetry.zoneId ?? "haedeun-town-2d"}
+          onChooseBranch={handleChooseFirstTenBranch}
+          onGoToZone={(zoneId) => {
+            soundEngine.playClick();
+            bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
+          }}
+          onAdvance={handleAdvanceFirstTen}
+          onCarePlaza={handleCarePlaza}
+          onStartOtherBranch={handleStartOtherBranch}
+          onDismiss={() => {
+            soundEngine.playClick();
+            setFirstTen((prev) => {
+              const next = { ...prev, dismissed: true };
+              saveFirstTenState(next);
+              return next;
+            });
+          }}
+          onResume={() => {
+            soundEngine.playClick();
+            setFirstTen((prev) => {
+              const next = { ...prev, dismissed: false };
+              saveFirstTenState(next);
+              return next;
+            });
+          }}
+          onOpenLanternStory={() => {
+            soundEngine.playClick();
+            setActiveModal("lantern-story");
+          }}
+        />
       )}
 
       {/* Bottom-Left: Minimal Controls Guide */}
@@ -1931,6 +2151,47 @@ export function WorldCanvas() {
         />
         );
       })()}
+      {activeModal === "lantern-story" && (
+        <LanternStoryModal
+          story={lanternStory}
+          currentZoneId={telemetry.zoneId ?? "haedeun-town-2d"}
+          onUpdateStory={(next, msg) => {
+            setLanternStory(next);
+            saveLanternStory(next);
+            if (msg) triggerCelebration(msg);
+          }}
+          onGoToZone={(zoneId) => {
+            soundEngine.playClick();
+            if (isInterior) {
+              bridgeRef.current?.sendCommand({ type: "exitRoom" });
+              window.setTimeout(() => {
+                bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
+              }, 260);
+            } else {
+              bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
+            }
+          }}
+          onEnterMyHome={() => {
+            soundEngine.playDoor();
+            if (isInterior) {
+              bridgeRef.current?.sendCommand({ type: "exitRoom" });
+              window.setTimeout(() => {
+                bridgeRef.current?.sendCommand({
+                  type: "enterRoom",
+                  roomId: "interior_my_home",
+                });
+              }, 260);
+            } else {
+              bridgeRef.current?.sendCommand({
+                type: "enterRoom",
+                roomId: "interior_my_home",
+              });
+            }
+          }}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
       {activeModal === "coupons" && (
         <CouponModal
           api={api}

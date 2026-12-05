@@ -26,6 +26,7 @@ export type ActiveModalKind =
   | "home-study"
   | "home-kitchen"
   | "home-theme"
+  | "lantern-story"
   | "coupons"
   | "quests"
   | "profile"
