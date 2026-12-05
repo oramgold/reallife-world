@@ -996,12 +996,23 @@ export class WorldScene extends Phaser.Scene {
     }
 
     // 3. Permanent visible Plaza world changes + ambient villager reactions after Day 1 & Day 2!
-    if (
-      this.mapDef.id === "haedeun-town-2d" &&
-      (state.step === "day1_done" || state.step === "day2_done") &&
-      state.branch
-    ) {
-      if (state.branch === "feast") {
+    const showFeastDay1 =
+      (state.branch === "feast" &&
+        (state.step === "day1_done" || state.step === "day2_done")) ||
+      state.completedBranches.includes("feast");
+    const showFeastDay2 =
+      (state.branch === "feast" && state.step === "day2_done") ||
+      state.completedBranches.includes("feast");
+    const showLanternDay1 =
+      (state.branch === "lantern_path" &&
+        (state.step === "day1_done" || state.step === "day2_done")) ||
+      state.completedBranches.includes("lantern_path");
+    const showLanternDay2 =
+      (state.branch === "lantern_path" && state.step === "day2_done") ||
+      state.completedBranches.includes("lantern_path");
+
+    if (this.mapDef.id === "haedeun-town-2d" && (showFeastDay1 || showLanternDay1)) {
+      if (showFeastDay1) {
         const c = tileToWorldCenter(12, 10);
         const glow = this.add
           .circle(c.x, c.y - 10, 44, 0xffa94d, 0.32)
@@ -1023,7 +1034,7 @@ export class WorldScene extends Phaser.Scene {
           .text(
             c.x,
             c.y - 36,
-            state.step === "day2_done"
+            showFeastDay2
               ? "💬 주민: 다과회까지 열리니 광장이 북적여!"
               : "💬 주민: 와, 잔치상 냄새 너무 좋다!",
             {
@@ -1040,7 +1051,7 @@ export class WorldScene extends Phaser.Scene {
           .setDepth(89630);
         this.firstTenProps.push(glow, prop, cheer);
 
-        if (state.step === "day2_done") {
+        if (showFeastDay2) {
           const c2 = tileToWorldCenter(13, 11);
           const g2 = this.add
             .circle(c2.x, c2.y - 8, 36, 0x8ef0b8, 0.3)
@@ -1060,7 +1071,8 @@ export class WorldScene extends Phaser.Scene {
             .setDepth(89620);
           this.firstTenProps.push(g2, p2);
         }
-      } else {
+      }
+      if (showLanternDay1) {
         const c = tileToWorldCenter(15, 10);
         const glow = this.add
           .circle(c.x, c.y - 10, 46, 0xffe066, 0.36)
@@ -1082,7 +1094,7 @@ export class WorldScene extends Phaser.Scene {
           .text(
             c.x,
             c.y - 36,
-            state.step === "day2_done"
+            showLanternDay2
               ? "💬 주민: 풍향계가 별빛을 반짝이고 있어!"
               : "💬 주민: 등불길 덕분에 광장이 환해졌어!",
             {
@@ -1099,7 +1111,7 @@ export class WorldScene extends Phaser.Scene {
           .setDepth(89630);
         this.firstTenProps.push(glow, prop, cheer);
 
-        if (state.step === "day2_done") {
+        if (showLanternDay2) {
           const c2 = tileToWorldCenter(16, 11);
           const g2 = this.add
             .circle(c2.x, c2.y - 8, 36, 0x93c5fd, 0.32)

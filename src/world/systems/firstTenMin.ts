@@ -17,6 +17,9 @@ export interface FirstTenState {
   dismissed: boolean;
   day1CompletedKstDay: string | null;
   day2CompletedKstDay: string | null;
+  completedBranches: FirstTenBranch[];
+  plazaWarmthCount: number;
+  lastWarmthKstDay: string | null;
 }
 
 export const INITIAL_FIRST_TEN: FirstTenState = {
@@ -25,6 +28,9 @@ export const INITIAL_FIRST_TEN: FirstTenState = {
   dismissed: false,
   day1CompletedKstDay: null,
   day2CompletedKstDay: null,
+  completedBranches: [],
+  plazaWarmthCount: 0,
+  lastWarmthKstDay: null,
 };
 
 const STORAGE_KEY = "vica_play_01_first10_v1";
@@ -75,6 +81,11 @@ export function loadFirstTenState(): FirstTenState {
     ];
     const step =
       parsed.step && validSteps.includes(parsed.step) ? parsed.step : "intro";
+    const completedBranches = Array.isArray(parsed.completedBranches)
+      ? parsed.completedBranches.filter(
+          (b): b is FirstTenBranch => b === "feast" || b === "lantern_path"
+        )
+      : [];
     return {
       branch: validBranch,
       step,
@@ -86,6 +97,15 @@ export function loadFirstTenState(): FirstTenState {
       day2CompletedKstDay:
         typeof parsed.day2CompletedKstDay === "string"
           ? parsed.day2CompletedKstDay
+          : null,
+      completedBranches,
+      plazaWarmthCount:
+        typeof parsed.plazaWarmthCount === "number" && parsed.plazaWarmthCount >= 0
+          ? Math.floor(parsed.plazaWarmthCount)
+          : 0,
+      lastWarmthKstDay:
+        typeof parsed.lastWarmthKstDay === "string"
+          ? parsed.lastWarmthKstDay
           : null,
     };
   } catch {
@@ -269,15 +289,81 @@ export function advanceFirstTenState(
     };
   }
   if (isNextDayReturn(prev, todayKst)) {
+    const completedBranches =
+      prev.branch && !prev.completedBranches.includes(prev.branch)
+        ? [...prev.completedBranches, prev.branch]
+        : prev.completedBranches;
     return {
       next: {
         ...prev,
         step: "day2_done",
         day2CompletedKstDay: todayKst,
+        completedBranches,
         dismissed: false,
       },
       toast: spec.completeToast,
     };
   }
   return { next: prev, toast: null };
+}
+
+export function hasBuiltPlazaProp(state: FirstTenState): boolean {
+  return (
+    state.step === "day1_done" ||
+    state.step === "day2_done" ||
+    state.completedBranches.length > 0
+  );
+}
+
+export function canCarePlazaToday(
+  state: FirstTenState,
+  todayKst: string
+): boolean {
+  return hasBuiltPlazaProp(state) && state.lastWarmthKstDay !== todayKst;
+}
+
+export function carePlazaProp(
+  prev: FirstTenState,
+  todayKst: string
+): { next: FirstTenState; toast: string | null } {
+  if (!canCarePlazaToday(prev, todayKst)) {
+    return { next: prev, toast: null };
+  }
+  const nextCount = prev.plazaWarmthCount + 1;
+  const isFeast = prev.branch === "feast";
+  return {
+    next: {
+      ...prev,
+      plazaWarmthCount: nextCount,
+      lastWarmthKstDay: todayKst,
+    },
+    toast: isFeast
+      ? `🍲 소라 잔치상에 따뜻한 국자를 더했어요! (광장 온기 ${nextCount}일째)`
+      : `✨ 도윤 등불길 심지를 다듬어 불빛이 더 환해졌어요! (광장 온기 ${nextCount}일째)`,
+  };
+}
+
+export function getUnplayedBranch(state: FirstTenState): FirstTenBranch | null {
+  if (state.step !== "day2_done" || !state.branch) return null;
+  const other: FirstTenBranch =
+    state.branch === "feast" ? "lantern_path" : "feast";
+  return state.completedBranches.includes(other) ? null : other;
+}
+
+export function startOtherBranch(prev: FirstTenState): FirstTenState {
+  const other = getUnplayedBranch(prev);
+  if (!other) return prev;
+  const completedBranches =
+    prev.branch && !prev.completedBranches.includes(prev.branch)
+      ? [...prev.completedBranches, prev.branch]
+      : prev.completedBranches;
+  return {
+    ...prev,
+    branch: other,
+    step: "clue_1",
+    dismissed: false,
+    day1CompletedKstDay: null,
+    day2CompletedKstDay: null,
+    completedBranches,
+  };
 }

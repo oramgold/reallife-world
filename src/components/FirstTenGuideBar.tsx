@@ -2,7 +2,9 @@
 
 import type { OutdoorZoneId } from "@/world/maps/villageMap";
 import {
+  canCarePlazaToday,
   getFirstTenActiveSpec,
+  getUnplayedBranch,
   isNextDayReturn,
   type FirstTenBranch,
   type FirstTenState,
@@ -15,6 +17,8 @@ interface FirstTenGuideBarProps {
   onChooseBranch: (branch: FirstTenBranch) => void;
   onGoToZone: (zoneId: OutdoorZoneId) => void;
   onAdvance: () => void;
+  onCarePlaza: () => void;
+  onStartOtherBranch: () => void;
   onDismiss: () => void;
   onResume: () => void;
   onOpenLanternStory: () => void;
@@ -27,11 +31,15 @@ export function FirstTenGuideBar({
   onChooseBranch,
   onGoToZone,
   onAdvance,
+  onCarePlaza,
+  onStartOtherBranch,
   onDismiss,
   onResume,
   onOpenLanternStory,
 }: FirstTenGuideBarProps) {
   const nextDay = isNextDayReturn(state, todayKst);
+  const canCareToday = canCarePlazaToday(state, todayKst);
+  const unplayedBranch = getUnplayedBranch(state);
 
   // Collapsed resumable pill when skipped (auto-expands on next-day return so returning players see the villager's memory)
   if (state.dismissed && !nextDay) {
@@ -145,7 +153,7 @@ export function FirstTenGuideBar({
     );
   }
 
-  // Day 1 complete (same day): show visible change summary + tomorrow return hook + Lantern Story link
+  // Day 1 complete (same day): show visible change summary + daily care + tomorrow return hook + Lantern Story link
   if (state.step === "day1_done" && state.branch) {
     const isFeast = state.branch === "feast";
     return (
@@ -172,7 +180,20 @@ export function FirstTenGuideBar({
               접기
             </button>
           </div>
-          <div className="mt-1.5 flex items-center justify-end gap-1.5">
+          <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
+            {canCareToday ? (
+              <button
+                type="button"
+                onClick={onCarePlaza}
+                className="rounded-xl bg-orange-500 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-orange-600"
+              >
+                🧡 오늘의 광장 온기 채우기
+              </button>
+            ) : (
+              <span className="rounded-xl bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-900">
+                🧡 광장 온기 {state.plazaWarmthCount}일째
+              </span>
+            )}
             <button
               type="button"
               onClick={onOpenLanternStory}
@@ -186,24 +207,52 @@ export function FirstTenGuideBar({
     );
   }
 
-  // Day 2 complete
+  // Day 2 complete: daily care + unlock the other villager's story so BOTH props shine in Plaza!
   if (state.step === "day2_done" && state.branch) {
     const isFeast = state.branch === "feast";
     return (
       <div className="pointer-events-none fixed bottom-[84px] left-1/2 z-30 w-[94vw] max-w-md -translate-x-1/2">
-        <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-[#f4fbf6]/95 px-3 py-1.5 text-[11px] font-bold text-[#1e4d34] shadow-md">
-          <span>
-            {isFeast
-              ? "☕ 소라와 [달빛 다과 테이블] 완성! 광장이 더 풍성해졌어요."
-              : "🎐 도윤과 [별빛 풍향계] 완성! 등불길과 함께 빛나고 있어요."}
-          </span>
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="shrink-0 rounded-lg px-1.5 py-0.5 text-[10px] font-semibold text-[#4a7c5f] hover:bg-emerald-100"
-          >
-            접기
-          </button>
+        <div className="pointer-events-auto rounded-2xl border border-emerald-300 bg-[#f4fbf6]/95 px-3 py-2 text-[#1e4d34] shadow-md backdrop-blur-xs">
+          <div className="flex items-start justify-between gap-2 text-[11px] font-bold">
+            <span>
+              {isFeast
+                ? "☕ 소라와 [달빛 다과 테이블] 완성! 광장이 더 풍성해졌어요."
+                : "🎐 도윤과 [별빛 풍향계] 완성! 등불길과 함께 빛나고 있어요."}
+            </span>
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="shrink-0 rounded-lg px-1.5 py-0.5 text-[10px] font-semibold text-[#4a7c5f] hover:bg-emerald-100"
+            >
+              접기
+            </button>
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
+            {canCareToday ? (
+              <button
+                type="button"
+                onClick={onCarePlaza}
+                className="rounded-xl bg-orange-500 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-orange-600"
+              >
+                🧡 오늘의 광장 온기 채우기
+              </button>
+            ) : (
+              <span className="rounded-xl bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-900">
+                🧡 광장 온기 {state.plazaWarmthCount}일째
+              </span>
+            )}
+            {unplayedBranch && (
+              <button
+                type="button"
+                onClick={onStartOtherBranch}
+                className="rounded-xl bg-[#529b79] px-2.5 py-1 text-[10px] font-bold text-white hover:bg-[#418464]"
+              >
+                {unplayedBranch === "lantern_path"
+                  ? "🏮 도윤의 등불길도 이어하기"
+                  : "🍲 소라의 잔치상도 이어하기"}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );

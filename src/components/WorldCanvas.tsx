@@ -52,11 +52,13 @@ import {
 } from "@/world/systems/atmosphere";
 import {
   advanceFirstTenState,
+  carePlazaProp,
   getEffectiveKstDay,
   getFirstTenActiveSpec,
   INITIAL_FIRST_TEN,
   loadFirstTenState,
   saveFirstTenState,
+  startOtherBranch,
   type FirstTenBranch,
   type FirstTenState,
 } from "@/world/systems/firstTenMin";
@@ -598,15 +600,18 @@ export function WorldCanvas() {
   const handleChooseFirstTenBranch = useCallback(
     (branch: FirstTenBranch) => {
       soundEngine.playClick();
-      const next: FirstTenState = {
-        branch,
-        step: "clue_1",
-        dismissed: false,
-        day1CompletedKstDay: null,
-        day2CompletedKstDay: null,
-      };
-      setFirstTen(next);
-      saveFirstTenState(next);
+      setFirstTen((prev) => {
+        const next: FirstTenState = {
+          ...prev,
+          branch,
+          step: "clue_1",
+          dismissed: false,
+          day1CompletedKstDay: null,
+          day2CompletedKstDay: null,
+        };
+        saveFirstTenState(next);
+        return next;
+      });
       triggerCelebration(
         branch === "feast"
           ? "🍲 소라의 첫 잔치상 시작! 강변 시장에서 허브 쪽지를 찾아봐요."
@@ -615,6 +620,44 @@ export function WorldCanvas() {
     },
     [triggerCelebration]
   );
+
+  const handleCarePlaza = useCallback(() => {
+    soundEngine.playClick();
+    const day = todayKst || getEffectiveKstDay();
+    setFirstTen((prev) => {
+      const { next, toast } = carePlazaProp(prev, day);
+      if (next !== prev) {
+        saveFirstTenState(next);
+        const isFeast = prev.branch === "feast";
+        bridgeRef.current?.sendCommand({
+          type: "walkToFirstTenBeacon",
+          tx: isFeast ? 12 : 15,
+          ty: 10,
+          label: isFeast ? "🍲 광장 온기 +1" : "✨ 광장 온기 +1",
+        });
+        if (toast) {
+          window.setTimeout(() => triggerCelebration(toast), 0);
+        }
+      }
+      return next;
+    });
+  }, [todayKst, triggerCelebration]);
+
+  const handleStartOtherBranch = useCallback(() => {
+    soundEngine.playClick();
+    setFirstTen((prev) => {
+      const next = startOtherBranch(prev);
+      if (next !== prev) {
+        saveFirstTenState(next);
+        const msg =
+          next.branch === "lantern_path"
+            ? "🏮 도윤의 첫 등불길도 이어서 시작해요! 해변 산책로로 가볼까요?"
+            : "🍲 소라의 첫 잔치상도 이어서 시작해요! 강변 시장으로 가볼까요?";
+        window.setTimeout(() => triggerCelebration(msg), 0);
+      }
+      return next;
+    });
+  }, [triggerCelebration]);
 
   const handleAdvanceFirstTen = useCallback(() => {
     soundEngine.playClick();
@@ -1305,6 +1348,8 @@ export function WorldCanvas() {
             bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
           }}
           onAdvance={handleAdvanceFirstTen}
+          onCarePlaza={handleCarePlaza}
+          onStartOtherBranch={handleStartOtherBranch}
           onDismiss={() => {
             soundEngine.playClick();
             setFirstTen((prev) => {
