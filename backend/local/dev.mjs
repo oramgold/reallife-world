@@ -132,10 +132,9 @@ async function start() {
         await db.query("ALTER ROLE " + role + " PASSWORD " + literal);
       }
     });
-    const withStorage = process.env.VICA_O2O_PREVIEW !== "1";
-    compose("up", "-d", "auth", "rest", ...(withStorage ? ["storage"] : []));
+    compose("up", "-d", "auth", "rest", "storage");
     await ready("Auth", async () => (await fetch(base + "/auth/v1/health")).ok);
-    if (withStorage) await ready("Storage", async () => (await fetch(base + "/storage/v1/status")).ok);
+    await ready("Storage", async () => (await fetch(base + "/storage/v1/status")).ok);
     for (const file of readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql")).sort()) {
       await migrate(db, "supabase/migrations/" + file);
     }
