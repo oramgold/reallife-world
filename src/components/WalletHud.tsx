@@ -24,6 +24,7 @@ export type ActiveModalKind =
   | "world-map"
   | "o2o-missions"
   | "lantern-story"
+  | "postbox"
   | "coupons"
   | "quests"
   | "profile"

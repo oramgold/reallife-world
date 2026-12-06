@@ -230,6 +230,8 @@ export class WorldScene extends Phaser.Scene {
     icon: Phaser.GameObjects.Text;
   }> = [];
   private firstTenProps: Phaser.GameObjects.GameObject[] = [];
+  private postboxProps: Phaser.GameObjects.GameObject[] = [];
+  private postboxHitPoint: { x: number; y: number } | null = null;
   private currentTimeOfDay: TimeOfDay = resolveRealtimeTimeOfDay();
   private currentWeather: WeatherKind = "clear";
   private weatherEmitAccumMs = 0;
@@ -866,6 +868,7 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.buildFirstTenVisuals();
+    this.buildPostboxVisuals();
   }
 
   private buildFirstTenVisuals(): void {
@@ -1135,6 +1138,84 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private buildPostboxVisuals(): void {
+    for (const obj of this.postboxProps) {
+      obj.destroy();
+    }
+    this.postboxProps = [];
+    this.postboxHitPoint = null;
+
+    if (this.mapDef.id !== "haedeun-town-2d") return;
+
+    const saved = (this.registry.get("postbox") as
+      | { hasUnread: boolean; hasGarland: boolean }
+      | undefined) ?? { hasUnread: false, hasGarland: false };
+
+    const c = tileToWorldCenter(14, 12);
+    this.postboxHitPoint = { x: c.x, y: c.y - 8 };
+
+    const glow = this.add
+      .circle(
+        c.x,
+        c.y - 8,
+        saved.hasUnread ? 30 : 22,
+        saved.hasUnread ? 0xffb366 : 0xe9d8a6,
+        saved.hasUnread ? 0.36 : 0.2
+      )
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(c.y + 4);
+    const label = this.add
+      .text(
+        c.x,
+        c.y - 14,
+        saved.hasUnread ? "📮 우체통 · 💌 새 편지!" : "📮 해든 우체통",
+        {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "10px",
+          fontStyle: "bold",
+          color: saved.hasUnread ? "#6b3410" : "#5c4028",
+          backgroundColor: saved.hasUnread ? "#fff3e0f5" : "#fffaf0eb",
+          padding: { x: 6, y: 2 },
+        }
+      )
+      .setOrigin(0.5, 0.5)
+      .setResolution(2)
+      .setDepth(c.y + 12);
+
+    if (saved.hasUnread) {
+      this.tweens.add({
+        targets: label,
+        y: label.y - 4,
+        duration: 900,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+    }
+    this.postboxProps.push(glow, label);
+
+    if (saved.hasGarland) {
+      const cg = tileToWorldCenter(14, 8);
+      const gg = this.add
+        .circle(cg.x, cg.y - 10, 48, 0xfde047, 0.28)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(89540);
+      const garland = this.add
+        .text(cg.x, cg.y - 18, "🎐✨ 해든 우정 가랜드 ✨🎐", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#4a3210",
+          backgroundColor: "#fef9dcf2",
+          padding: { x: 7, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(89625);
+      this.postboxProps.push(gg, garland);
+    }
+  }
+
   private beginWalkToAndAct(target: PendingWalkAction): void {
     this.activeFieldAction = null;
     this.actionGraphics?.clear();
@@ -1390,6 +1471,24 @@ export class WorldScene extends Phaser.Scene {
           kind: "firstTenObjectTap",
           target: hitFirstTen.target,
         });
+        return;
+      }
+
+      if (
+        this.postboxHitPoint &&
+        this.bridge &&
+        Math.hypot(
+          worldPoint.x - this.postboxHitPoint.x,
+          worldPoint.y - this.postboxHitPoint.y
+        ) <= 44
+      ) {
+        soundEngine.playClick();
+        this.sparkleEmitter.emitParticleAt(
+          this.postboxHitPoint.x,
+          this.postboxHitPoint.y - 8,
+          8
+        );
+        this.bridge.emitInteraction({ kind: "openPostbox" });
         return;
       }
 
@@ -1700,6 +1799,12 @@ export class WorldScene extends Phaser.Scene {
         ease: "Cubic.easeOut",
         onComplete: () => pop.destroy(),
       });
+    } else if (cmd.type === "setPostboxState") {
+      this.registry.set("postbox", {
+        hasUnread: cmd.hasUnread,
+        hasGarland: cmd.hasGarland,
+      });
+      this.buildPostboxVisuals();
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
