@@ -60,6 +60,18 @@ def run(page):
     tap("테스트 캐릭터로 입장")
     page.locator("canvas").first.wait_for()
     page.wait_for_function("Array.from(window.plazaLabels).some(x => x.includes('첫 잔치상 도와줄래'))")
+    tap("🏮 등불 이야기")
+    tap("강변 시장 거리로 이동")
+    tap("🏮 등불 이야기")
+    tap("소라에게 편지")
+    tap("솔숲 채집길로 이동")
+    tap("🏮 솔숲 단서")
+    expect(page.get_by_text("광장으로 돌아올", exact=False)).to_be_in_viewport()
+    tap("솔방울 부싯돌 받고 달빛 언덕으로 이동")
+    expect(page.get_by_text("달빛 언덕 캠핑장", exact=True)).to_be_visible()
+    tap("🏘️ 광장")
+    expect(page.get_by_text("해든 마을 광장", exact=True)).to_be_visible()
+
     tap("소라의 첫 잔치상")
     complete_day_one(["허브 쪽지 챙기기", "버섯 바구니 챙기기", "광장 잔치상 차리기"])
     # Cross midnight with the guide open and no reload or resume event.

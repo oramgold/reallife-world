@@ -62,6 +62,10 @@ export function LanternStoryModal({
       },
       "🔥 연우에게 솔방울 부싯돌 단서를 얻었습니다! 달빛 언덕 연못가로!"
     );
+    if (currentZoneId !== "moonlight-hill-2d") {
+      onGoToZone("moonlight-hill-2d");
+      onClose();
+    }
   };
 
   const handleLightLantern = (color: LanternColorKey) => {
@@ -192,7 +196,7 @@ export function LanternStoryModal({
                   : "유리병 편지를 들고 솔숲 채집길에 도착하자, 나무 그늘 아래에서 등불지기 연우가 따뜻한 미소로 맞이합니다."}
               </p>
               <blockquote className="rounded-xl border-l-4 border-emerald-400 bg-emerald-50/50 px-3 py-2 text-xs text-[#245940]">
-                “오, 그 편지를 찾았구나! 어젯밤 바람에 날아간 해든 등불이 <strong>달빛 언덕 연못가</strong>에 걸려 있단다. 이 솔방울 부싯돌로 불을 밝혀 주겠니?”
+                “오, 그 편지를 찾았구나! 어젯밤 바람에 날아간 해든 등불이 <strong>달빛 언덕 연못가</strong>에 걸려 있단다. 이 부싯돌로 불을 밝혀 주겠니? 광장으로 돌아올 땐 화면 위 ‘광장’을 누르렴.”
               </blockquote>
 
               <div className="flex flex-wrap gap-2">
@@ -213,7 +217,7 @@ export function LanternStoryModal({
                   onClick={handleMeetYeonwoo}
                   className="flex-1 rounded-xl bg-[#529b79] px-3 py-2 text-xs font-bold text-white hover:bg-[#418464]"
                 >
-                  🔥 솔방울 부싯돌 받기 → 달빛 언덕으로
+                  🔥 {currentZoneId === "moonlight-hill-2d" ? "솔방울 부싯돌 받기" : "솔방울 부싯돌 받고 달빛 언덕으로 이동"}
                 </button>
               </div>
             </div>
