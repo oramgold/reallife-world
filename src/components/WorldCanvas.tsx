@@ -94,6 +94,17 @@ import {
   WalletHud,
   type ActiveModalKind,
 } from "./WalletHud";
+import {
+  hasFriendshipGarland,
+  hasUnreadLetterToday,
+  INITIAL_POSTBOX_STATE,
+  loadPostboxState,
+  savePostboxState,
+  submitLetterReply,
+  type DailyVillagerLetter,
+  type PostboxState,
+} from "@/world/systems/villagerPostbox";
+import { VillagerPostboxModal } from "./VillagerPostboxModal";
 import { WardrobeModal } from "./WardrobeModal";
 import { WorkshopModal } from "./WorkshopModal";
 import { WorldMapModal } from "./WorldMapModal";
@@ -202,6 +213,7 @@ export function WorldCanvas() {
     INITIAL_LANTERN_STORY
   );
   const [firstTen, setFirstTen] = useState<FirstTenState>(INITIAL_FIRST_TEN);
+  const [postbox, setPostbox] = useState<PostboxState>(INITIAL_POSTBOX_STATE);
   const [todayKst, setTodayKst] = useState<string>("");
 
   useEffect(() => {
@@ -209,6 +221,7 @@ export function WorldCanvas() {
     setBgmOff(soundEngine.isBgmOff());
     setLanternStory(loadLanternStory());
     setFirstTen(loadFirstTenState());
+    setPostbox(loadPostboxState());
     setTodayKst(getEffectiveKstDay());
   }, []);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
@@ -276,6 +289,15 @@ export function WorldCanvas() {
       todayKst,
     });
   }, [firstTen, todayKst, telemetry.locationId, telemetry.zoneId]);
+
+  useEffect(() => {
+    if (!todayKst) return;
+    bridgeRef.current?.sendCommand({
+      type: "setPostboxState",
+      hasUnread: hasUnreadLetterToday(postbox, todayKst),
+      hasGarland: hasFriendshipGarland(postbox),
+    });
+  }, [postbox, todayKst, telemetry.locationId, telemetry.zoneId]);
 
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
@@ -748,6 +770,8 @@ export function WorldCanvas() {
         void fieldActionHandlerRef.current(event.actionKind);
       } else if (event.kind === "firstTenObjectTap") {
         firstTenTapHandlerRef.current(event.target);
+      } else if (event.kind === "openPostbox") {
+        setActiveModal("postbox");
       } else if (event.kind === "roomEntered") {
         void (async () => {
           try {
@@ -1104,6 +1128,19 @@ export function WorldCanvas() {
                   : lanternStory.step === "met_yeonwoo"
                     ? "🏮 달빛 점화"
                     : "🏮 등불 켜짐✨"}
+            </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                setActiveModal("postbox");
+              }}
+              className="rounded-lg border border-orange-300 bg-orange-100/95 px-2 py-1 text-[11px] font-bold text-orange-950 transition hover:bg-orange-200 disabled:opacity-50"
+            >
+              {hasUnreadLetterToday(postbox, todayKst)
+                ? "📮 우체통 · 💌"
+                : `📮 우체통 (${postbox.unlockedStamps.length}/6)`}
             </button>
           </div>
         )}
@@ -1656,6 +1693,42 @@ export function WorldCanvas() {
           }}
           onOpenCoupons={() => setActiveModal("coupons")}
           onStateChanged={refreshPlayerState}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "postbox" && (
+        <VillagerPostboxModal
+          postbox={postbox}
+          firstTenState={firstTen}
+          todayKst={todayKst}
+          onReply={(letter: DailyVillagerLetter, replyId: string) => {
+            soundEngine.playClick();
+            const day = todayKst || getEffectiveKstDay();
+            setPostbox((prev) => {
+              const { next, responseText, unlockedNewGarland } =
+                submitLetterReply(prev, day, letter, replyId);
+              if (next !== prev) {
+                savePostboxState(next);
+                bridgeRef.current?.sendCommand({ type: "playCelebration" });
+                if (unlockedNewGarland) {
+                  window.setTimeout(
+                    () =>
+                      triggerCelebration(
+                        "🎐 우표 3개 달성! 해든 광장에 [해든 우정 가랜드]가 걸렸어요!"
+                      ),
+                    0
+                  );
+                } else if (responseText) {
+                  window.setTimeout(
+                    () => triggerCelebration(`💌 ${responseText}`),
+                    0
+                  );
+                }
+              }
+              return next;
+            });
+          }}
           onClose={() => setActiveModal(null)}
         />
       )}
