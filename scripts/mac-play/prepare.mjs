@@ -11,8 +11,8 @@ const nameFile="../compose-project";
 if(!existsSync(nameFile))writeFileSync(nameFile,"vica-home-local06-"+randomBytes(6).toString("hex"),{flag:"wx",mode:0o600});
 const project=readFileSync(nameFile,"utf8");
 if(!/^vica-home-local06-[a-f0-9]{12}$/.test(project))throw Error("Invalid local instance");
-const ports={54321:46172,54322:46173,54324:46174,54325:46175,54326:46176,54327:46177};
-for(const p of [46170,46171,...Object.values(ports)])await new Promise((ok,fail)=>{
+const ports={54321:46272,54322:46273,54324:46274,54325:46275,54326:46276,54327:46277};
+for(const p of [46270,46271,...Object.values(ports)])await new Promise((ok,fail)=>{
  const s=createServer();s.once("error",()=>fail(Error("이미 사용 중인 로컬 포트 "+p+" — 기존 프로그램은 그대로 두었습니다.")));s.listen(p,"127.0.0.1",()=>s.close(ok));
 });
 for(const file of ["dev.mjs","compose.yaml","settings.mjs"]){
@@ -25,8 +25,8 @@ for(const file of ["dev.mjs","compose.yaml","settings.mjs"]){
    const end=value.indexOf('    // Vanilla PostgreSQL',start);
    if(start<0||end<start)throw Error("다른 버전의 소스입니다.");
    value=value.slice(0,start)+`    await import("./local06-seed.mjs");
-    child(process.execPath, ["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","46171"],{cwd:".."});
-    await ready("Game", async()=> (await fetch("http://127.0.0.1:46171/")).ok);
+    child(process.execPath, ["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","46271"],{cwd:".."});
+    await ready("Game", async()=> (await fetch("http://127.0.0.1:46271/")).ok);
     child(process.execPath, ["local/local06-web.mjs"], {});
 `+value.slice(end);
  }

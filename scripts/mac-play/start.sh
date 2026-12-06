@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 bundle="$(cd "$(dirname "$0")" && pwd)"
 repo="$(git -C "$bundle" rev-parse --show-toplevel)"
-state="${VICA_LOCAL_DATA_DIR:-$HOME/Library/Application Support/VICA-Home-Local06-f365ab1}"
+state="${VICA_LOCAL_DATA_DIR:-$HOME/Library/Application Support/VICA-Integrated-Preview-01}"
 case "$state" in /*) ;; *) echo "전용 데이터 폴더에는 절대 경로가 필요합니다." >&2; exit 1;; esac
 . "$bundle/docker.sh"
 mkdir -p "$state"; chmod 700 "$state"
@@ -59,7 +59,7 @@ cd backend
 rm -f "$state/stop-request"
 cleanup(){ node local/dev.mjs stop >/dev/null 2>&1 || true; }
 trap cleanup EXIT
-echo '준비 완료 메시지가 나오면 http://127.0.0.1:46170/ 를 직접 여세요. 종료는 Control-C입니다.'
+echo '준비 완료 메시지가 나오면 http://127.0.0.1:46270/ 를 직접 여세요. 종료는 Control-C입니다.'
 node local/dev.mjs start &
 runner=$!
 trap 'kill -TERM "$runner" 2>/dev/null || true; wait "$runner" || true; exit 0' INT TERM HUP

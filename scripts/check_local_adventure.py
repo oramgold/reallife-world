@@ -56,7 +56,7 @@ def run(page):
             return paint.call(this, text, ...args);
         };
     }""")
-    page.goto("http://127.0.0.1:46170/")
+    page.goto("http://127.0.0.1:46270/")
     tap("테스트 캐릭터로 입장")
     page.locator("canvas").first.wait_for()
     page.wait_for_function("Array.from(window.plazaLabels).some(x => x.includes('첫 잔치상 도와줄래'))")

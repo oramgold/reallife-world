@@ -61,11 +61,11 @@ http.createServer(async(req,res)=>{
       }
     }else{
       if(req.method!=='GET')return error(res,405);
-      dst='http://127.0.0.1:46171'+url.pathname+url.search;
+      dst='http://127.0.0.1:46271'+url.pathname+url.search;
     }
     const up=await fetch(dst,{method:req.method,headers,body,redirect:'manual'});
     res.statusCode=up.status;
     for(const key of ['content-type','retry-after']) if(up.headers.has(key))res.setHeader(key,up.headers.get(key));
     if(up.body)Readable.fromWeb(up.body).on('error',()=>res.destroy()).pipe(res);else res.end();
   }catch{if(!res.headersSent)error(res,503);else res.end();}
-}).listen(46170,'127.0.0.1',()=>console.log('마이홈 준비 완료 — http://127.0.0.1:46170/'));
+}).listen(46270,'127.0.0.1',()=>console.log('마이홈 준비 완료 — http://127.0.0.1:46270/'));
