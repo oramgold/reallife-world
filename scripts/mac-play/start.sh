@@ -52,7 +52,7 @@ if [ ! -f .local06-build-ready ]; then
   echo '처음 한 번 게임을 준비합니다. 인터넷 연결이 필요합니다.'
   npm ci --no-audit --no-fund
   (cd backend && npm ci --no-audit --no-fund)
-  NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:46170/owner-api NEXT_PUBLIC_SUPABASE_ANON_KEY='' NEXT_PUBLIC_SUPABASE_URL='' npm run build
+  NEXT_PUBLIC_LOCAL_HOME_PREVIEW=1 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:46170/owner-api NEXT_PUBLIC_SUPABASE_ANON_KEY='' NEXT_PUBLIC_SUPABASE_URL='' npm run build
   touch .local06-build-ready
 fi
 cd backend
