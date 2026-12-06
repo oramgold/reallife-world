@@ -1302,6 +1302,52 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/o2o-missions:
+    get:
+      operationId: listO2oMissions
+      summary: List the character's missions for the current day in Asia/Seoul
+      responses:
+        "200":
+          description: Mission catalog, today's completion flags and lifetime stamps
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/O2oMissionPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/o2o-missions/{missionId}/checkin:
+    post:
+      operationId: checkinO2oMission
+      summary: Self-check in once per character, mission and KST day
+      parameters:
+        - { name: missionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                proof_note: { type: string, maxLength: 140 }
+      responses:
+        "200":
+          description: Settled rewards and stamp total, or the original result on replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/O2oCheckinResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: already_checked_in_today or request_payload_conflict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: invalid_proof_note or invalid_request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -2040,3 +2086,39 @@ components:
         festival_progress: { type: integer, minimum: 0 }
         cheered_today: { type: boolean, enum: [true] }
         reward_xp: { type: integer, enum: [5] }
+    O2oMission:
+      type: object
+      required: [id, key, title, real_life_task, location_hint, category, completed_today, real_life_reward_label, game_reward]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        title: { type: string }
+        real_life_task: { type: string }
+        location_hint: { type: string }
+        category: { type: string, enum: [walk, cafe, dining, culture] }
+        completed_today: { type: boolean }
+        real_life_reward_label: { type: string }
+        game_reward:
+          type: object
+          required: [coins, redeemable, xp, skill, item, stamps]
+          properties:
+            coins: { type: integer, minimum: 1 }
+            redeemable: { type: boolean, enum: [false] }
+            xp: { type: integer, minimum: 1 }
+            skill: { type: string }
+            item: { type: [string, "null"] }
+            stamps: { type: integer, minimum: 1 }
+    O2oMissionPage:
+      type: object
+      required: [day, total_stamps, items]
+      properties:
+        day: { type: string, format: date }
+        total_stamps: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: "#/components/schemas/O2oMission" } }
+    O2oCheckinResult:
+      type: object
+      required: [mission, total_stamps, message]
+      properties:
+        mission: { $ref: "#/components/schemas/O2oMission" }
+        total_stamps: { type: integer, minimum: 1 }
+        message: { type: string }
