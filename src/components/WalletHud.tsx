@@ -25,6 +25,8 @@ export type ActiveModalKind =
   | "o2o-missions"
   | "lantern-story"
   | "postbox"
+  | "photo-album"
+  | "campfire"
   | "coupons"
   | "quests"
   | "profile"
