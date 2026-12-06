@@ -22,6 +22,7 @@ interface FirstTenGuideBarProps {
   onDismiss: () => void;
   onResume: () => void;
   onOpenLanternStory: () => void;
+  onOpenO2oMissions: () => void;
 }
 
 export function FirstTenGuideBar({
@@ -36,6 +37,7 @@ export function FirstTenGuideBar({
   onDismiss,
   onResume,
   onOpenLanternStory,
+  onOpenO2oMissions,
 }: FirstTenGuideBarProps) {
   const nextDay = isNextDayReturn(state, todayKst);
   const canCareToday = canCarePlazaToday(state, todayKst);
@@ -196,6 +198,13 @@ export function FirstTenGuideBar({
             )}
             <button
               type="button"
+              onClick={onOpenO2oMissions}
+              className="rounded-xl bg-sky-100 px-2.5 py-1 text-[10px] font-bold text-sky-950 hover:bg-sky-200"
+            >
+              🌍 현실 제안{state.realLifeConnectedCount > 0 ? ` (${state.realLifeConnectedCount}일)` : ""}
+            </button>
+            <button
+              type="button"
               onClick={onOpenLanternStory}
               className="rounded-xl bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-950 hover:bg-amber-200"
             >
@@ -207,7 +216,7 @@ export function FirstTenGuideBar({
     );
   }
 
-  // Day 2 complete: daily care + unlock the other villager's story so BOTH props shine in Plaza!
+  // Day 2 complete: daily care + real-life hook + unlock the other villager's story so BOTH props shine in Plaza!
   if (state.step === "day2_done" && state.branch) {
     const isFeast = state.branch === "feast";
     return (
@@ -241,6 +250,13 @@ export function FirstTenGuideBar({
                 🧡 광장 온기 {state.plazaWarmthCount}일째
               </span>
             )}
+            <button
+              type="button"
+              onClick={onOpenO2oMissions}
+              className="rounded-xl bg-sky-100 px-2.5 py-1 text-[10px] font-bold text-sky-950 hover:bg-sky-200"
+            >
+              🌍 현실 제안{state.realLifeConnectedCount > 0 ? ` (${state.realLifeConnectedCount}일)` : ""}
+            </button>
             {unplayedBranch && (
               <button
                 type="button"

@@ -20,6 +20,8 @@ export interface FirstTenState {
   completedBranches: FirstTenBranch[];
   plazaWarmthCount: number;
   lastWarmthKstDay: string | null;
+  realLifeConnectedCount: number;
+  lastRealLifeKstDay: string | null;
 }
 
 export const INITIAL_FIRST_TEN: FirstTenState = {
@@ -31,6 +33,8 @@ export const INITIAL_FIRST_TEN: FirstTenState = {
   completedBranches: [],
   plazaWarmthCount: 0,
   lastWarmthKstDay: null,
+  realLifeConnectedCount: 0,
+  lastRealLifeKstDay: null,
 };
 
 const STORAGE_KEY = "vica_play_01_first10_v1";
@@ -106,6 +110,15 @@ export function loadFirstTenState(): FirstTenState {
       lastWarmthKstDay:
         typeof parsed.lastWarmthKstDay === "string"
           ? parsed.lastWarmthKstDay
+          : null,
+      realLifeConnectedCount:
+        typeof parsed.realLifeConnectedCount === "number" &&
+        parsed.realLifeConnectedCount >= 0
+          ? Math.floor(parsed.realLifeConnectedCount)
+          : 0,
+      lastRealLifeKstDay:
+        typeof parsed.lastRealLifeKstDay === "string"
+          ? parsed.lastRealLifeKstDay
           : null,
     };
   } catch {
@@ -365,5 +378,69 @@ export function startOtherBranch(prev: FirstTenState): FirstTenState {
     day1CompletedKstDay: null,
     day2CompletedKstDay: null,
     completedBranches,
+  };
+}
+
+export interface RealLifeStoryHook {
+  villager: string;
+  title: string;
+  homeActionLabel: string;
+  suggestion: string;
+  doneMessage: string;
+}
+
+export function getRealLifeStoryHook(
+  state: FirstTenState
+): RealLifeStoryHook | null {
+  if (!state.branch && state.completedBranches.length === 0) return null;
+  const activeBranch = state.branch ?? state.completedBranches[0];
+  if (activeBranch === "feast") {
+    return {
+      villager: "소라",
+      title: "🍲 소라의 현실 제안 (집에서도 10초 완료)",
+      homeActionLabel: "💧 물/따뜻한 차 한 모금 마셨어요",
+      suggestion:
+        "잔치상을 차렸으니 현실에서도 내 몸을 챙겨봐요! 물 한 잔 천천히 마시거나 따뜻한 차 한 모금으로 충분해요. (비용·위치·사진 불필요)",
+      doneMessage:
+        "🍲 소라가 현실에서 챙긴 따뜻한 기운을 광장 잔치상에 담아뒀어요!",
+    };
+  }
+  return {
+    villager: "도윤",
+    title: "🏮 도윤의 현실 제안 (집에서도 10초 완료)",
+    homeActionLabel: "🌤️ 창밖 10초 보기 · 어깨 스트레칭 했어요",
+    suggestion:
+      "등불길을 켰으니 현실에서도 눈과 어깨를 잠시 쉬게 해줘요! 창밖 하늘을 10초 보거나 기지개 한 번이면 충분해요. (비용·위치·사진 불필요)",
+    doneMessage:
+      "✨ 도윤이 현실에서 쉬고 온 맑은 기운을 광장 등불길에 더해뒀어요!",
+  };
+}
+
+export function canRecordRealLifeToday(
+  state: FirstTenState,
+  todayKst: string
+): boolean {
+  return state.lastRealLifeKstDay !== todayKst;
+}
+
+export function recordRealLifeConnection(
+  prev: FirstTenState,
+  todayKst: string
+): { next: FirstTenState; toast: string | null } {
+  if (!canRecordRealLifeToday(prev, todayKst)) {
+    return { next: prev, toast: null };
+  }
+  const nextCount = prev.realLifeConnectedCount + 1;
+  const hook = getRealLifeStoryHook(prev);
+  const baseToast =
+    hook?.doneMessage ??
+    "🌍 현실에서 다녀온 기운 덕분에 해든 광장이 더 따뜻해졌어요!";
+  return {
+    next: {
+      ...prev,
+      realLifeConnectedCount: nextCount,
+      lastRealLifeKstDay: todayKst,
+    },
+    toast: `${baseToast} (현실 연결 ${nextCount}일째 · 교환 불가 온기 기록)`,
   };
 }

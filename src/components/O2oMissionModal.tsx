@@ -10,8 +10,17 @@ import {
   type ReallifeApiClient,
 } from "@/lib/api";
 
+import {
+  canRecordRealLifeToday,
+  getRealLifeStoryHook,
+  type FirstTenState,
+} from "@/world/systems/firstTenMin";
+
 interface O2oMissionModalProps {
   api: ReallifeApiClient;
+  firstTenState?: FirstTenState;
+  todayKst?: string;
+  onCompleteHomeStoryHook?: () => void;
   onMissionCheckedIn: (message: string) => void;
   onOpenCoupons: () => void;
   onStateChanged: () => Promise<void>;
@@ -27,11 +36,18 @@ const CATEGORY_EMOJI: Record<string, string> = {
 
 export function O2oMissionModal({
   api,
+  firstTenState,
+  todayKst,
+  onCompleteHomeStoryHook,
   onMissionCheckedIn,
   onOpenCoupons,
   onStateChanged,
   onClose,
 }: O2oMissionModalProps) {
+  const storyHook = firstTenState ? getRealLifeStoryHook(firstTenState) : null;
+  const canDoStoryHookToday =
+    Boolean(firstTenState && todayKst) &&
+    canRecordRealLifeToday(firstTenState!, todayKst!);
   const [page, setPage] = useState<O2oMissionPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -114,6 +130,42 @@ export function O2oMissionModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
+          {/* Village Story -> Home-Friendly Real-Life Hook (Zero cost/location/photo, non-tradeable warmth log only) */}
+          {storyHook && (
+            <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50/95 px-4 py-3 text-[#4a3220]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-[#7a4b1f]">
+                  {storyHook.title}
+                </div>
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                  자가 인증 · 교환 불가 · 코인 지급 없음
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-[#5c4028]">
+                {storyHook.suggestion}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#7a5d43]">
+                  🌍 마을과 현실 연결 기록:{" "}
+                  {firstTenState?.realLifeConnectedCount ?? 0}일째
+                </span>
+                {canDoStoryHookToday && onCompleteHomeStoryHook ? (
+                  <button
+                    type="button"
+                    onClick={onCompleteHomeStoryHook}
+                    className="rounded-xl bg-[#d97736] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#b85f25]"
+                  >
+                    {storyHook.homeActionLabel}
+                  </button>
+                ) : (
+                  <span className="rounded-xl bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
+                    ✅ 오늘의 집콕 제안 완료 (광장에 온기 반영됨)
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Stamp & Coupon Cycle Banner */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3">
             <div>
