@@ -19,6 +19,8 @@ interface FirstTenGuideBarProps {
   onAdvance: () => void;
   onCarePlaza: () => void;
   onStartOtherBranch: () => void;
+  onGoHome: () => void;
+  isTransitioning: boolean;
   onDismiss: () => void;
   onResume: () => void;
   onOpenLanternStory: () => void;
@@ -34,6 +36,8 @@ export function FirstTenGuideBar({
   onAdvance,
   onCarePlaza,
   onStartOtherBranch,
+  onGoHome,
+  isTransitioning,
   onDismiss,
   onResume,
   onOpenLanternStory,
@@ -237,6 +241,14 @@ export function FirstTenGuideBar({
             </button>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
+            <button
+              type="button"
+              disabled={isTransitioning}
+              onClick={onGoHome}
+              className="rounded-xl bg-sky-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-sky-900 disabled:opacity-50"
+            >
+              🛏️ 집에 가서 쉬기
+            </button>
             {canCareToday ? (
               <button
                 type="button"
