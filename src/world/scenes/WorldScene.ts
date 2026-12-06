@@ -9,6 +9,7 @@ import type {
   WorldCommand,
   WorldEventBridge,
 } from "../bridge/worldEvents";
+import { getPhotoSpotForZone } from "../systems/photoSpots";
 import {
   ATLAS_DISPLAY_SCALE,
   ATLAS_TILE_PX,
@@ -232,6 +233,9 @@ export class WorldScene extends Phaser.Scene {
   private firstTenProps: Phaser.GameObjects.GameObject[] = [];
   private postboxProps: Phaser.GameObjects.GameObject[] = [];
   private postboxHitPoint: { x: number; y: number } | null = null;
+  private cozyExtrasProps: Phaser.GameObjects.GameObject[] = [];
+  private photoSpotHit: { x: number; y: number; spotId: string } | null = null;
+  private campfireHit: { x: number; y: number } | null = null;
   private currentTimeOfDay: TimeOfDay = resolveRealtimeTimeOfDay();
   private currentWeather: WeatherKind = "clear";
   private weatherEmitAccumMs = 0;
@@ -869,6 +873,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.buildFirstTenVisuals();
     this.buildPostboxVisuals();
+    this.buildCozyExtrasVisuals();
   }
 
   private buildFirstTenVisuals(): void {
@@ -1216,6 +1221,112 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private buildCozyExtrasVisuals(): void {
+    for (const obj of this.cozyExtrasProps) {
+      obj.destroy();
+    }
+    this.cozyExtrasProps = [];
+    this.photoSpotHit = null;
+    this.campfireHit = null;
+
+    const saved = (this.registry.get("cozyExtras") as
+      | { capturedSpotIds: string[]; hasGalleryBoard: boolean }
+      | undefined) ?? { capturedSpotIds: [], hasGalleryBoard: false };
+    const capturedSet = new Set(saved.capturedSpotIds);
+
+    // 1. Per-zone scenic photo spot beacon
+    const spot = getPhotoSpotForZone(this.mapDef.id);
+    if (spot) {
+      const c = tileToWorldCenter(spot.tx, spot.ty);
+      const isCaptured = capturedSet.has(spot.id);
+      this.photoSpotHit = { x: c.x, y: c.y - 8, spotId: spot.id };
+
+      const glow = this.add
+        .circle(
+          c.x,
+          c.y - 8,
+          isCaptured ? 20 : 28,
+          isCaptured ? 0x8ef0b8 : 0x7dd3fc,
+          isCaptured ? 0.2 : 0.36
+        )
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(c.y + 4);
+      const label = this.add
+        .text(
+          c.x,
+          c.y - 14,
+          isCaptured ? `📸 ${spot.title} ✓` : `📸 풍경 스팟: ${spot.title} (탭)`,
+          {
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            fontSize: "10px",
+            fontStyle: "bold",
+            color: isCaptured ? "#1e5631" : "#0c4a6e",
+            backgroundColor: isCaptured ? "#e9f9eeeb" : "#f0f9fff5",
+            padding: { x: 6, y: 2 },
+          }
+        )
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(c.y + 12);
+
+      if (!isCaptured) {
+        this.tweens.add({
+          targets: label,
+          y: label.y - 4,
+          duration: 920,
+          yoyo: true,
+          repeat: -1,
+          ease: "Sine.easeInOut",
+        });
+      }
+      this.cozyExtrasProps.push(glow, label);
+    }
+
+    // 2. Plaza Campfire & 5-photo Gallery Board
+    if (this.mapDef.id === "haedeun-town-2d") {
+      const cf = tileToWorldCenter(10, 12);
+      this.campfireHit = { x: cf.x, y: cf.y - 8 };
+      const cfGlow = this.add
+        .circle(cf.x, cf.y - 8, 28, 0xf97316, 0.34)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(cf.y + 4);
+      const cfLabel = this.add
+        .text(cf.x, cf.y - 14, "🔥 모닥불 마시멜로 (탭)", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "10px",
+          fontStyle: "bold",
+          color: "#7c2d12",
+          backgroundColor: "#ffedd5f5",
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(cf.y + 12);
+      this.cozyExtrasProps.push(cfGlow, cfLabel);
+
+      if (saved.hasGalleryBoard) {
+        const gb = tileToWorldCenter(12, 7);
+        const gbGlow = this.add
+          .circle(gb.x, gb.y - 10, 38, 0x38bdf8, 0.28)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(89545);
+        const gbLabel = this.add
+          .text(gb.x, gb.y - 16, "🖼️ 해든 5구역 풍경 전시판", {
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            fontSize: "10px",
+            fontStyle: "bold",
+            color: "#0c4a6e",
+            backgroundColor: "#f0f9fff2",
+            padding: { x: 6, y: 3 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(89622);
+        this.cozyExtrasProps.push(gbGlow, gbLabel);
+      }
+    }
+  }
+
   private beginWalkToAndAct(target: PendingWalkAction): void {
     this.activeFieldAction = null;
     this.actionGraphics?.clear();
@@ -1489,6 +1600,46 @@ export class WorldScene extends Phaser.Scene {
           8
         );
         this.bridge.emitInteraction({ kind: "openPostbox" });
+        return;
+      }
+
+      if (
+        this.photoSpotHit &&
+        this.bridge &&
+        Math.hypot(
+          worldPoint.x - this.photoSpotHit.x,
+          worldPoint.y - this.photoSpotHit.y
+        ) <= 44
+      ) {
+        soundEngine.playClick();
+        this.cameras.main.flash(180, 255, 255, 255);
+        this.sparkleEmitter.emitParticleAt(
+          this.photoSpotHit.x,
+          this.photoSpotHit.y - 8,
+          12
+        );
+        this.bridge.emitInteraction({
+          kind: "capturePhotoSpot",
+          spotId: this.photoSpotHit.spotId,
+        });
+        return;
+      }
+
+      if (
+        this.campfireHit &&
+        this.bridge &&
+        Math.hypot(
+          worldPoint.x - this.campfireHit.x,
+          worldPoint.y - this.campfireHit.y
+        ) <= 44
+      ) {
+        soundEngine.playClick();
+        this.sparkleEmitter.emitParticleAt(
+          this.campfireHit.x,
+          this.campfireHit.y - 8,
+          8
+        );
+        this.bridge.emitInteraction({ kind: "openCampfire" });
         return;
       }
 
@@ -1805,6 +1956,12 @@ export class WorldScene extends Phaser.Scene {
         hasGarland: cmd.hasGarland,
       });
       this.buildPostboxVisuals();
+    } else if (cmd.type === "setCozyExtrasState") {
+      this.registry.set("cozyExtras", {
+        capturedSpotIds: cmd.capturedSpotIds,
+        hasGalleryBoard: cmd.hasGalleryBoard,
+      });
+      this.buildCozyExtrasVisuals();
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);

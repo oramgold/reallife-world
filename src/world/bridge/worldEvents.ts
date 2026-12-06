@@ -97,6 +97,13 @@ export type WorldInteractionEvent =
     }
   | {
       kind: "openPostbox";
+    }
+  | {
+      kind: "capturePhotoSpot";
+      spotId: string;
+    }
+  | {
+      kind: "openCampfire";
     };
 
 export type WorldCommand =
@@ -157,6 +164,11 @@ export type WorldCommand =
       type: "setPostboxState";
       hasUnread: boolean;
       hasGarland: boolean;
+    }
+  | {
+      type: "setCozyExtrasState";
+      capturedSpotIds: string[];
+      hasGalleryBoard: boolean;
     }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
