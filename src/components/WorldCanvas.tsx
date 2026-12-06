@@ -228,9 +228,7 @@ export function WorldCanvas() {
   const [activeModal, setActiveModal] = useState<ActiveModalKind>(null);
   const [guestbookSpaceId, setGuestbookSpaceId] = useState<string | null>(null);
   const [selectedNpcKey, setSelectedNpcKey] = useState<string | null>(null);
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() =>
-    resolveRealtimeTimeOfDay()
-  );
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("morning");
   const [weather, setWeather] = useState<WeatherKind>("clear");
   const [soundMuted, setSoundMuted] = useState<boolean>(false);
   const [bgmOff, setBgmOff] = useState<boolean>(false);
@@ -329,6 +327,11 @@ export function WorldCanvas() {
   // My Home Decorate Mode UI state
   const [selectedFurniture, setSelectedFurniture] = useState<string>("ITEM_TABLE");
   const [decorateNotice, setDecorateNotice] = useState<string | null>(null);
+
+  // Use the browser clock after the statically rendered HUD has hydrated.
+  useEffect(() => {
+    setTimeOfDay(resolveRealtimeTimeOfDay());
+  }, []);
 
   const atmosphereVisuals = useMemo(
     () => getAtmosphereVisuals(timeOfDay, weather),

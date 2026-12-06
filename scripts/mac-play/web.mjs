@@ -37,10 +37,10 @@ http.createServer(async(req,res)=>{
       for (const [sid,until] of sessions) if(until<Date.now())sessions.delete(sid);
       const sid=randomBytes(32).toString('hex');
       sessions.set(sid,Date.now()+8*3600000);
-      res.setHeader('Set-Cookie','myhomeqa='+sid+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800');
+      res.setHeader('Set-Cookie','vica_integrated_session='+sid+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800');
       return html(res,`<!doctype html><meta charset="utf-8"><script>sessionStorage.setItem("reallife_world_auth_session_v1",JSON.stringify({accessToken:"local-preview",email:"마이홈 테스트 캐릭터"}));location.replace("/?play=1")</script>`);
     }
-    const sid=(req.headers.cookie??'').match(/(?:^|;\s*)myhomeqa=([a-f0-9]{64})(?:;|$)/)?.[1];
+    const sid=(req.headers.cookie??'').match(/(?:^|;\s*)vica_integrated_session=([a-f0-9]{64})(?:;|$)/)?.[1];
     if(!(sessions.get(sid)>Date.now()))return path==='/'?html(res,landing):error(res,401);
     let dst,headers={},body;
     if(path.startsWith('/owner-api/')){
