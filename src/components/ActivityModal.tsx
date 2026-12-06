@@ -255,7 +255,10 @@ export function ActivityModal({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setMiniGameEnabled((v) => !v)}
+              onClick={() => {
+                setPendingMiniGame(null);
+                setMiniGameEnabled((v) => !v);
+              }}
               className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
                 miniGameEnabled
                   ? "bg-[#529b79] text-white"

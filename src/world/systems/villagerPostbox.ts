@@ -124,10 +124,11 @@ export function getDailyVillagerLetter(
   todayKst: string,
   firstTen: FirstTenState
 ): DailyVillagerLetter {
+  const builtPlazaProp = firstTen.step === "day1_done" || firstTen.step === "day2_done";
   const hasFeast =
-    firstTen.branch === "feast" || firstTen.completedBranches.includes("feast");
+    (builtPlazaProp && firstTen.branch === "feast") || firstTen.completedBranches.includes("feast");
   const hasLantern =
-    firstTen.branch === "lantern_path" ||
+    (builtPlazaProp && firstTen.branch === "lantern_path") ||
     firstTen.completedBranches.includes("lantern_path");
   const hasRealLife = firstTen.realLifeConnectedCount > 0;
 
@@ -186,7 +187,7 @@ export function getDailyVillagerLetter(
         {
           id: "reply_lantern_bright",
           label: "✨ 광장 불빛이 정말 포근해요",
-          villagerResponse: "도윤: 네가 도와준 덕분이야! 내일도 환하게 켜둘게.",
+          villagerResponse: hasLantern ? "도윤: 네가 도와준 덕분이야! 내일도 환하게 켜둘게." : "도윤: 오늘 저녁에도 환하게 켜둘게.",
         },
         {
           id: "reply_lantern_hill",

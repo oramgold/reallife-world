@@ -3,13 +3,14 @@ import {Readable} from 'node:stream';
 import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
 import {settings,base,edge} from './settings.mjs';
-const origin='http://127.0.0.1:46170';
 const apiKey=settings(false).env.SUPABASE_ANON_KEY;
 const account=JSON.parse(readFileSync('.local/local06-account.json','utf8'));
 const sessions=new Map();
-const landing='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>마이홈 플레이테스트</title><main style="font:18px system-ui;max-width:28em;margin:12vh auto;padding:1.5em;color:#34291c"><h1>해든 마을 마이홈</h1><p>전용 테스트 캐릭터로 입장합니다. 마을 화면 왼쪽 위에서 <b>마이홈</b>을 누르세요.</p><p>집에서 휴식·독서·테마 변경을 즐기거나, 준비된 생선과 당근으로 스튜와 당근 빵을 만들 수 있습니다.</p><form method="post" action="/owner-enter"><button style="font:inherit;padding:.7em 1.3em;background:#236b48;color:white;border:none;border-radius:.6em">테스트 캐릭터로 입장</button></form></main></html>';
-const allowedRead=/^\/v1\/(?:wallet|inventory|effects|quests|wardrobe|homes\/directory|spaces\/[0-9a-f-]{36}(?:\/living|\/guestbook)?)$/;
-const allowedWrite=/^\/v1\/spaces\/[0-9a-f-]{36}\/living\/(?:rest|read|cook|theme(?:\/undo)?)$/;
+const landing='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>해든 마을 통합 체험판</title><main style="font:18px system-ui;max-width:28em;margin:12vh auto;padding:1.5em;color:#34291c"><h1>해든 마을 체험판</h1><p>전용 테스트 캐릭터로 입장합니다. 광장에서 소라나 도윤의 첫 이야기를 고르세요.</p><p>마을에서 우체통과 풍경첩, 모닥불을 둘러보고 마이홈에서 쉬어 갈 수 있어요.</p><form method="post" action="/owner-enter"><button style="font:inherit;padding:.7em 1.3em;background:#236b48;color:white;border:none;border-radius:.6em">테스트 캐릭터로 입장</button></form></main></html>';
+const allowedRead=/^\/v1\/(?:wallet|inventory|effects|quests|action-defs|wardrobe|homes\/directory|spaces\/[0-9a-f-]{36}(?:\/living|\/guestbook)?)$/;
+const allowedWrite=/^\/v1\/actions$|^\/v1\/spaces\/[0-9a-f-]{36}\/living\/(?:rest|read|cook|theme(?:\/undo)?)$/;
+const previewActions=new Set(['craft.table','woodwork.chair','woodwork.bed','woodwork.bookshelf','woodwork.sofa',
+  'woodwork.shell_chair','woodwork.carved_sofa','fish.cast','bake.bread','cook.fish_stew','cook.mushroom_soup']);
 let auth=null;
 async function getToken() {
   if(auth && Date.now()<auth.until)return auth.token;
@@ -24,7 +25,9 @@ function error(res,status){res.writeHead(status,{'Content-Type':'application/jso
 http.createServer(async(req,res)=>{
   try{
     res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
-    if(req.headers.host!==new URL(origin).host)return error(res,403);
+    // SSH previews can forward this loopback service to a different local port.
+    if (!/^(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?$/.test(req.headers.host ?? '')) return error(res,403);
+    const origin='http://'+req.headers.host;
     const url=new URL(req.url,origin), path=url.pathname;
     if(url.origin!==origin)return error(res,400);
     if(req.method==='POST' && req.headers.origin!==origin)return error(res,403);
@@ -48,7 +51,13 @@ http.createServer(async(req,res)=>{
       if(req.method==='POST'){
         const chunks=[];let size=0;
         for await(const c of req){size+=c.length;if(size>32768)return error(res,413);chunks.push(c)}
-        body=Buffer.concat(chunks);headers['Content-Type']='application/json';headers['Idempotency-Key']=String(req.headers['idempotency-key']??'');
+        body=Buffer.concat(chunks);
+        if(rest==='/v1/actions') {
+          let action;
+          try { action=JSON.parse(body.toString('utf8'))?.action_key; } catch { return error(res,400); }
+          if(!previewActions.has(action))return error(res,403);
+        }
+        headers['Content-Type']='application/json';headers['Idempotency-Key']=String(req.headers['idempotency-key']??'');
       }
     }else{
       if(req.method!=='GET')return error(res,405);

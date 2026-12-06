@@ -15,5 +15,13 @@ try {
   if (!rowCount) await db.query(`with j as (insert into economy.journals(kind) values('transfer') returning id)
     insert into economy.ledger_transfers(journal_id,asset,from_account,to_account,quantity)
     select j.id,v.asset,a.id,$1,v.qty from j, economy.accounts a, (values('ITEM_FISH',5),('ITEM_CARROT',10)) v(asset,qty) where a.purpose='issuance'`,[c.wallet]);
+  // Grant the minigame starter materials once, including on older local installs.
+  await db.query(`with missing as (
+      select asset, qty from (values ('ITEM_WOOD',12),('ITEM_FLOUR',6)) v(asset,qty)
+      where not exists (select 1 from economy.ledger_transfers t where t.asset=v.asset and t.to_account=$1)
+    ), j as (
+      insert into economy.journals(kind) select 'transfer' where exists(select 1 from missing) returning id
+    ) insert into economy.ledger_transfers(journal_id,asset,from_account,to_account,quantity)
+      select j.id,m.asset,a.id,$1,m.qty from j,missing m,economy.accounts a where a.purpose='issuance'`,[c.wallet]);
   await db.query("commit"); console.log("마이홈 전용 테스트 캐릭터 준비 완료");
 } finally {await db.end();}

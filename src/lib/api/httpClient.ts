@@ -85,7 +85,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
       writeOptions?: WriteOptions;
     }
   ): Promise<T> {
-    const url = new URL(`${this.baseUrl}${path}`);
+    const url = new URL(`${this.baseUrl}${path}`, typeof window === "undefined" ? undefined : window.location.origin);
     if (options?.query) {
       for (const [key, value] of Object.entries(options.query)) {
         if (value !== undefined) {

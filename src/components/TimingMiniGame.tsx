@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 export type MiniGameTheme = "fish" | "cook" | "woodwork";
 export type MiniGameGrade = "perfect" | "good" | "nice";
@@ -78,7 +78,7 @@ function WoodworkHammerGame({
             ? "good"
             : "nice";
       setGrade(g);
-      window.setTimeout(() => onComplete(g), 420);
+      onComplete(g);
     },
     [onComplete]
   );
@@ -214,7 +214,7 @@ function CookRecipeSequenceGame({
       const g: MiniGameGrade =
         mistakes === 0 ? "perfect" : mistakes === 1 ? "good" : "nice";
       setGrade(g);
-      window.setTimeout(() => onComplete(g), 420);
+      onComplete(g);
     } else {
       setStepIdx((s) => s + 1);
     }
@@ -353,7 +353,7 @@ function FishBiteReelGame({
               : "nice";
         setPhase("done");
         setGrade(g);
-        window.setTimeout(() => onComplete(g), 420);
+        onComplete(g);
       }
     }
   };
@@ -441,30 +441,28 @@ function FishBiteReelGame({
   );
 }
 
+// The result animation belongs to one game; leaving it discards any pending action.
+function GameSession({ theme, actionLabel, onComplete, onCancel }: TimingMiniGameProps) {
+  const timer = useRef<number | null>(null);
+  const clearPending = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  }, []);
+  useLayoutEffect(() => clearPending, [clearPending]);
+
+  const finish = (grade: MiniGameGrade) => {
+    if (timer.current !== null) return;
+    timer.current = window.setTimeout(() => onComplete(grade), 420);
+  };
+  const cancel = () => {
+    clearPending();
+    onCancel();
+  };
+  const Game = theme === "woodwork" ? WoodworkHammerGame
+    : theme === "cook" ? CookRecipeSequenceGame : FishBiteReelGame;
+  return <Game actionLabel={actionLabel} onCancel={cancel} onComplete={finish} />;
+}
+
 export function TimingMiniGame(props: TimingMiniGameProps) {
-  if (props.theme === "woodwork") {
-    return (
-      <WoodworkHammerGame
-        actionLabel={props.actionLabel}
-        onComplete={props.onComplete}
-        onCancel={props.onCancel}
-      />
-    );
-  }
-  if (props.theme === "cook") {
-    return (
-      <CookRecipeSequenceGame
-        actionLabel={props.actionLabel}
-        onComplete={props.onComplete}
-        onCancel={props.onCancel}
-      />
-    );
-  }
-  return (
-    <FishBiteReelGame
-      actionLabel={props.actionLabel}
-      onComplete={props.onComplete}
-      onCancel={props.onCancel}
-    />
-  );
+  return <GameSession key={props.theme + ":" + props.actionLabel} {...props} />;
 }
