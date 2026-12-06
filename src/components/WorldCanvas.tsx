@@ -71,6 +71,7 @@ import {
   INITIAL_FIRST_TEN,
   loadFirstTenState,
   observeAdventureDay,
+  recordRealLifeConnection,
   saveFirstTenState,
   startOtherBranch,
   type FirstTenBranch,
@@ -959,6 +960,22 @@ export function WorldCanvas() {
     });
   }, [triggerCelebration]);
 
+  const handleRecordRealLifeConnection = useCallback(() => {
+    soundEngine.playClick();
+    const day = todayKst || getEffectiveKstDay();
+    setFirstTen((prev) => {
+      const { next, toast } = recordRealLifeConnection(prev, day);
+      if (next !== prev) {
+        saveFirstTenState(next);
+        bridgeRef.current?.sendCommand({ type: "playCelebration" });
+        if (toast) {
+          window.setTimeout(() => triggerCelebration(toast), 0);
+        }
+      }
+      return next;
+    });
+  }, [todayKst, triggerCelebration]);
+
   const handleAdvanceFirstTen = useCallback(() => {
     soundEngine.playClick();
     const day = getEffectiveKstDay();
@@ -1775,6 +1792,10 @@ export function WorldCanvas() {
             soundEngine.playClick();
             setActiveModal("lantern-story");
           }}
+          onOpenO2oMissions={() => {
+            soundEngine.playClick();
+            setActiveModal("o2o-missions");
+          }}
         />
       )}
 
@@ -2030,7 +2051,13 @@ export function WorldCanvas() {
       {activeModal === "o2o-missions" && (
         <O2oMissionModal
           api={api}
-          onMissionCheckedIn={(msg) => triggerCelebration(msg)}
+          firstTenState={firstTen}
+          todayKst={todayKst}
+          onCompleteHomeStoryHook={handleRecordRealLifeConnection}
+          onMissionCheckedIn={(msg) => {
+            triggerCelebration(msg);
+            handleRecordRealLifeConnection();
+          }}
           onOpenCoupons={() => setActiveModal("coupons")}
           onStateChanged={refreshPlayerState}
           onClose={() => setActiveModal(null)}
