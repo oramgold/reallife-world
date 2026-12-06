@@ -139,7 +139,7 @@ def activities(page):
                 alternate = "낚시터"
             else:
                 tap("^낚시터$")
-                tap("낚시하기")
+                tap(r"낚시하기 .*fish.cast")
                 tap("지금 채기")
                 moves = [button(page, "릴 빠르게")] * 4
                 alternate = "베이커리·요리"
