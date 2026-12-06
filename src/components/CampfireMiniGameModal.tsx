@@ -9,105 +9,126 @@ interface CampfireMiniGameModalProps {
   onClose: () => void;
 }
 
-interface RoundLog {
-  round: number;
-  grade: "perfect" | "good" | "charred";
+interface SideResult {
+  side: "앞면" | "뒷면";
+  roastPct: number;
   points: number;
   label: string;
 }
 
-const TOTAL_ROUNDS = 3;
+function getMarshmallowStyle(roastPct: number): {
+  bg: string;
+  border: string;
+  mood: string;
+} {
+  if (roastPct < 35) {
+    return {
+      bg: "bg-[#fffdf9]",
+      border: "border-amber-200",
+      mood: "아직 말랑하얀 상태",
+    };
+  }
+  if (roastPct < 65) {
+    return {
+      bg: "bg-[#fde8c8]",
+      border: "border-amber-300",
+      mood: "노릇노릇 익어가는 중...",
+    };
+  }
+  if (roastPct <= 85) {
+    return {
+      bg: "bg-[#eab354]",
+      border: "border-amber-500",
+      mood: "✨ 지금 딱 황금빛! 뒤집으세요!",
+    };
+  }
+  return {
+    bg: "bg-[#5c3a21]",
+    border: "border-[#3f2818]",
+    mood: "💨 살짝 탔어요!",
+  };
+}
 
 export function CampfireMiniGameModal({
   extras,
   onFinishGame,
   onClose,
 }: CampfireMiniGameModalProps) {
-  const [phase, setPhase] = useState<"ready" | "playing" | "done">("ready");
-  const [round, setRound] = useState(1);
-  const [cursor, setCursor] = useState(50); // 0..100
-  const [logs, setLogs] = useState<RoundLog[]>([]);
-  const [lastFlash, setLastFlash] = useState<string | null>(null);
+  const [phase, setPhase] = useState<"ready" | "roasting" | "done">("ready");
+  const [sideIndex, setSideIndex] = useState<0 | 1>(0); // 0 = 앞면, 1 = 뒷면
+  const [roastPct, setRoastPct] = useState(0); // 0..100 visual toastiness
+  const [fanning, setFanning] = useState(false);
+  const [results, setResults] = useState<SideResult[]>([]);
   const rafRef = useRef<number | null>(null);
-  const startTimeRef = useRef<number>(0);
+  const lastTsRef = useRef<number>(0);
 
-  // Smooth oscillating spark cursor during playing phase
+  // Continuous gentle roasting over fire; tapping "부채질" boosts warmth faster!
   useEffect(() => {
-    if (phase !== "playing") {
+    if (phase !== "roasting") {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
       return;
     }
-
-    startTimeRef.current = performance.now();
-    const speed = 0.0022 + (round - 1) * 0.00055; // slightly livelier each round
-
+    lastTsRef.current = performance.now();
     const tick = (now: number) => {
-      const elapsed = now - startTimeRef.current;
-      const pos = 50 + Math.sin(elapsed * speed) * 46;
-      setCursor(pos);
+      const dt = Math.min(0.1, (now - lastTsRef.current) / 1000);
+      lastTsRef.current = now;
+      const rate = fanning ? 42 : 22; // % per second
+      setRoastPct((cur) => Math.min(100, cur + dt * rate));
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
-
     return () => {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
     };
-  }, [phase, round]);
+  }, [phase, fanning]);
 
   const startNewGame = () => {
-    setLogs([]);
-    setRound(1);
-    setLastFlash(null);
-    setPhase("playing");
+    setResults([]);
+    setSideIndex(0);
+    setRoastPct(0);
+    setFanning(false);
+    setPhase("roasting");
   };
 
-  const handleToastTap = () => {
-    if (phase !== "playing") return;
-    const dist = Math.abs(cursor - 50);
-    let entry: RoundLog;
-    if (dist <= 11) {
-      entry = {
-        round,
-        grade: "perfect",
-        points: 100,
-        label: "✨ 완벽한 황금 마시멜로! (+100)",
-      };
-    } else if (dist <= 24) {
-      entry = {
-        round,
-        grade: "good",
-        points: 70,
-        label: "🔥 노릇노릇 성공! (+70)",
-      };
-    } else {
-      entry = {
-        round,
-        grade: "charred",
-        points: 35,
-        label: "💨 살짝 탔지만 정겨워! (+35)",
-      };
+  const handleFlipOrFinish = () => {
+    if (phase !== "roasting") return;
+    const pct = Math.round(roastPct);
+    const side: "앞면" | "뒷면" = sideIndex === 0 ? "앞면" : "뒷면";
+    let points = 60;
+    let label = "말랑 덜 익음 (+60)";
+    if (pct >= 65 && pct <= 85) {
+      points = 150;
+      label = "✨ 완벽한 황금빛! (+150)";
+    } else if (pct >= 45 && pct < 65) {
+      points = 110;
+      label = "🔥 노릇노릇 성공! (+110)";
+    } else if (pct > 85) {
+      points = 75;
+      label = "💨 바삭 탄 맛도 별미! (+75)";
     }
 
-    const nextLogs = [...logs, entry];
-    setLogs(nextLogs);
-    setLastFlash(entry.label);
+    const nextResults = [...results, { side, roastPct: pct, points, label }];
+    setResults(nextResults);
+    setFanning(false);
 
-    if (round >= TOTAL_ROUNDS) {
-      const total = nextLogs.reduce((acc, item) => acc + item.points, 0);
+    if (sideIndex === 0) {
+      setSideIndex(1);
+      setRoastPct(0);
+    } else {
+      const total = nextResults.reduce((acc, r) => acc + r.points, 0);
       setPhase("done");
       onFinishGame(total);
-    } else {
-      setRound((r) => r + 1);
     }
   };
 
-  const totalScore = logs.reduce((acc, item) => acc + item.points, 0);
+  const visual = getMarshmallowStyle(roastPct);
+  const totalScore = results.reduce((acc, r) => acc + r.points, 0);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]">
@@ -116,7 +137,7 @@ export function CampfireMiniGameModal({
           <div>
             <h2 className="text-base font-bold">🔥 광장 모닥불 마시멜로 굽기</h2>
             <p className="text-xs text-[#7a4b1f]">
-              불꽃이 가운데 황금 구역에 올 때 딱 맞춰 탭해 보세요! (3라운드)
+              마시멜로 색깔이 황금빛(65~85%)이 될 때 앞·뒷면을 뒤집어 주세요!
             </p>
           </div>
           <button
@@ -134,7 +155,7 @@ export function CampfireMiniGameModal({
               🏆 최고 기록: {extras.campfireBestScore}점
             </span>
             <span className="text-[#8a6a4d]">
-              총 모닥불 쉼표 {extras.campfirePlays}회 · 교환 불가 미니게임
+              총 모닥불 쉼표 {extras.campfirePlays}회 · 교환 불가
             </span>
           </div>
 
@@ -142,10 +163,10 @@ export function CampfireMiniGameModal({
             <div className="space-y-3 rounded-2xl border border-orange-200 bg-gradient-to-b from-orange-50 to-amber-50 p-5 text-center">
               <div className="text-4xl">🔥🍢✨</div>
               <div className="text-sm font-bold text-[#5c3416]">
-                타닥타닥 모닥불 앞에서 잠깐 쉬어갈까요?
+                불꽃 위에서 마시멜로 색깔을 직접 보며 구워봐요!
               </div>
               <p className="text-xs text-[#7a5d43]">
-                3번 연속 황금 타이밍에 맞추면 300점 만점 황금 마시멜로가 완성돼요!
+                부채질로 불을 키우다가 황금빛이 돌 때 딱 맞춰 뒤집으면 300점 만점!
               </p>
               <button
                 type="button"
@@ -157,65 +178,73 @@ export function CampfireMiniGameModal({
             </div>
           )}
 
-          {phase === "playing" && (
-            <div className="space-y-4 rounded-2xl border border-orange-200 bg-white p-4">
+          {phase === "roasting" && (
+            <div className="space-y-4 rounded-2xl border border-orange-200 bg-white p-4 text-center">
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-[#7a4b1f]">
-                  라운드 {round} / {TOTAL_ROUNDS}
+                  {sideIndex === 0 ? "1단계 · 앞면 굽는 중" : "2단계 · 뒷면 굽는 중"}
                 </span>
-                <span className="text-emerald-700">현재 점수: {totalScore}점</span>
+                <span className="text-orange-700">익힘 정도: {Math.round(roastPct)}%</span>
               </div>
 
-              {/* Rhythm Gauge */}
-              <div className="relative h-10 overflow-hidden rounded-full border-2 border-[#d9c3a3] bg-[#3f2818]">
-                {/* Good zone */}
-                <div
-                  className="absolute inset-y-0 bg-amber-400/45"
-                  style={{ left: "26%", width: "48%" }}
-                />
-                {/* Golden sweet spot */}
-                <div
-                  className="absolute inset-y-0 bg-yellow-300/85"
-                  style={{ left: "39%", width: "22%" }}
-                />
-                {/* Moving spark indicator */}
-                <div
-                  className="absolute top-1/2 h-8 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-orange-500 shadow-md"
-                  style={{ left: `${cursor}%` }}
-                />
-              </div>
-
-              {lastFlash && (
-                <div className="text-center text-xs font-bold text-orange-700">
-                  {lastFlash}
+              {/* Visual Marshmallow on Skewer over Campfire */}
+              <div className="flex flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-[#2b1a10] to-[#4a2614] py-5">
+                <div className="flex items-center">
+                  <div className="h-1.5 w-10 rounded-full bg-amber-200/80" />
+                  <div
+                    className={`flex h-16 w-20 items-center justify-center rounded-2xl border-4 text-xl font-bold shadow-lg transition-colors duration-150 ${visual.bg} ${visual.border}`}
+                  >
+                    {roastPct >= 65 && roastPct <= 85 ? "✨" : roastPct > 85 ? "💨" : "😊"}
+                  </div>
+                  <div className="h-1.5 w-10 rounded-full bg-amber-200/80" />
                 </div>
-              )}
+                <div className="mt-2 text-2xl">
+                  {fanning ? "🔥🔥🔥" : "🔥✨🔥"}
+                </div>
+                <div className="mt-1 text-xs font-bold text-amber-100">
+                  {visual.mood}
+                </div>
+              </div>
 
-              <button
-                type="button"
-                onClick={handleToastTap}
-                className="w-full rounded-2xl bg-[#d97736] py-3 text-sm font-bold text-white shadow-md active:scale-[0.98] hover:bg-[#b85f25]"
-              >
-                🔥 딱 맞게 굽기!
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onMouseDown={() => setFanning(true)}
+                  onMouseUp={() => setFanning(false)}
+                  onMouseLeave={() => setFanning(false)}
+                  onTouchStart={() => setFanning(true)}
+                  onTouchEnd={() => setFanning(false)}
+                  onClick={() => setRoastPct((cur) => Math.min(100, cur + 14))}
+                  className="rounded-xl border border-amber-300 bg-amber-50 py-2.5 text-xs font-bold text-amber-950 active:scale-95 hover:bg-amber-100"
+                >
+                  💨 부채질 (+열기)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFlipOrFinish}
+                  className="rounded-xl bg-[#d97736] py-2.5 text-xs font-bold text-white shadow-sm active:scale-95 hover:bg-[#b85f25]"
+                >
+                  {sideIndex === 0 ? "🔄 앞면 완성·뒤집기!" : "✨ 꺼내기 완료!"}
+                </button>
+              </div>
             </div>
           )}
 
           {phase === "done" && (
             <div className="space-y-3 rounded-2xl border border-emerald-300 bg-emerald-50/80 p-4 text-center">
               <div className="text-3xl">
-                {totalScore >= 270 ? "🌟🍢🌟" : totalScore >= 180 ? "🔥🍢✨" : "💨🍢"}
+                {totalScore >= 260 ? "🌟🍢🌟" : totalScore >= 180 ? "🔥🍢✨" : "💨🍢"}
               </div>
               <div className="text-base font-bold text-emerald-950">
                 완성! 총 {totalScore}점 / 300점
               </div>
               <div className="space-y-1 text-left text-xs text-emerald-900">
-                {logs.map((l) => (
+                {results.map((r) => (
                   <div
-                    key={l.round}
+                    key={r.side}
                     className="rounded-lg bg-white/80 px-2.5 py-1 font-medium"
                   >
-                    {l.round}라운드 · {l.label}
+                    {r.side} ({r.roastPct}%) · {r.label}
                   </div>
                 ))}
               </div>
