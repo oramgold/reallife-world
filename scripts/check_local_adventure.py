@@ -65,6 +65,7 @@ def run(page):
     # Cross midnight with the guide open and no reload or resume event.
     resume("2026-12-05T14:59:58Z")
     tap("달빛 다과회 열기")
+    expect(button("집에 가서 쉬기")).to_be_visible()
     tap("등불길도 이어하기")
     complete_day_one(["조개 반사경 줍기", "빛 방향 맞추기", "광장 등불길 켜기"])
     resume("2026-12-06T16:00:00Z")
@@ -80,7 +81,7 @@ def run(page):
         held.append((route, route.fetch()))
 
     page.route("**/owner-api/v1/spaces/*/living", delay_read)
-    tap("^마이홈$")
+    tap("집에 가서 쉬기")
     expect(button("침대 눕기")).to_be_visible()
     for _ in range(100):
         if held:

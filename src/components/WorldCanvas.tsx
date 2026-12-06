@@ -1772,6 +1772,10 @@ export function WorldCanvas() {
           onAdvance={handleAdvanceFirstTen}
           onCarePlaza={handleCarePlaza}
           onStartOtherBranch={handleStartOtherBranch}
+          isTransitioning={telemetry.isTransitioning}
+          onGoHome={() =>
+            bridgeRef.current?.sendCommand({ type: "enterRoom", roomId: "interior_my_home" })
+          }
           onDismiss={() => {
             soundEngine.playClick();
             setFirstTen((prev) => {
