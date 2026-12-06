@@ -8,11 +8,16 @@
 - **발끝 기준 Y-sorting**: 모든 입체 오브젝트와 캐릭터가 화면 `footY` 기준으로 정렬되어 건물·광고판 앞뒤를 자연스럽게 통과합니다.
 - **뷰포트 컬링 & 파티클 상한**: 카메라 뷰포트(+패딩) 밖 타일·오브젝트는 즉시 `visible = false`로 컬링하고, 활성 파티클은 최대 16개로 제한합니다.
 
-## 실행 방법
-```bash
-npm install
+## 통합 체험판을 Mac에서 실행하기
+
+Docker Desktop을 켠 뒤 통합판 폴더에서 실행합니다.
+
+```sh
 npm run dev
 ```
+
+터미널에 준비 완료가 표시되면 Mac의 Chrome에서 http://127.0.0.1:46270/ 를 열고 **테스트 캐릭터로 입장**을 누르세요. 처음 실행할 때는 의존성 다운로드와 게임 빌드 시간이 필요합니다. 이 체험판은 전용 로컬 포트 46270~46277과 합성 캐릭터를 사용하며 저장 경로는 `~/Library/Application Support/VICA-Integrated-Preview-01`입니다. 종료하려면 터미널에서 Control-C를 누르세요.
+
 - 테스트: `npm test`
 - 타입 체크: `npm run typecheck`
 - 프로덕션 빌드: `npm run build`

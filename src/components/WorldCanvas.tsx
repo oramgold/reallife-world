@@ -407,21 +407,22 @@ export function WorldCanvas() {
   }, [firstTen, todayKst, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
 
   useEffect(() => {
-    if (!todayKst) return;
+    if (!todayKst || telemetry.isTransitioning) return;
     bridgeRef.current?.sendCommand({
       type: "setPostboxState",
       hasUnread: hasUnreadLetterToday(postbox, todayKst),
       hasGarland: hasFriendshipGarland(postbox),
     });
-  }, [postbox, todayKst, telemetry.locationId, telemetry.zoneId]);
+  }, [postbox, todayKst, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
 
   useEffect(() => {
+    if (telemetry.isTransitioning) return;
     bridgeRef.current?.sendCommand({
       type: "setCozyExtrasState",
       capturedSpotIds: Object.keys(cozyExtras.capturedPhotos),
       hasGalleryBoard: hasAllFivePhotos(cozyExtras),
     });
-  }, [cozyExtras, telemetry.locationId, telemetry.zoneId]);
+  }, [cozyExtras, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
 
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
@@ -2305,7 +2306,11 @@ export function WorldCanvas() {
           todayKst={todayKst}
           onReply={(letter: DailyVillagerLetter, replyId: string) => {
             soundEngine.playClick();
-            const day = todayKst || getEffectiveKstDay();
+            const day = getEffectiveKstDay();
+            if (todayKst !== day) {
+              setTodayKst(day);
+              return;
+            }
             setPostbox((prev) => {
               const { next, responseText, unlockedNewGarland } =
                 submitLetterReply(prev, day, letter, replyId);
