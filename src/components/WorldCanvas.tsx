@@ -1646,6 +1646,7 @@ export function WorldCanvas() {
       {activeModal === "o2o-missions" && (
         <O2oMissionModal
           api={api}
+          isLocalExperience={api.mode !== "http" || !authSession}
           firstTenState={firstTen}
           todayKst={todayKst}
           onCompleteHomeStoryHook={handleRecordRealLifeConnection}

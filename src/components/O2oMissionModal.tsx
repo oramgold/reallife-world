@@ -16,8 +16,19 @@ import {
   type FirstTenState,
 } from "@/world/systems/firstTenMin";
 
+export function shouldLoadServerO2oMissions(
+  apiMode: ReallifeApiClient["mode"],
+  isLocalExperience?: boolean
+): boolean {
+  if (typeof isLocalExperience === "boolean") {
+    return !isLocalExperience;
+  }
+  return apiMode === "http";
+}
+
 interface O2oMissionModalProps {
   api: ReallifeApiClient;
+  isLocalExperience?: boolean;
   firstTenState?: FirstTenState;
   todayKst?: string;
   onCompleteHomeStoryHook?: () => void;
@@ -36,6 +47,7 @@ const CATEGORY_EMOJI: Record<string, string> = {
 
 export function O2oMissionModal({
   api,
+  isLocalExperience,
   firstTenState,
   todayKst,
   onCompleteHomeStoryHook,
@@ -44,17 +56,26 @@ export function O2oMissionModal({
   onStateChanged,
   onClose,
 }: O2oMissionModalProps) {
+  const shouldLoadServerList = shouldLoadServerO2oMissions(
+    api.mode,
+    isLocalExperience
+  );
   const storyHook = firstTenState ? getRealLifeStoryHook(firstTenState) : null;
   const canDoStoryHookToday =
     Boolean(firstTenState && todayKst) &&
     canRecordRealLifeToday(firstTenState!, todayKst!);
   const [page, setPage] = useState<O2oMissionPage | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(shouldLoadServerList);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [proofNotes, setProofNotes] = useState<Record<string, string>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadMissions = useCallback(async () => {
+    if (!shouldLoadServerList) {
+      setLoading(false);
+      setErrorMsg(null);
+      return;
+    }
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -69,11 +90,16 @@ export function O2oMissionModal({
     } finally {
       setLoading(false);
     }
-  }, [api]);
+  }, [api, shouldLoadServerList]);
 
   useEffect(() => {
+    if (!shouldLoadServerList) {
+      setLoading(false);
+      setErrorMsg(null);
+      return;
+    }
     void loadMissions();
-  }, [loadMissions]);
+  }, [loadMissions, shouldLoadServerList]);
 
   const handleCheckin = async (missionId: string) => {
     setBusyId(missionId);
@@ -194,7 +220,12 @@ export function O2oMissionModal({
             </div>
           )}
 
-          {loading || !page ? (
+          {!shouldLoadServerList ? (
+            <div className="rounded-2xl border border-[#e5d2b5] bg-white/90 px-4 py-4 text-center text-xs text-[#6d5038]">
+              로컬 체험 모드에서는 위 집콕 현실 제안만 기록됩니다. 일반 야외 O2O
+              미션 목록과 체크인은 LIVE 계정 연결 후 이용할 수 있습니다.
+            </div>
+          ) : loading || !page ? (
             <div className="py-12 text-center text-sm text-[#8a6a4d]">
               오늘의 현실 미션을 불러오는 중...
             </div>

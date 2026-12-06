@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { shouldLoadServerO2oMissions } from "@/components/O2oMissionModal";
 import {
   advanceFirstTenState,
   canCarePlazaToday,
@@ -91,5 +92,13 @@ describe("firstTenMin state machine", () => {
     );
     expect(rec2.next.realLifeConnectedCount).toBe(2);
     expect(rec2.toast).toContain("도윤");
+  });
+
+  it("skips server O2O mission list query only in local experience and preserves LIVE mode", () => {
+    expect(shouldLoadServerO2oMissions("mock")).toBe(false);
+    expect(shouldLoadServerO2oMissions("mock", true)).toBe(false);
+    expect(shouldLoadServerO2oMissions("http", true)).toBe(false);
+    expect(shouldLoadServerO2oMissions("http", false)).toBe(true);
+    expect(shouldLoadServerO2oMissions("http")).toBe(true);
   });
 });
