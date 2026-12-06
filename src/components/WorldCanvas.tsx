@@ -109,6 +109,29 @@ import {
   WalletHud,
   type ActiveModalKind,
 } from "./WalletHud";
+import {
+  hasFriendshipGarland,
+  hasUnreadLetterToday,
+  INITIAL_POSTBOX_STATE,
+  loadPostboxState,
+  savePostboxState,
+  submitLetterReply,
+  type DailyVillagerLetter,
+  type PostboxState,
+} from "@/world/systems/villagerPostbox";
+import {
+  capturePhotoSpot,
+  hasAllFivePhotos,
+  INITIAL_COZY_EXTRAS,
+  loadCozyExtrasState,
+  PHOTO_SPOTS,
+  recordCampfireRoundResult,
+  saveCozyExtrasState,
+  type CozyExtrasState,
+} from "@/world/systems/photoSpots";
+import { CampfireMiniGameModal } from "./CampfireMiniGameModal";
+import { PhotoAlbumModal } from "./PhotoAlbumModal";
+import { VillagerPostboxModal } from "./VillagerPostboxModal";
 import { WardrobeModal } from "./WardrobeModal";
 import { WorkshopModal } from "./WorkshopModal";
 import { WorldMapModal } from "./WorldMapModal";
@@ -205,9 +228,7 @@ export function WorldCanvas() {
   const [activeModal, setActiveModal] = useState<ActiveModalKind>(null);
   const [guestbookSpaceId, setGuestbookSpaceId] = useState<string | null>(null);
   const [selectedNpcKey, setSelectedNpcKey] = useState<string | null>(null);
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() =>
-    resolveRealtimeTimeOfDay()
-  );
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("morning");
   const [weather, setWeather] = useState<WeatherKind>("clear");
   const [soundMuted, setSoundMuted] = useState<boolean>(false);
   const [bgmOff, setBgmOff] = useState<boolean>(false);
@@ -280,11 +301,17 @@ export function WorldCanvas() {
     INITIAL_LANTERN_STORY
   );
   const [firstTen, setFirstTen] = useState<FirstTenState>(INITIAL_FIRST_TEN);
+  const [postbox, setPostbox] = useState<PostboxState>(INITIAL_POSTBOX_STATE);
+  const [cozyExtras, setCozyExtras] = useState<CozyExtrasState>(
+    INITIAL_COZY_EXTRAS
+  );
   const [todayKst, setTodayKst] = useState<string>("");
 
   useEffect(() => {
     setLanternStory(loadLanternStory());
     setFirstTen(loadFirstTenState());
+    setPostbox(loadPostboxState());
+    setCozyExtras(loadCozyExtrasState());
     return observeAdventureDay(setTodayKst);
   }, []);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
@@ -300,6 +327,11 @@ export function WorldCanvas() {
   // My Home Decorate Mode UI state
   const [selectedFurniture, setSelectedFurniture] = useState<string>("ITEM_TABLE");
   const [decorateNotice, setDecorateNotice] = useState<string | null>(null);
+
+  // Use the browser clock after the statically rendered HUD has hydrated.
+  useEffect(() => {
+    setTimeOfDay(resolveRealtimeTimeOfDay());
+  }, []);
 
   const atmosphereVisuals = useMemo(
     () => getAtmosphereVisuals(timeOfDay, weather),
@@ -373,6 +405,24 @@ export function WorldCanvas() {
       todayKst,
     });
   }, [firstTen, todayKst, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
+
+  useEffect(() => {
+    if (!todayKst || telemetry.isTransitioning) return;
+    bridgeRef.current?.sendCommand({
+      type: "setPostboxState",
+      hasUnread: hasUnreadLetterToday(postbox, todayKst),
+      hasGarland: hasFriendshipGarland(postbox),
+    });
+  }, [postbox, todayKst, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
+
+  useEffect(() => {
+    if (telemetry.isTransitioning) return;
+    bridgeRef.current?.sendCommand({
+      type: "setCozyExtrasState",
+      capturedSpotIds: Object.keys(cozyExtras.capturedPhotos),
+      hasGalleryBoard: hasAllFivePhotos(cozyExtras),
+    });
+  }, [cozyExtras, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
 
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
@@ -1050,6 +1100,32 @@ export function WorldCanvas() {
         void homeActionHandlerRef.current(event.actionKind, event.metaKey);
       } else if (event.kind === "firstTenObjectTap") {
         firstTenTapHandlerRef.current(event.target);
+      } else if (event.kind === "openPostbox") {
+        setActiveModal("postbox");
+      } else if (event.kind === "openCampfire") {
+        setActiveModal("campfire");
+      } else if (event.kind === "capturePhotoSpot") {
+        const day = getEffectiveKstDay();
+        setCozyExtras((prev) => {
+          const { next, isNew, unlockedGalleryBoard, spot } = capturePhotoSpot(
+            prev,
+            event.spotId,
+            day
+          );
+          if (isNew && spot) {
+            saveCozyExtrasState(next);
+            window.setTimeout(() => {
+              triggerCelebration(
+                unlockedGalleryBoard
+                  ? "🖼️ 5구역 완주! 해든 광장에 [해든 5구역 풍경 전시판]이 세워졌어요!"
+                  : `📸 [${spot.title}] 풍경 찰칵! (${Object.keys(next.capturedPhotos).length}/${PHOTO_SPOTS.length})`
+              );
+            }, 0);
+          } else if (spot) {
+            window.setTimeout(() => setActiveModal("photo-album"), 0);
+          }
+          return next;
+        });
       } else if (event.kind === "roomEntered") {
         void (async () => {
           const gen = homeLivingGenRef.current;
@@ -1434,6 +1510,42 @@ export function WorldCanvas() {
                   : lanternStory.step === "met_yeonwoo"
                     ? "🏮 달빛 점화"
                     : "🏮 등불 켜짐✨"}
+            </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                setActiveModal("postbox");
+              }}
+              className="rounded-lg border border-orange-300 bg-orange-100/95 px-2 py-1 text-[11px] font-bold text-orange-950 transition hover:bg-orange-200 disabled:opacity-50"
+            >
+              {hasUnreadLetterToday(postbox, todayKst)
+                ? "📮 우체통 · 💌"
+                : `📮 우체통 (${postbox.unlockedStamps.length}/6)`}
+            </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                setActiveModal("photo-album");
+              }}
+              className="rounded-lg border border-sky-300 bg-sky-100/95 px-2 py-1 text-[11px] font-bold text-sky-950 transition hover:bg-sky-200 disabled:opacity-50"
+            >
+              📸 풍경첩 ({Object.keys(cozyExtras.capturedPhotos).length}/
+              {PHOTO_SPOTS.length})
+            </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                setActiveModal("campfire");
+              }}
+              className="rounded-lg border border-rose-300 bg-rose-100/95 px-2 py-1 text-[11px] font-bold text-rose-950 transition hover:bg-rose-200 disabled:opacity-50"
+            >
+              🔥 모닥불
             </button>
           </div>
         )}
@@ -2187,6 +2299,106 @@ export function WorldCanvas() {
         />
         );
       })()}
+      {activeModal === "postbox" && (
+        <VillagerPostboxModal
+          postbox={postbox}
+          firstTenState={firstTen}
+          todayKst={todayKst}
+          onReply={(letter: DailyVillagerLetter, replyId: string) => {
+            soundEngine.playClick();
+            const day = getEffectiveKstDay();
+            if (todayKst !== day) {
+              setTodayKst(day);
+              return;
+            }
+            setPostbox((prev) => {
+              const { next, responseText, unlockedNewGarland } =
+                submitLetterReply(prev, day, letter, replyId);
+              if (next !== prev) {
+                savePostboxState(next);
+                bridgeRef.current?.sendCommand({ type: "playCelebration" });
+                if (unlockedNewGarland) {
+                  window.setTimeout(
+                    () =>
+                      triggerCelebration(
+                        "🎐 우표 3개 달성! 해든 광장에 [해든 우정 가랜드]가 걸렸어요!"
+                      ),
+                    0
+                  );
+                } else if (responseText) {
+                  window.setTimeout(
+                    () => triggerCelebration(`💌 ${responseText}`),
+                    0
+                  );
+                }
+              }
+              return next;
+            });
+          }}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "photo-album" && (
+        <PhotoAlbumModal
+          extras={cozyExtras}
+          currentZoneId={telemetry.zoneId ?? "haedeun-town-2d"}
+          onCaptureSpot={(spotId) => {
+            soundEngine.playClick();
+            const day = todayKst || getEffectiveKstDay();
+            setCozyExtras((prev) => {
+              const { next, isNew, unlockedGalleryBoard, spot } =
+                capturePhotoSpot(prev, spotId, day);
+              if (isNew && spot) {
+                saveCozyExtrasState(next);
+                bridgeRef.current?.sendCommand({ type: "playCelebration" });
+                window.setTimeout(() => {
+                  triggerCelebration(
+                    unlockedGalleryBoard
+                      ? "🖼️ 5구역 완주! 해든 광장에 [해든 5구역 풍경 전시판]이 세워졌어요!"
+                      : `📸 [${spot.title}] 풍경 찰칵! (${Object.keys(next.capturedPhotos).length}/${PHOTO_SPOTS.length})`
+                  );
+                }, 0);
+              }
+              return next;
+            });
+          }}
+          onGoToZone={(zoneId) => {
+            soundEngine.playClick();
+            bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
+          }}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "campfire" && (
+        <CampfireMiniGameModal
+          extras={cozyExtras}
+          onFinishGame={(score) => {
+            soundEngine.playClick();
+            const day = todayKst || getEffectiveKstDay();
+            setCozyExtras((prev) => {
+              const { next, isNewBest } = recordCampfireRoundResult(
+                prev,
+                score,
+                day
+              );
+              saveCozyExtrasState(next);
+              bridgeRef.current?.sendCommand({ type: "playCelebration" });
+              window.setTimeout(() => {
+                triggerCelebration(
+                  isNewBest
+                    ? `🔥 모닥불 마시멜로 신기록 ${score}점 달성! ✨`
+                    : `🔥 모닥불 마시멜로 ${score}점 완성! 따뜻하게 쉬어갔어요.`
+                );
+              }, 0);
+              return next;
+            });
+          }}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
       {activeModal === "lantern-story" && (
         <LanternStoryModal
           story={lanternStory}
