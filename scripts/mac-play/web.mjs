@@ -2,7 +2,7 @@ import http from 'node:http';
 import {Readable} from 'node:stream';
 import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
-import {settings,base,edge} from './settings.mjs';
+import {settings,base,edge,gamePort} from './settings.mjs';
 const apiKey=settings(false).env.SUPABASE_ANON_KEY;
 const account=JSON.parse(readFileSync('.local/local06-account.json','utf8'));
 const sessions=new Map();
@@ -61,7 +61,7 @@ http.createServer(async(req,res)=>{
       }
     }else{
       if(req.method!=='GET')return error(res,405);
-      dst='http://127.0.0.1:46271'+url.pathname+url.search;
+      dst=`http://127.0.0.1:${gamePort}`+url.pathname+url.search;
     }
     const up=await fetch(dst,{method:req.method,headers,body,redirect:'manual'});
     res.statusCode=up.status;

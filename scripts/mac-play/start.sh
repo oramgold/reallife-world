@@ -45,7 +45,6 @@ if [ ! -d "$active" ]; then
   mv "$stage" "$active"
 fi
 cd "$active"
-node "$active/scripts/mac-play/prepare.mjs" "$repo" "$revision"
 export NEXT_TELEMETRY_DISABLED=1
 export npm_config_cache="$state/npm-cache"
 if [ ! -f .local06-build-ready ]; then
@@ -55,6 +54,7 @@ if [ ! -f .local06-build-ready ]; then
   NEXT_PUBLIC_LOCAL_HOME_PREVIEW=1 NEXT_PUBLIC_API_BASE_URL=/owner-api NEXT_PUBLIC_SUPABASE_ANON_KEY='' NEXT_PUBLIC_SUPABASE_URL='' npm run build
   touch .local06-build-ready
 fi
+node "$active/scripts/mac-play/prepare.mjs" "$repo" "$revision"
 cd backend
 rm -f "$state/stop-request"
 cleanup(){ node local/dev.mjs stop >/dev/null 2>&1 || true; }
