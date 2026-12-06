@@ -55,6 +55,10 @@ import {
   type WeatherKind,
 } from "../systems/atmosphere";
 import {
+  getFirstTenActiveSpec,
+  type FirstTenState,
+} from "../systems/firstTenMin";
+import {
   LANTERN_COLORS,
   type LanternColorKey,
   type LanternStoryStep,
@@ -218,6 +222,14 @@ export class WorldScene extends Phaser.Scene {
     glow: Phaser.GameObjects.Arc;
     icon: Phaser.GameObjects.Text;
   }> = [];
+  private firstTenBeacons: Array<{
+    x: number;
+    y: number;
+    target: "choose_feast" | "choose_lantern" | "advance";
+    glow: Phaser.GameObjects.Arc;
+    icon: Phaser.GameObjects.Text;
+  }> = [];
+  private firstTenProps: Phaser.GameObjects.GameObject[] = [];
   private currentTimeOfDay: TimeOfDay = resolveRealtimeTimeOfDay();
   private currentWeather: WeatherKind = "clear";
   private weatherEmitAccumMs = 0;
@@ -852,6 +864,275 @@ export class WorldScene extends Phaser.Scene {
         this.plazaFestivalLanterns.push({ glow, icon });
       }
     }
+
+    this.buildFirstTenVisuals();
+  }
+
+  private buildFirstTenVisuals(): void {
+    for (const b of this.firstTenBeacons) {
+      b.glow.destroy();
+      b.icon.destroy();
+    }
+    this.firstTenBeacons = [];
+    for (const obj of this.firstTenProps) {
+      obj.destroy();
+    }
+    this.firstTenProps = [];
+
+    const saved = this.registry.get("firstTen") as
+      | { state: FirstTenState; todayKst: string }
+      | undefined;
+    if (!saved) return;
+    const { state, todayKst } = saved;
+
+    // 1. Intro: two diegetic villager speech bubbles right at Plaza entrance (no modal needed)
+    if (this.mapDef.id === "haedeun-town-2d" && state.step === "intro") {
+      const choices: Array<{
+        tx: number;
+        ty: number;
+        target: "choose_feast" | "choose_lantern";
+        label: string;
+        glowColor: number;
+        bg: string;
+        fg: string;
+      }> = [
+        {
+          tx: 11,
+          ty: 10,
+          target: "choose_feast",
+          label: "💬 소라: 첫 잔치상 도와줄래?",
+          glowColor: 0xffb366,
+          bg: "#fff3e0f2",
+          fg: "#6b3410",
+        },
+        {
+          tx: 16,
+          ty: 10,
+          target: "choose_lantern",
+          label: "💬 도윤: 첫 등불길 같이 켤까?",
+          glowColor: 0xffe066,
+          bg: "#fef9dcf2",
+          fg: "#4a3210",
+        },
+      ];
+      for (const ch of choices) {
+        const c = tileToWorldCenter(ch.tx, ch.ty);
+        const glow = this.add
+          .circle(c.x, c.y - 10, 32, ch.glowColor, 0.34)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(c.y + 4);
+        const icon = this.add
+          .text(c.x, c.y - 16, ch.label, {
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            fontSize: "11px",
+            fontStyle: "bold",
+            color: ch.fg,
+            backgroundColor: ch.bg,
+            padding: { x: 6, y: 3 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(c.y + 12);
+        this.tweens.add({
+          targets: icon,
+          y: icon.y - 4,
+          duration: 950,
+          yoyo: true,
+          repeat: -1,
+          ease: "Sine.easeInOut",
+        });
+        this.firstTenBeacons.push({
+          x: c.x,
+          y: c.y - 10,
+          target: ch.target,
+          glow,
+          icon,
+        });
+      }
+      return;
+    }
+
+    // 2. Active step beacon in its target zone (clue_1, clue_2, deliver, or Day 2 follow-up)
+    const spec = getFirstTenActiveSpec(state, todayKst);
+    if (spec && this.mapDef.id === spec.zoneId) {
+      const c = tileToWorldCenter(spec.tx, spec.ty);
+      const glow = this.add
+        .circle(
+          c.x,
+          c.y - 8,
+          34,
+          state.branch === "feast" ? 0xffa94d : 0xffe066,
+          0.38
+        )
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(c.y + 4);
+      const icon = this.add
+        .text(c.x, c.y - 14, `${spec.objectLabel} (탭)`, {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#3f2818",
+          backgroundColor: "#fff8e1f5",
+          padding: { x: 6, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(c.y + 12);
+      this.tweens.add({
+        targets: icon,
+        y: icon.y - 4,
+        duration: 850,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+      this.firstTenBeacons.push({
+        x: c.x,
+        y: c.y - 8,
+        target: "advance",
+        glow,
+        icon,
+      });
+    }
+
+    // 3. Permanent visible Plaza world changes + ambient villager reactions after Day 1 & Day 2!
+    const showFeastDay1 =
+      (state.branch === "feast" &&
+        (state.step === "day1_done" || state.step === "day2_done")) ||
+      state.completedBranches.includes("feast");
+    const showFeastDay2 =
+      (state.branch === "feast" && state.step === "day2_done") ||
+      state.completedBranches.includes("feast");
+    const showLanternDay1 =
+      (state.branch === "lantern_path" &&
+        (state.step === "day1_done" || state.step === "day2_done")) ||
+      state.completedBranches.includes("lantern_path");
+    const showLanternDay2 =
+      (state.branch === "lantern_path" && state.step === "day2_done") ||
+      state.completedBranches.includes("lantern_path");
+
+    if (this.mapDef.id === "haedeun-town-2d" && (showFeastDay1 || showLanternDay1)) {
+      if (showFeastDay1) {
+        const c = tileToWorldCenter(12, 10);
+        const glow = this.add
+          .circle(c.x, c.y - 10, 44, 0xffa94d, 0.32)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(89550);
+        const prop = this.add
+          .text(c.x, c.y - 16, "🍲 소라의 첫 잔치상", {
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            fontSize: "11px",
+            fontStyle: "bold",
+            color: "#6b3410",
+            backgroundColor: "#fff3e0f2",
+            padding: { x: 6, y: 3 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(89620);
+        const cheer = this.add
+          .text(
+            c.x,
+            c.y - 36,
+            showFeastDay2
+              ? "💬 주민: 다과회까지 열리니 광장이 북적여!"
+              : "💬 주민: 와, 잔치상 냄새 너무 좋다!",
+            {
+              fontFamily: "system-ui, -apple-system, sans-serif",
+              fontSize: "10px",
+              fontStyle: "bold",
+              color: "#5c3416",
+              backgroundColor: "#fffaf0eb",
+              padding: { x: 5, y: 2 },
+            }
+          )
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(89630);
+        this.firstTenProps.push(glow, prop, cheer);
+
+        if (showFeastDay2) {
+          const c2 = tileToWorldCenter(13, 11);
+          const g2 = this.add
+            .circle(c2.x, c2.y - 8, 36, 0x8ef0b8, 0.3)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(89550);
+          const p2 = this.add
+            .text(c2.x, c2.y - 14, "☕ 달빛 다과 테이블", {
+              fontFamily: "system-ui, -apple-system, sans-serif",
+              fontSize: "11px",
+              fontStyle: "bold",
+              color: "#1e5631",
+              backgroundColor: "#e9f9eef2",
+              padding: { x: 6, y: 3 },
+            })
+            .setOrigin(0.5, 0.5)
+            .setResolution(2)
+            .setDepth(89620);
+          this.firstTenProps.push(g2, p2);
+        }
+      }
+      if (showLanternDay1) {
+        const c = tileToWorldCenter(15, 10);
+        const glow = this.add
+          .circle(c.x, c.y - 10, 46, 0xffe066, 0.36)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(89550);
+        const prop = this.add
+          .text(c.x, c.y - 16, "✨ 도윤의 첫 등불길", {
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            fontSize: "11px",
+            fontStyle: "bold",
+            color: "#4a3210",
+            backgroundColor: "#fef9dcf2",
+            padding: { x: 6, y: 3 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(89620);
+        const cheer = this.add
+          .text(
+            c.x,
+            c.y - 36,
+            showLanternDay2
+              ? "💬 주민: 풍향계가 별빛을 반짝이고 있어!"
+              : "💬 주민: 등불길 덕분에 광장이 환해졌어!",
+            {
+              fontFamily: "system-ui, -apple-system, sans-serif",
+              fontSize: "10px",
+              fontStyle: "bold",
+              color: "#4a3210",
+              backgroundColor: "#fffaf0eb",
+              padding: { x: 5, y: 2 },
+            }
+          )
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(89630);
+        this.firstTenProps.push(glow, prop, cheer);
+
+        if (showLanternDay2) {
+          const c2 = tileToWorldCenter(16, 11);
+          const g2 = this.add
+            .circle(c2.x, c2.y - 8, 36, 0x93c5fd, 0.32)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(89550);
+          const p2 = this.add
+            .text(c2.x, c2.y - 14, "🎐 별빛 풍향계", {
+              fontFamily: "system-ui, -apple-system, sans-serif",
+              fontSize: "11px",
+              fontStyle: "bold",
+              color: "#1e3a8a",
+              backgroundColor: "#eff6fff2",
+              padding: { x: 6, y: 3 },
+            })
+            .setOrigin(0.5, 0.5)
+            .setResolution(2)
+            .setDepth(89620);
+          this.firstTenProps.push(g2, p2);
+        }
+      }
+    }
   }
 
   private beginWalkToAndAct(target: PendingWalkAction): void {
@@ -1097,6 +1378,20 @@ export class WorldScene extends Phaser.Scene {
       }
 
       const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+
+      // Clicking a diegetic First-10-Min villager bubble or clue object advances directly
+      const hitFirstTen = this.firstTenBeacons.find(
+        (b) => Math.hypot(worldPoint.x - b.x, worldPoint.y - b.y) <= 44
+      );
+      if (hitFirstTen && this.bridge) {
+        soundEngine.playClick();
+        this.sparkleEmitter.emitParticleAt(hitFirstTen.x, hitFirstTen.y - 8, 7);
+        this.bridge.emitInteraction({
+          kind: "firstTenObjectTap",
+          target: hitFirstTen.target,
+        });
+        return;
+      }
 
       // Clicking a glowing cross-zone story beacon opens the Lantern Story modal
       if (
@@ -1353,6 +1648,58 @@ export class WorldScene extends Phaser.Scene {
         lanternColor: cmd.lanternColor,
       });
       this.buildStoryVisuals();
+    } else if (cmd.type === "setFirstTenState") {
+      this.registry.set("firstTen", {
+        state: cmd.state,
+        todayKst: cmd.todayKst,
+      });
+      this.buildFirstTenVisuals();
+    } else if (cmd.type === "walkToFirstTenBeacon") {
+      const start = this.player.getTile();
+      let goal = { tx: cmd.tx, ty: cmd.ty };
+      if (!this.isWalkable(goal.tx, goal.ty)) {
+        const adj = [
+          { tx: cmd.tx, ty: cmd.ty + 1 },
+          { tx: cmd.tx, ty: cmd.ty - 1 },
+          { tx: cmd.tx - 1, ty: cmd.ty },
+          { tx: cmd.tx + 1, ty: cmd.ty },
+        ].find((c) => this.isWalkable(c.tx, c.ty));
+        if (adj) goal = adj;
+      }
+      const path = findOrthoPath(
+        start,
+        goal,
+        this.mapDef.width,
+        this.mapDef.height,
+        this.isWalkable
+      );
+      if (path.length > 0) {
+        this.player.setPath(path);
+        this.setCameraFollow(true);
+      }
+      this.player.playWorkPulse();
+      const dest = tileToWorldCenter(cmd.tx, cmd.ty);
+      this.sparkleEmitter.emitParticleAt(dest.x, dest.y - 12, 14);
+      const pop = this.add
+        .text(dest.x, dest.y - 26, `✨ ${cmd.label}`, {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "12px",
+          fontStyle: "bold",
+          color: "#6b3410",
+          backgroundColor: "#fff8e1f5",
+          padding: { x: 6, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(90000);
+      this.tweens.add({
+        targets: pop,
+        y: pop.y - 30,
+        alpha: 0,
+        duration: 950,
+        ease: "Cubic.easeOut",
+        onComplete: () => pop.destroy(),
+      });
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
