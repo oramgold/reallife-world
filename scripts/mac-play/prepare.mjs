@@ -8,12 +8,12 @@ const [repo, revision] = process.argv.slice(2);
 const launcher = "scripts/mac-play";
 const local="backend/local/";
 const nameFile="../compose-project";
-if(!existsSync(nameFile))writeFileSync(nameFile,"vica-home-local06-"+randomBytes(6).toString("hex"),{flag:"wx",mode:0o600});
+if(!existsSync(nameFile))writeFileSync(nameFile,"vica-o2o-preview-"+randomBytes(6).toString("hex"),{flag:"wx",mode:0o600});
 const project=readFileSync(nameFile,"utf8");
-if(!/^vica-home-local06-[a-f0-9]{12}$/.test(project))throw Error("Invalid local instance");
-const {gamePort, ...ports} = await selectPorts(46270, {
-  gamePort: 46271, 54321: 46272, 54322: 46273, 54324: 46274,
-  54325: 46275, 54326: 46276, 54327: 46277,
+if(!/^vica-o2o-preview-[a-f0-9]{12}$/.test(project))throw Error("Invalid local instance");
+const {gamePort, ...ports} = await selectPorts(46370, {
+  gamePort: 46371, 54321: 46372, 54322: 46373, 54324: 46374,
+  54325: 46375, 54326: 46376, 54327: 46377,
 });
 for(const file of ["dev.mjs","compose.yaml","settings.mjs"]){
  let value=execFileSync("git", ["-C", repo, "show", revision + ":" + local + file], {encoding:"utf8"});
@@ -29,6 +29,7 @@ for(const file of ["dev.mjs","compose.yaml","settings.mjs"]){
     child(process.execPath, ["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","${gamePort}"],{cwd:".."});
     await ready("Game", async()=> (await fetch("http://127.0.0.1:${gamePort}/")).ok);
     child(process.execPath, ["local/local06-web.mjs"], {});
+    if (process.env.VICA_O2O_QA === "1") child(process.execPath, ["local/local06-web.mjs","--qa"], {});
 `+value.slice(end);
  }
  writeFileSync(local+file,value);

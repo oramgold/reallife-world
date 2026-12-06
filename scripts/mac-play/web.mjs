@@ -4,11 +4,16 @@ import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
 import {settings,base,edge,gamePort} from './settings.mjs';
 const apiKey=settings(false).env.SUPABASE_ANON_KEY;
-const account=JSON.parse(readFileSync('.local/local06-account.json','utf8'));
+const o2oPreview = process.env.VICA_O2O_PREVIEW === '1';
+const qa = process.argv.includes('--qa');
+const port = qa ? 46378 : 46370;
+const sessionName = qa ? 'vica_o2o_qa' : 'vica_o2o_owner';
+const account=qa ? settings(false).pair.maker : JSON.parse(readFileSync('.local/local06-account.json','utf8'));
 const sessions=new Map();
-const landing='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>해든 마을 통합 체험판</title><main style="font:18px system-ui;max-width:28em;margin:12vh auto;padding:1.5em;color:#34291c"><h1>해든 마을 체험판</h1><p>전용 테스트 캐릭터로 입장합니다. 광장에서 소라나 도윤의 첫 이야기를 고르세요.</p><p>마을에서 우체통과 풍경첩, 모닥불을 둘러보고 마이홈에서 쉬어 갈 수 있어요.</p><form method="post" action="/owner-enter"><button style="font:inherit;padding:.7em 1.3em;background:#236b48;color:white;border:none;border-radius:.6em">테스트 캐릭터로 입장</button></form></main></html>';
+const landing='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>해든 마을 통합 체험판</title><main style="font:18px system-ui;max-width:28em;margin:12vh auto;padding:1.5em;color:#34291c"><h1>해든 마을 체험판</h1><p>전용 테스트 캐릭터로 입장합니다. 광장에서 소라나 도윤의 첫 이야기를 고르세요.</p><p>하단의 현실미션에서 산책 체크인을 체험하세요. 보상은 테스트 캐릭터에 적립되며 현실 쿠폰은 발급되지 않아요.</p><form method="post" action="/owner-enter"><button style="font:inherit;padding:.7em 1.3em;background:#236b48;color:white;border:none;border-radius:.6em">테스트 캐릭터로 입장</button></form></main></html>';
 const allowedRead=/^\/v1\/(?:wallet|inventory|effects|quests|action-defs|wardrobe|homes\/directory|spaces\/[0-9a-f-]{36}(?:\/living|\/guestbook)?)$/;
 const allowedWrite=/^\/v1\/actions$|^\/v1\/spaces\/[0-9a-f-]{36}\/living\/(?:rest|read|cook|theme(?:\/undo)?)$/;
+const checkinPath = /^\/v1\/o2o-missions\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\/checkin$/;
 const previewActions=new Set(['craft.table','woodwork.chair','woodwork.bed','woodwork.bookshelf','woodwork.sofa',
   'woodwork.shell_chair','woodwork.carved_sofa','fish.cast','bake.bread','cook.fish_stew','cook.mushroom_soup']);
 let auth=null;
@@ -37,15 +42,17 @@ http.createServer(async(req,res)=>{
       for (const [sid,until] of sessions) if(until<Date.now())sessions.delete(sid);
       const sid=randomBytes(32).toString('hex');
       sessions.set(sid,Date.now()+8*3600000);
-      res.setHeader('Set-Cookie','vica_integrated_session='+sid+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800');
+      res.setHeader('Set-Cookie',sessionName+'='+sid+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800');
       return html(res,`<!doctype html><meta charset="utf-8"><script>sessionStorage.setItem("reallife_world_auth_session_v1",JSON.stringify({accessToken:"local-preview",email:"마이홈 테스트 캐릭터"}));location.replace("/?play=1")</script>`);
     }
-    const sid=(req.headers.cookie??'').match(/(?:^|;\s*)vica_integrated_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+    const sid=(req.headers.cookie??'').match(new RegExp('(?:^|;\\s*)'+sessionName+'=([a-f0-9]{64})(?:;|$)'))?.[1];
     if(!(sessions.get(sid)>Date.now()))return path==='/'?html(res,landing):error(res,401);
     let dst,headers={},body;
     if(path.startsWith('/owner-api/')){
       const rest=path.slice('/owner-api'.length);
-      if(!((req.method==='GET' && allowedRead.test(rest))||(req.method==='POST' && allowedWrite.test(rest))))return error(res,404);
+      const missionRoute = o2oPreview && ((req.method === 'GET' && rest === '/v1/o2o-missions') ||
+        (req.method === 'POST' && checkinPath.test(rest)));
+      if(!missionRoute && !((req.method==='GET' && allowedRead.test(rest))||(req.method==='POST' && allowedWrite.test(rest))))return error(res,404);
       dst=edge+rest+url.search;
       headers={Authorization:'Bearer '+await getToken(),apikey:apiKey,Accept:'application/json'};
       if(req.method==='POST'){
@@ -68,4 +75,4 @@ http.createServer(async(req,res)=>{
     for(const key of ['content-type','retry-after']) if(up.headers.has(key))res.setHeader(key,up.headers.get(key));
     if(up.body)Readable.fromWeb(up.body).on('error',()=>res.destroy()).pipe(res);else res.end();
   }catch{if(!res.headersSent)error(res,503);else res.end();}
-}).listen(46270,'127.0.0.1',()=>console.log('마이홈 준비 완료 — http://127.0.0.1:46270/'));
+}).listen(port,'127.0.0.1',()=>console.log(`현실 미션 체험판 준비 완료 — http://127.0.0.1:${port}/`));

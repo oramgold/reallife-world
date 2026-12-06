@@ -2167,6 +2167,7 @@ export function WorldCanvas() {
       {activeModal === "o2o-missions" && (
         <O2oMissionModal
           api={api}
+          serverPreview={process.env.NEXT_PUBLIC_LOCAL_O2O_PREVIEW === "1" && api.mode === "http" && Boolean(authSession)}
           isLocalExperience={
             process.env.NEXT_PUBLIC_LOCAL_HOME_PREVIEW === "1" ||
             api.mode !== "http" ||

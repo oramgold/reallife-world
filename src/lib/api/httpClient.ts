@@ -80,6 +80,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     method: "GET" | "POST",
     path: string,
     options?: {
+      signal?: AbortSignal;
       query?: Record<string, string | number | boolean | undefined>;
       body?: unknown;
       writeOptions?: WriteOptions;
@@ -117,6 +118,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     }
 
     const res = await fetch(url.toString(), {
+      signal: options?.signal,
       method,
       headers,
       body:
@@ -578,7 +580,8 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   listO2oMissions(): Promise<import("./types").O2oMissionPage> {
     return this.request<import("./types").O2oMissionPage>(
       "GET",
-      "/v1/o2o-missions"
+      "/v1/o2o-missions",
+      { signal: AbortSignal.timeout(15000) }
     );
   }
 
@@ -590,7 +593,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     return this.request<import("./types").O2oCheckinResult>(
       "POST",
       `/v1/o2o-missions/${missionId}/checkin`,
-      { body, writeOptions: opts }
+      { body, writeOptions: opts, signal: AbortSignal.timeout(15000) }
     );
   }
 

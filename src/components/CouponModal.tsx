@@ -23,6 +23,7 @@ export function CouponModal({
   onStateChanged,
   onClose,
 }: CouponModalProps) {
+  const preview = process.env.NEXT_PUBLIC_LOCAL_O2O_PREVIEW === "1";
   const [offers, setOffers] = useState<CouponOffer[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyOfferId, setBusyOfferId] = useState<string | null>(null);
@@ -52,8 +53,8 @@ export function CouponModal({
   }, [api]);
 
   useEffect(() => {
-    void loadOffers();
-  }, [loadOffers]);
+    if (!preview) void loadOffers();
+  }, [loadOffers, preview]);
 
   async function handleRedeem(offer: CouponOffer) {
     setErrorMsg(null);
@@ -171,7 +172,9 @@ export function CouponModal({
           )}
 
           {/* Offers List */}
-          {loading ? (
+          {preview ? (
+            <p>현실 미션 체험판에서는 스탬프와 게임 보상만 적립합니다. 현실 쿠폰 발급은 제공하지 않습니다.</p>
+          ) : loading ? (
             <div className="rounded-xl border border-[#e5d2b5] bg-[#fcf4e6] p-4 text-center text-[#7a5d43]">
               교환 가능한 쿠폰 목록을 불러오는 중...
             </div>

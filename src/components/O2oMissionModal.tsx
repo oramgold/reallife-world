@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiClientError,
   createIdempotencyKey,
@@ -29,6 +29,7 @@ export function shouldLoadServerO2oMissions(
 interface O2oMissionModalProps {
   api: ReallifeApiClient;
   isLocalExperience?: boolean;
+  serverPreview?: boolean;
   firstTenState?: FirstTenState;
   todayKst?: string;
   onCompleteHomeStoryHook?: () => void;
@@ -48,6 +49,7 @@ const CATEGORY_EMOJI: Record<string, string> = {
 export function O2oMissionModal({
   api,
   isLocalExperience,
+  serverPreview = false,
   firstTenState,
   todayKst,
   onCompleteHomeStoryHook,
@@ -56,7 +58,7 @@ export function O2oMissionModal({
   onStateChanged,
   onClose,
 }: O2oMissionModalProps) {
-  const shouldLoadServerList = shouldLoadServerO2oMissions(
+  const shouldLoadServerList = serverPreview || shouldLoadServerO2oMissions(
     api.mode,
     isLocalExperience
   );
@@ -67,6 +69,8 @@ export function O2oMissionModal({
   const [page, setPage] = useState<O2oMissionPage | null>(null);
   const [loading, setLoading] = useState(shouldLoadServerList);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const pending = useRef(false);
+  const attempts = useRef(new Map<string, { note: string; key: string }>());
   const [proofNotes, setProofNotes] = useState<Record<string, string>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -102,13 +106,20 @@ export function O2oMissionModal({
   }, [loadMissions, shouldLoadServerList]);
 
   const handleCheckin = async (missionId: string) => {
+    if (!page || pending.current || page.items.find(m => m.id === missionId)?.completed_today) return;
+    pending.current = true;
+    const attemptId = page.day + "/" + missionId;
+    const note = (proofNotes[missionId] ?? "").trim();
+    const previous = attempts.current.get(attemptId);
+    const key = previous?.note === note ? previous.key : createIdempotencyKey();
+    attempts.current.set(attemptId, { note, key });
     setBusyId(missionId);
     setErrorMsg(null);
     try {
       const res = await api.checkinO2oMission(
         missionId,
-        { proof_note: (proofNotes[missionId] ?? "").trim() || undefined },
-        { idempotencyKey: createIdempotencyKey() }
+        { proof_note: note || undefined },
+        { idempotencyKey: key }
       );
       setPage((prev) =>
         prev
@@ -121,6 +132,7 @@ export function O2oMissionModal({
             }
           : prev
       );
+      attempts.current.delete(attemptId);
       onMissionCheckedIn(res.message);
       await onStateChanged();
     } catch (err) {
@@ -129,7 +141,12 @@ export function O2oMissionModal({
           ? `[${err.status} ${err.code}] ${err.message}`
           : "현실 미션 체크인 중 오류가 발생했습니다."
       );
+      if (err instanceof ApiClientError && err.code === "already_checked_in_today") {
+        await loadMissions();
+        await onStateChanged();
+      }
     } finally {
+      pending.current = false;
       setBusyId(null);
     }
   };
@@ -199,10 +216,10 @@ export function O2oMissionModal({
                 🎟️ 누적 현실 스탬프: {page?.total_stamps ?? 0}개
               </div>
               <div className="text-[11px] text-emerald-800">
-                현실 활동 → 캐릭터 성장 & 스탬프 적립 → 마을 생활 수익 → 현실 쿠폰 교환!
+                {serverPreview ? "테스트 캐릭터의 스탬프와 비교환 보상을 적립합니다. 현실 쿠폰은 발급되지 않습니다." : "현실 활동 → 캐릭터 성장 & 스탬프 적립 → 마을 생활 수익 → 현실 쿠폰 교환!"}
               </div>
             </div>
-            <button
+            {!serverPreview && <button
               type="button"
               onClick={() => {
                 onClose();
@@ -211,7 +228,7 @@ export function O2oMissionModal({
               className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
             >
               🎫 현실 쿠폰 교환소 →
-            </button>
+            </button>}
           </div>
 
           {errorMsg && (
@@ -225,10 +242,15 @@ export function O2oMissionModal({
               로컬 체험 모드에서는 위 집콕 현실 제안만 기록됩니다. 일반 야외 O2O
               미션 목록과 체크인은 LIVE 계정 연결 후 이용할 수 있습니다.
             </div>
-          ) : loading || !page ? (
+          ) : loading ? (
             <div className="py-12 text-center text-sm text-[#8a6a4d]">
               오늘의 현실 미션을 불러오는 중...
             </div>
+          ) : !page ? (
+            <button type="button" onClick={() => void loadMissions()}
+              className="rounded-xl border bg-white px-4 py-2 text-sm font-semibold">
+              미션 목록 다시 불러오기
+            </button>
           ) : (
             <div className="space-y-3">
               {page.items.map((m) => (
