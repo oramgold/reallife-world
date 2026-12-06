@@ -45,15 +45,24 @@ export function QuestTrackerHud({
     : 0;
 
   return (
-    <div className="pointer-events-auto w-60 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/94 text-xs text-[#3f2818] shadow-sm backdrop-blur-xs">
-      <div className="flex items-center justify-between border-b border-[#ead9be] px-3 py-1.5">
+    <div
+      className={`pointer-events-auto w-60 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/94 text-xs text-[#3f2818] shadow-sm backdrop-blur-xs ${collapsed ? "max-[480px]:w-11" : ""}`}
+    >
+      <div
+        className={`flex items-center justify-between border-b border-[#ead9be] px-3 py-1.5 ${collapsed ? "max-[480px]:border-0 max-[480px]:p-0" : ""}`}
+      >
         <button
           type="button"
+          aria-expanded={!collapsed}
           onClick={() => setCollapsed((v) => !v)}
-          className="flex items-center gap-1.5 font-bold text-[#3f2818]"
+          className={`flex items-center gap-1.5 font-bold text-[#3f2818] ${collapsed ? "max-[480px]:min-h-11 max-[480px]:w-full max-[480px]:flex-col max-[480px]:justify-center max-[480px]:gap-0" : ""}`}
         >
-          <span>{collapsed ? "▸" : "▾"}</span>
-          <span>퀘스트 트래커</span>
+          <span aria-hidden="true" className={collapsed ? "max-[480px]:hidden" : undefined}>
+            {collapsed ? "▸" : "▾"}
+          </span>
+          <span>
+            퀘스트<span className={collapsed ? "max-[480px]:sr-only" : undefined}> 트래커</span>
+          </span>
           {readyCount > 0 && (
             <span className="animate-pulse rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
               {readyCount}
@@ -63,7 +72,7 @@ export function QuestTrackerHud({
         <button
           type="button"
           onClick={onOpenQuestModal}
-          className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-[#529b79] hover:bg-[#eef8f2]"
+          className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-[#529b79] hover:bg-[#eef8f2] ${collapsed ? "max-[480px]:hidden" : ""}`}
         >
           전체 보기
         </button>

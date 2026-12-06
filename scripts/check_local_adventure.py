@@ -60,6 +60,10 @@ def run(page):
     tap("테스트 캐릭터로 입장")
     page.locator("canvas").first.wait_for()
     page.wait_for_function("Array.from(window.plazaLabels).some(x => x.includes('첫 잔치상 도와줄래'))")
+    # A collapsed quest tracker used to intercept touches on the market shortcut.
+    tap("^🏮 강변시장$")
+    expect(page.get_by_text("강변 시장 거리", exact=True)).to_be_visible()
+    tap("🏘️ 광장")
     tap("🏮 등불 이야기")
     tap("강변 시장 거리로 이동")
     tap("🏮 등불 이야기")
