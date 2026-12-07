@@ -227,11 +227,24 @@ export function saveSelectedCharacterId(id: CharacterId): void {
   }
 }
 
+export function getCharacterSpriteUrl(id: CharacterId): string {
+  return `/assets/characters/${id}.png`;
+}
+
 export function getCharacterTextureKey(
   id: CharacterId,
-  facing: FacingDir2D
+  _facing?: FacingDir2D
 ): string {
-  return `char_roster_${id}_${facing}`;
+  return `char_roster_${id}`;
+}
+
+export function preloadCharacterRosterTextures(scene: Phaser.Scene): void {
+  for (const spec of CHARACTER_ROSTER) {
+    const key = getCharacterTextureKey(spec.id);
+    if (!scene.textures.exists(key)) {
+      scene.load.image(key, getCharacterSpriteUrl(spec.id));
+    }
+  }
 }
 
 function drawCharacterCanvas(
@@ -427,25 +440,18 @@ function drawCharacterCanvas(
 }
 
 /**
- * Registers HiDPI 64x96 character textures for all 10 diverse characters across 4 facings.
- * Safe to call repeatedly across scene restarts (skips already-registered keys).
+ * Ensures all 10 character textures are ready. When preloaded via BootScene,
+ * uses the illustrated 128x164 PNG sprites with linear filtering; otherwise
+ * falls back to canvas rendering so tests/offline scenes never break.
  */
 export function ensureCharacterRosterTextures(scene: Phaser.Scene): void {
-  const facings: FacingDir2D[] = [
-    "char_down",
-    "char_up",
-    "char_left",
-    "char_right",
-  ];
   for (const spec of CHARACTER_ROSTER) {
-    for (const facing of facings) {
-      const key = getCharacterTextureKey(spec.id, facing);
-      if (scene.textures.exists(key)) continue;
-      const canvasTex = scene.textures.createCanvas(key, 64, 96);
-      if (!canvasTex) continue;
-      const ctx = canvasTex.getContext();
-      drawCharacterCanvas(ctx, spec, facing);
-      canvasTex.refresh();
-    }
+    const key = getCharacterTextureKey(spec.id);
+    if (scene.textures.exists(key)) continue;
+    const canvasTex = scene.textures.createCanvas(key, 64, 96);
+    if (!canvasTex) continue;
+    const ctx = canvasTex.getContext();
+    drawCharacterCanvas(ctx, spec, "char_down");
+    canvasTex.refresh();
   }
 }

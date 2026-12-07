@@ -11,6 +11,58 @@ import {
   type ReallifeApiClient,
 } from "@/lib/api";
 
+const LOCAL_FALLBACK_PET_KEY = "vica_local_fallback_pet_v1";
+
+export function loadLocalFallbackPet(): Pet | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_FALLBACK_PET_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Pet>;
+    if (
+      typeof parsed.id === "string" &&
+      (parsed.species === "dog" || parsed.species === "cat") &&
+      typeof parsed.level === "number" &&
+      typeof parsed.affinity === "number"
+    ) {
+      return {
+        id: parsed.id,
+        species: parsed.species,
+        level: parsed.level,
+        affinity: parsed.affinity,
+        next_care_at:
+          typeof parsed.next_care_at === "string"
+            ? parsed.next_care_at
+            : undefined,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+export function saveLocalFallbackPet(next: Pet): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCAL_FALLBACK_PET_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function applyLocalCare(current: Pet): Pet {
+  const nextAffinity = current.affinity + 10;
+  return {
+    ...current,
+    affinity: nextAffinity,
+    level: 1 + Math.floor(nextAffinity / 30),
+    next_care_at: new Date(
+      Date.now() + PET_CARE_COOLDOWN_SECONDS * 1000
+    ).toISOString(),
+  };
+}
+
 interface PetModalProps {
   api: ReallifeApiClient;
   pet: Pet | null;
@@ -55,11 +107,25 @@ export function PetModal({
       );
       await onPetUpdated(adopted);
     } catch (err) {
-      setErrorMsg(
-        err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
-          : "반려동물 입양 중 오류가 발생했습니다."
-      );
+      if (err instanceof ApiClientError && err.status === 404) {
+        const localPet: Pet = {
+          id: `local-pet-${selectedSpecies}`,
+          species: selectedSpecies,
+          level: 1,
+          affinity: 0,
+        };
+        saveLocalFallbackPet(localPet);
+        setFeedback(
+          `${localPet.species === "dog" ? "강아지" : "고양이"}를 입양했습니다! 이제 마을을 함께 따라다닙니다.`
+        );
+        await onPetUpdated(localPet);
+      } else {
+        setErrorMsg(
+          err instanceof ApiClientError
+            ? `[${err.status} ${err.code}] ${err.message}`
+            : "반려동물 입양 중 오류가 발생했습니다."
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -71,6 +137,18 @@ export function PetModal({
     setErrorMsg(null);
     setFeedback(null);
     try {
+      if (pet.id.startsWith("local-pet-")) {
+        const updated = applyLocalCare(pet);
+        saveLocalFallbackPet(updated);
+        setNowMs(Date.now());
+        setFeedback(
+          activity === "feed"
+            ? "맛있는 간식을 챙겨 주어 친밀도가 +10 올랐습니다!"
+            : "함께 산책하며 친밀도가 +10 올랐습니다!"
+        );
+        await onPetUpdated(updated);
+        return;
+      }
       const updated = await api.carePet(
         pet.id,
         { activity },
@@ -84,11 +162,23 @@ export function PetModal({
       );
       await onPetUpdated(updated);
     } catch (err) {
-      setErrorMsg(
-        err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
-          : "반려동물 돌보기 중 오류가 발생했습니다."
-      );
+      if (err instanceof ApiClientError && err.status === 404) {
+        const updated = applyLocalCare(pet);
+        saveLocalFallbackPet(updated);
+        setNowMs(Date.now());
+        setFeedback(
+          activity === "feed"
+            ? "맛있는 간식을 챙겨 주어 친밀도가 +10 올랐습니다!"
+            : "함께 산책하며 친밀도가 +10 올랐습니다!"
+        );
+        await onPetUpdated(updated);
+      } else {
+        setErrorMsg(
+          err instanceof ApiClientError
+            ? `[${err.status} ${err.code}] ${err.message}`
+            : "반려동물 돌보기 중 오류가 발생했습니다."
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -112,7 +202,7 @@ export function PetModal({
                 : "🐾 반려동물 입양하기"}
             </h2>
             <p className="text-[11px] text-[#7a5d43]">
-              POST /v1/pets/adopt · POST /v1/pets/&#123;petId&#125;/care ({PET_CARE_COOLDOWN_SECONDS}초 공유 쿨다운)
+              마을을 함께 산책하고 돌보며 친밀도를 키워 보세요 · {PET_CARE_COOLDOWN_SECONDS}초 쿨다운
             </p>
           </div>
           <button

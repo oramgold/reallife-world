@@ -1,4 +1,9 @@
 import * as Phaser from "phaser";
+import {
+  CHARACTER_ROSTER,
+  getCharacterTextureKey,
+  preloadCharacterRosterTextures,
+} from "../assets/characterSprites";
 import { TILE_KEYS } from "../assets/worldAtlas2d";
 import {
   ATLAS_IMAGE_URL,
@@ -15,12 +20,19 @@ export class BootScene extends Phaser.Scene {
 
   preload(): void {
     this.load.atlas(WORLD_ATLAS_KEY, ATLAS_IMAGE_URL, ATLAS_JSON_URL);
+    preloadCharacterRosterTextures(this);
   }
 
   create(): void {
     const atlasTexture = this.textures.get(WORLD_ATLAS_KEY);
     if (atlasTexture) {
       atlasTexture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    }
+    for (const spec of CHARACTER_ROSTER) {
+      const charTex = this.textures.get(getCharacterTextureKey(spec.id));
+      if (charTex) {
+        charTex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
     }
 
     // Build single runtime orthogonal tileset canvas once per GEMINI-2D-GUIDE.md
