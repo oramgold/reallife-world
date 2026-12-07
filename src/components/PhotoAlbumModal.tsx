@@ -3,6 +3,8 @@
 import type { OutdoorZoneId } from "@/world/maps/villageMap";
 import {
   hasAllFivePhotos,
+  GALLERY_PHOTO_TARGET,
+  capturedSpotCount,
   PHOTO_SPOTS,
   type CozyExtrasState,
 } from "@/world/systems/photoSpots";
@@ -22,7 +24,7 @@ export function PhotoAlbumModal({
   onGoToZone,
   onClose,
 }: PhotoAlbumModalProps) {
-  const capturedCount = Object.keys(extras.capturedPhotos).length;
+  const capturedCount = capturedSpotCount(extras);
   const galleryUnlocked = hasAllFivePhotos(extras);
 
   return (
@@ -31,10 +33,10 @@ export function PhotoAlbumModal({
         <div className="flex items-center justify-between border-b border-[#ead9be] bg-[#f7ecda] px-5 py-3.5">
           <div>
             <h2 className="text-base font-bold">
-              📸 해든 5구역 풍경첩 ({capturedCount}/{PHOTO_SPOTS.length})
+              📸 해든 풍경첩 ({capturedCount}/{PHOTO_SPOTS.length})
             </h2>
             <p className="text-xs text-[#7a5d43]">
-              다섯 구역의 숨은 풍경 스팟을 모두 찍으면 광장에 전시판이 세워져요
+              서로 다른 다섯 곳의 풍경을 찍으면 광장에 전시판이 세워져요
             </p>
           </div>
           <button
@@ -51,7 +53,7 @@ export function PhotoAlbumModal({
             <span className="font-bold text-[#7a4b1f]">
               {galleryUnlocked
                 ? "🖼️ 5구역 완주! 해든 광장에 [해든 풍경 전시판]이 세워졌어요!"
-                : `🖼️ ${PHOTO_SPOTS.length - capturedCount}곳만 더 찍으면 광장 [해든 풍경 전시판] 해금!`}
+                : `🖼️ ${GALLERY_PHOTO_TARGET - capturedCount}곳만 더 찍으면 광장 [해든 풍경 전시판] 해금!`}
             </span>
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
               기념 사진 도감 · 교환 불가

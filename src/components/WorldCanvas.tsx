@@ -99,6 +99,7 @@ import { NeighborVisitsModal } from "./NeighborVisitsModal";
 import { NpcModal } from "./NpcModal";
 import { O2oMissionModal } from "./O2oMissionModal";
 import { OrderBoardModal } from "./OrderBoardModal";
+import { PetPlayBar } from "./PetPlayBar";
 import { PetModal } from "./PetModal";
 import { ProfileModal } from "./ProfileModal";
 import { QuestModal } from "./QuestModal";
@@ -135,6 +136,21 @@ import {
   saveSelectedCharacterId,
   type CharacterId,
 } from "@/world/assets/characterSprites";
+import {
+  EMOTE_OPTIONS,
+  hasBeachBottleToday,
+  hasFortuneCookieToday,
+  INITIAL_WORLD_EVENTS_PLAY,
+  loadWorldEventsPlayState,
+  makeShootingStarWish,
+  openFortuneCookie,
+  pickupBeachBottle,
+  saveWorldEventsPlayState,
+  soakInOnsen,
+  type BeachBottleNote,
+  type EmoteSpec,
+  type WorldEventsPlayState,
+} from "@/world/systems/worldEventsPlay";
 import { CampfireMiniGameModal } from "./CampfireMiniGameModal";
 import { CharacterPickerModal } from "./CharacterPickerModal";
 import { PhotoAlbumModal } from "./PhotoAlbumModal";
@@ -170,6 +186,8 @@ const QUICK_ZONES: Array<{ id: OutdoorZoneId; label: string }> = [
   { id: "riverside-market-2d", label: "🏮 강변시장" },
   { id: "pine-forest-2d", label: "🌲 솔숲" },
   { id: "coastal-walk-2d", label: "🐚 해변" },
+  { id: "sakura-onsen-2d", label: "♨️ 옆동네" },
+  { id: "starlight-station-2d", label: "🚂 별빛역" },
 ];
 
 const QUICK_ROOMS: Array<{ id: RoomId; label: string }> = [
@@ -290,10 +308,11 @@ export function WorldCanvas() {
     setHomeLivingBusy(false);
     setHomeLivingError(null);
     setHomeLivingRetry(null);
+    setPet(null);
     setMyHomeSpaceId(null);
     setHomeLiving(INITIAL_HOME_LIVING);
     setActiveModal((cur) =>
-      cur === "home-study" || cur === "home-kitchen" || cur === "home-theme"
+      cur === "pet" || cur === "home-study" || cur === "home-kitchen" || cur === "home-theme"
         ? null
         : cur
     );
@@ -313,6 +332,12 @@ export function WorldCanvas() {
     INITIAL_COZY_EXTRAS
   );
   const [selectedCharId, setSelectedCharId] = useState<CharacterId>("sora");
+  const [worldEventsPlay, setWorldEventsPlay] = useState<WorldEventsPlayState>(
+    INITIAL_WORLD_EVENTS_PLAY
+  );
+  const [activeBottleNote, setActiveBottleNote] =
+    useState<BeachBottleNote | null>(null);
+  const [activeFortune, setActiveFortune] = useState<string | null>(null);
   const [todayKst, setTodayKst] = useState<string>("");
 
   useEffect(() => {
@@ -321,6 +346,7 @@ export function WorldCanvas() {
     setPostbox(loadPostboxState());
     setCozyExtras(loadCozyExtrasState());
     setSelectedCharId(loadSelectedCharacterId());
+    setWorldEventsPlay(loadWorldEventsPlayState());
     return observeAdventureDay(setTodayKst);
   }, []);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
@@ -436,10 +462,26 @@ export function WorldCanvas() {
   useEffect(() => {
     if (telemetry.isTransitioning) return;
     bridgeRef.current?.sendCommand({
+      type: "setPetAdopted",
+      adopted: Boolean(pet),
+      species: pet?.species ?? "dog",
+    });
+  }, [pet?.id, pet?.species, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
+
+  useEffect(() => {
+    if (telemetry.isTransitioning) return;
+    bridgeRef.current?.sendCommand({
       type: "setPlayerCharacter",
       characterId: selectedCharId,
     });
   }, [selectedCharId, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
+
+  useEffect(() => {
+    bridgeRef.current?.sendCommand({
+      type: "setBeachBottleVisible",
+      visible: hasBeachBottleToday(worldEventsPlay, todayKst),
+    });
+  }, [worldEventsPlay, todayKst, telemetry.locationId, telemetry.zoneId]);
 
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
@@ -463,6 +505,7 @@ export function WorldCanvas() {
   }, []);
 
   const refreshPlayerState = useCallback(async () => {
+    const generation = homeLivingGenRef.current;
     try {
       const [nextWallet, nextInv, nextEffects, questPage, wardrobeState] =
         await Promise.all([
@@ -472,6 +515,7 @@ export function WorldCanvas() {
           api.listQuests().catch(() => null),
           api.getWardrobe().catch(() => null),
         ]);
+      if (generation !== homeLivingGenRef.current) return;
       setWallet(nextWallet);
       setInventory(nextInv.items);
       setEffects(nextEffects.items);
@@ -486,14 +530,6 @@ export function WorldCanvas() {
         setCharacterLevel(questPage.level);
         setFestival(questPage.festival);
         setPet(questPage.pet ?? null);
-
-        if (questPage.pet) {
-          bridgeRef.current?.sendCommand({
-            type: "setPetAdopted",
-            adopted: true,
-            species: questPage.pet.species,
-          });
-        }
 
         if (questPage.home?.id) {
           const homeId = questPage.home.id;
@@ -630,7 +666,7 @@ export function WorldCanvas() {
 
   useEffect(() => {
     void refreshPlayerState();
-  }, [refreshPlayerState]);
+  }, [refreshPlayerState, authSession?.userId, authSession?.accessToken]);
 
   // Sync live farm plot crop visuals (empty -> growing countdown -> ready) to Phaser WorldScene
   useEffect(() => {
@@ -1121,6 +1157,19 @@ export function WorldCanvas() {
         setActiveModal("postbox");
       } else if (event.kind === "openCampfire") {
         setActiveModal("campfire");
+      } else if (event.kind === "pickupBeachBottle") {
+        const day = getEffectiveKstDay();
+        setWorldEventsPlay((prev) => {
+          const { next, note } = pickupBeachBottle(prev, day);
+          if (note) {
+            saveWorldEventsPlayState(next);
+            window.setTimeout(() => {
+              setActiveBottleNote(note);
+              triggerCelebration(`🍾 해변 유리병 발견! [${note.title}]`);
+            }, 0);
+          }
+          return next;
+        });
       } else if (event.kind === "capturePhotoSpot") {
         const day = getEffectiveKstDay();
         setCozyExtras((prev) => {
@@ -1943,6 +1992,210 @@ export function WorldCanvas() {
         />
       )}
 
+      {/* Living World Interactions: 4-Emote Quick Bar + Shooting Star Wish + Beach Bottle */}
+      {!isInterior && activeModal === null && (
+        <div className="pointer-events-none fixed bottom-[210px] left-3 z-30 flex flex-col items-start gap-1.5">
+          {/* 4-Emote Bar (nearby village NPCs wave back) */}
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/95 px-2 py-1 shadow-sm backdrop-blur-xs">
+            {EMOTE_OPTIONS.map((em: EmoteSpec) => (
+              <button
+                key={em.id}
+                type="button"
+                title={`${em.label} 감정표현`}
+                onClick={() => {
+                  soundEngine.playClick();
+                  bridgeRef.current?.sendCommand({
+                    type: "triggerPlayerEmote",
+                    emoji: em.emoji,
+                    npcReplyEmoji: em.npcReplyEmoji,
+                    npcReplyLine: em.npcReplyLine,
+                  });
+                  setWorldEventsPlay((prev) => {
+                    const next = {
+                      ...prev,
+                      emotesSentCount: prev.emotesSentCount + 1,
+                    };
+                    saveWorldEventsPlayState(next);
+                    return next;
+                  });
+                }}
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-50 text-sm transition hover:scale-110 hover:bg-amber-100 active:scale-95"
+              >
+                {em.emoji}
+              </button>
+            ))}
+          </div>
+
+          {/* Shooting Star Wish Pill (Moonlight Hill anytime, or anywhere at sunset/night) */}
+          {(telemetry.zoneId === "moonlight-hill-2d" ||
+            timeOfDay === "sunset" ||
+            timeOfDay === "night") && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                const day = todayKst || getEffectiveKstDay();
+                bridgeRef.current?.sendCommand({ type: "playMeteorWish" });
+                setWorldEventsPlay((prev) => {
+                  const { next, toast } = makeShootingStarWish(prev, day);
+                  saveWorldEventsPlayState(next);
+                  window.setTimeout(() => triggerCelebration(toast), 0);
+                  return next;
+                });
+              }}
+              className="pointer-events-auto animate-pulse rounded-full border border-indigo-300 bg-indigo-950/90 px-3 py-1 text-[11px] font-bold text-amber-200 shadow-md hover:bg-indigo-900"
+            >
+              🌠 별똥별 소원 빌기 ({worldEventsPlay.starWishesCount})
+            </button>
+          )}
+
+          {/* Beach Message-in-a-Bottle Quick Pickup (on Coastal Walk when today's bottle is ready) */}
+          {telemetry.zoneId === "coastal-walk-2d" &&
+            hasBeachBottleToday(worldEventsPlay, todayKst) && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  const day = todayKst || getEffectiveKstDay();
+                  setWorldEventsPlay((prev) => {
+                    const { next, note } = pickupBeachBottle(prev, day);
+                    if (note) {
+                      saveWorldEventsPlayState(next);
+                      bridgeRef.current?.sendCommand({
+                        type: "playCelebration",
+                      });
+                      window.setTimeout(() => {
+                        setActiveBottleNote(note);
+                        triggerCelebration(`🍾 해변 유리병 발견! [${note.title}]`);
+                      }, 0);
+                    }
+                    return next;
+                  });
+                }}
+                className="pointer-events-auto rounded-full border border-sky-300 bg-sky-100/95 px-3 py-1 text-[11px] font-bold text-sky-950 shadow-sm hover:bg-sky-200"
+              >
+                🍾 파도 유리병 줍기!
+              </button>
+            )}
+
+          {/* Sakura Onsen Hot Spring Footbath (in neighboring Sakura Onsen Town) */}
+          {telemetry.zoneId === "sakura-onsen-2d" && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                bridgeRef.current?.sendCommand({
+                  type: "walkToFirstTenBeacon",
+                  tx: 12,
+                  ty: 11,
+                  label: "♨️ 온천 족욕 힐링!",
+                });
+                setWorldEventsPlay((prev) => {
+                  const { next, toast } = soakInOnsen(prev);
+                  saveWorldEventsPlayState(next);
+                  window.setTimeout(() => triggerCelebration(toast), 0);
+                  return next;
+                });
+              }}
+              className="pointer-events-auto rounded-full border border-pink-300 bg-pink-100/95 px-3 py-1 text-[11px] font-bold text-pink-950 shadow-sm hover:bg-pink-200"
+            >
+              ♨️ 노천 온천 족욕 ({worldEventsPlay.onsenSoaksCount})
+            </button>
+          )}
+
+          {/* Starlight Station Daily Fortune Cookie */}
+          {telemetry.zoneId === "starlight-station-2d" && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                const day = todayKst || getEffectiveKstDay();
+                setWorldEventsPlay((prev) => {
+                  const { next, fortune, isNew } = openFortuneCookie(prev, day);
+                  saveWorldEventsPlayState(next);
+                  bridgeRef.current?.sendCommand({ type: "playCelebration" });
+                  window.setTimeout(() => {
+                    setActiveFortune(fortune);
+                    if (isNew) {
+                      triggerCelebration("🔮 오늘의 별빛 포춘쿠키를 열었어요!");
+                    }
+                  }, 0);
+                  return next;
+                });
+              }}
+              className="pointer-events-auto rounded-full border border-indigo-300 bg-indigo-100/95 px-3 py-1 text-[11px] font-bold text-indigo-950 shadow-sm hover:bg-indigo-200"
+            >
+              {hasFortuneCookieToday(worldEventsPlay, todayKst)
+                ? "🔮 오늘의 별빛 포춘쿠키!"
+                : "🔮 오늘의 포춘쿠키 다시 보기"}
+            </button>
+          )}
+
+          {pet && (
+            <PetPlayBar key={pet.id} pet={pet} onPlay={(emoji, line, toast) => {
+              soundEngine.playClick();
+              bridgeRef.current?.sendCommand({ type: "triggerPetReaction", emoji, line });
+              triggerCelebration(toast);
+            }} />
+          )}
+        </div>
+      )}
+
+      {/* Starlight Station Fortune Cookie Card */}
+      {activeFortune && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rounded-3xl border-2 border-indigo-300 bg-[#f5f3ff] p-5 text-[#312e81] shadow-2xl">
+            <div className="flex items-center justify-between">
+              <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-bold text-indigo-900">
+                🔮 별빛 기차역 오늘의 포춘쿠키
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveFortune(null)}
+                className="rounded-lg border border-indigo-200 bg-white px-2.5 py-0.5 text-xs font-semibold hover:bg-indigo-50"
+              >
+                닫기
+              </button>
+            </div>
+            <p className="mt-3 rounded-2xl bg-white/90 p-4 text-center text-sm font-bold leading-relaxed text-[#312e81]">
+              {activeFortune}
+            </p>
+            <div className="mt-2 text-center text-[10px] text-indigo-700">
+              하루 1회(KST) · 스토리 운세 기록 (교환 불가)
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Beach Bottle Note Card */}
+      {activeBottleNote && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rounded-3xl border-2 border-sky-300 bg-[#f4fbff] p-5 text-[#0c4a6e] shadow-2xl">
+            <div className="flex items-center justify-between">
+              <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[10px] font-bold text-sky-900">
+                🍾 해변 유리병 쪽지 ({worldEventsPlay.collectedBottleIds.length}/6)
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveBottleNote(null)}
+                className="rounded-lg border border-sky-200 bg-white px-2.5 py-0.5 text-xs font-semibold hover:bg-sky-50"
+              >
+                닫기
+              </button>
+            </div>
+            <h3 className="mt-3 text-base font-bold">
+              {activeBottleNote.title}
+            </h3>
+            <p className="mt-2 rounded-2xl bg-white/90 p-3 text-xs leading-relaxed text-[#334155]">
+              &ldquo;{activeBottleNote.message}&rdquo;
+            </p>
+            <div className="mt-2 text-right text-[11px] font-bold text-sky-800">
+              — {activeBottleNote.author}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Bottom-Left: Minimal Controls Guide */}
       <div className="pointer-events-none absolute bottom-3 left-3 hidden rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/88 px-3 py-1.5 text-[11px] text-[#6d5038] shadow-xs lg:block">
         WASD 이동 · Space 점프 · E 상호작용
@@ -2592,15 +2845,7 @@ export function WorldCanvas() {
           mealQty={
             inventory.find((i) => i.asset === "ITEM_MEAL")?.quantity ?? 0
           }
-          onPetUpdated={async (next) => {
-            setPet(next);
-            bridgeRef.current?.sendCommand({
-              type: "setPetAdopted",
-              adopted: true,
-              species: next.species,
-            });
-            await refreshPlayerState();
-          }}
+          onPetUpdated={refreshPlayerState}
           onClose={() => setActiveModal(null)}
         />
       )}
@@ -2617,12 +2862,7 @@ export function WorldCanvas() {
         <AuthLoginModal
           apiMode={api.mode}
           session={authSession}
-          onSessionChanged={async (next) => {
-            setAuthSession(next);
-            if (next) {
-              await refreshPlayerState();
-            }
-          }}
+          onSessionChanged={async (next) => setAuthSession(next)}
           onClose={() => setActiveModal(null)}
         />
       )}

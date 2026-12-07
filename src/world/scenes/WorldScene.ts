@@ -305,6 +305,94 @@ const ZONE_LIVING_CAST: Record<OutdoorZoneId, VillageNpcConfig[]> = {
       ],
     },
   ],
+  "sakura-onsen-2d": [
+    {
+      name: "하나",
+      role: "벚꽃 온천 여관 주인",
+      characterId: "jisu",
+      tx: 16,
+      ty: 11,
+      facing: "char_left",
+      patrolRadius: 3,
+      chatterLines: [
+        "어머, 해든 마을에서 놀러 오셨네요! ♨️",
+        "따뜻한 벚꽃 온천에 발 담그고 쉬어가세요 🌸",
+        "유자차랑 온천 달걀도 준비돼 있어요!",
+      ],
+    },
+    {
+      name: "유나",
+      role: "산책하는 마을 NPC",
+      characterId: "yuna",
+      isStrollingVisitor: true,
+      tx: 8,
+      ty: 8,
+      facing: "char_right",
+      patrolRadius: 3,
+      chatterLines: [
+        "옆 동네 온천 김이 모락모락~ 힐링된다 ♨️",
+        "벚꽃 잎 날리는 풍경 너무 예뻐요! 🌸",
+      ],
+    },
+    {
+      name: "태호",
+      role: "산책하는 마을 NPC",
+      characterId: "taeho",
+      isStrollingVisitor: true,
+      tx: 15,
+      ty: 5,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "달빛 언덕 넘어서 옆 동네까지 걸어왔어!",
+        "낚시하고 온천 들르니까 피로가 싹 풀리네 ♨️",
+      ],
+    },
+  ],
+  "starlight-station-2d": [
+    {
+      name: "역장 민수",
+      role: "별빛 기차역 역장",
+      characterId: "haedeun",
+      tx: 12,
+      ty: 6,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "해든-별빛 꼬마열차 출발 준비 완료! 🚂",
+        "오늘의 별빛 포춘쿠키 뽑고 가세요 🔮",
+        "야시장 호떡 냄새가 플랫폼까지 나네요!",
+      ],
+    },
+    {
+      name: "지수",
+      role: "산책하는 마을 NPC",
+      characterId: "jisu",
+      isStrollingVisitor: true,
+      tx: 8,
+      ty: 9,
+      facing: "char_right",
+      patrolRadius: 4,
+      chatterLines: [
+        "별빛 기차역 야시장 너무 낭만적이다~ 🚂✨",
+        "포춘쿠키에서 행운 문구 나왔어요! 🔮",
+      ],
+    },
+    {
+      name: "민서",
+      role: "산책하는 마을 NPC",
+      characterId: "minseo",
+      isStrollingVisitor: true,
+      tx: 16,
+      ty: 9,
+      facing: "char_left",
+      patrolRadius: 4,
+      chatterLines: [
+        "꼬마열차 앞에서 사진 찍고 가야지 📸",
+        "어묵 꼬치 먹고 해든 광장 갈래요! 🍢",
+      ],
+    },
+  ],
 };
 
 interface FireflyDot {
@@ -394,6 +482,8 @@ export class WorldScene extends Phaser.Scene {
   private cozyExtrasProps: Phaser.GameObjects.GameObject[] = [];
   private photoSpotHit: { x: number; y: number; spotId: string } | null = null;
   private campfireHit: { x: number; y: number } | null = null;
+  private beachBottleProps: Phaser.GameObjects.GameObject[] = [];
+  private beachBottleHit: { x: number; y: number } | null = null;
   private currentTimeOfDay: TimeOfDay = resolveRealtimeTimeOfDay();
   private currentWeather: WeatherKind = "clear";
   private weatherEmitAccumMs = 0;
@@ -1495,6 +1585,96 @@ export class WorldScene extends Phaser.Scene {
         this.cozyExtrasProps.push(gbGlow, gbLabel);
       }
     }
+    if (this.mapDef.id === "sakura-onsen-2d") {
+      const pool = tileToWorldCenter(11.5, 8);
+      const steamGlow = this.add
+        .circle(pool.x, pool.y - 6, 56, 0xf9a8d4, 0.28)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(pool.y + 4);
+      const poolLabel = this.add
+        .text(pool.x, pool.y - 12, "♨️🌸 벚꽃 노천 온천탕 🌸♨️", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#831843",
+          backgroundColor: "#fdf2f8f2",
+          padding: { x: 7, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(pool.y + 12);
+      this.tweens.add({
+        targets: poolLabel,
+        y: poolLabel.y - 4,
+        duration: 1200,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+      this.cozyExtrasProps.push(steamGlow, poolLabel);
+    }
+    if (this.mapDef.id === "starlight-station-2d") {
+      const plat = tileToWorldCenter(12, 3.5);
+      const trainGlow = this.add
+        .circle(plat.x, plat.y - 6, 58, 0xa78bfa, 0.3)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(plat.y + 4);
+      const trainLabel = this.add
+        .text(plat.x, plat.y - 12, "🚂✨ 해든-별빛 꼬마열차 승강장 ✨🚂", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#312e81",
+          backgroundColor: "#eef2fff5",
+          padding: { x: 7, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(plat.y + 12);
+      this.cozyExtrasProps.push(trainGlow, trainLabel);
+    }
+
+    this.buildBeachBottleVisuals();
+  }
+
+  private buildBeachBottleVisuals(): void {
+    for (const obj of this.beachBottleProps) {
+      obj.destroy();
+    }
+    this.beachBottleProps = [];
+    this.beachBottleHit = null;
+
+    if (this.mapDef.id !== "coastal-walk-2d") return;
+    const visible = Boolean(this.registry.get("beachBottleVisible"));
+    if (!visible) return;
+
+    const c = tileToWorldCenter(11, 11);
+    this.beachBottleHit = { x: c.x, y: c.y - 8 };
+    const glow = this.add
+      .circle(c.x, c.y - 8, 28, 0x38bdf8, 0.38)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(c.y + 4);
+    const label = this.add
+      .text(c.x, c.y - 14, "🍾 파도 유리병 쪽지 (탭)", {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "10px",
+        fontStyle: "bold",
+        color: "#0c4a6e",
+        backgroundColor: "#e0f2fef5",
+        padding: { x: 6, y: 2 },
+      })
+      .setOrigin(0.5, 0.5)
+      .setResolution(2)
+      .setDepth(c.y + 12);
+    this.tweens.add({
+      targets: label,
+      y: label.y - 4,
+      duration: 900,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+    this.beachBottleProps.push(glow, label);
   }
 
   private beginWalkToAndAct(target: PendingWalkAction): void {
@@ -1810,6 +1990,24 @@ export class WorldScene extends Phaser.Scene {
           8
         );
         this.bridge.emitInteraction({ kind: "openCampfire" });
+        return;
+      }
+
+      if (
+        this.beachBottleHit &&
+        this.bridge &&
+        Math.hypot(
+          worldPoint.x - this.beachBottleHit.x,
+          worldPoint.y - this.beachBottleHit.y
+        ) <= 44
+      ) {
+        soundEngine.playClick();
+        this.sparkleEmitter.emitParticleAt(
+          this.beachBottleHit.x,
+          this.beachBottleHit.y - 8,
+          12
+        );
+        this.bridge.emitInteraction({ kind: "pickupBeachBottle" });
         return;
       }
 
@@ -2133,6 +2331,96 @@ export class WorldScene extends Phaser.Scene {
       this.player.setCharacterId(cmd.characterId);
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 10);
+    } else if (cmd.type === "triggerPlayerEmote") {
+      const p = this.player.getPosition();
+      this.player.playWorkPulse();
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 24, 10);
+      const bubble = this.add
+        .text(p.x, p.y - 66, cmd.emoji, {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "20px",
+          backgroundColor: "#fffaf0f2",
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(90020);
+      this.tweens.add({
+        targets: bubble,
+        y: bubble.y - 26,
+        alpha: 0,
+        duration: 1200,
+        ease: "Cubic.easeOut",
+        onComplete: () => bubble.destroy(),
+      });
+      // Nearby villagers & online neighbors wave back immediately!
+      for (const npc of this.npcs) {
+        const np = npc.getPosition();
+        if (Math.hypot(np.x - p.x, np.y - p.y) <= 240) {
+          npc.reactToEmote(p, cmd.npcReplyEmoji, cmd.npcReplyLine);
+          this.sparkleEmitter.emitParticleAt(np.x, np.y - 20, 6);
+        }
+      }
+    } else if (cmd.type === "setBeachBottleVisible") {
+      this.registry.set("beachBottleVisible", cmd.visible);
+      this.buildBeachBottleVisuals();
+    } else if (cmd.type === "playMeteorWish") {
+      const p = this.player.getPosition();
+      const startX = p.x - 160;
+      const startY = p.y - 180;
+      const meteor = this.add
+        .text(startX, startY, "🌠✨", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "26px",
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(90050);
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 24, 16);
+      this.tweens.add({
+        targets: meteor,
+        x: p.x + 220,
+        y: p.y - 20,
+        alpha: 0,
+        duration: 1050,
+        ease: "Cubic.easeIn",
+        onComplete: () => meteor.destroy(),
+      });
+    } else if (cmd.type === "triggerPetReaction") {
+      const petSprite = this.dog?.sprite;
+      const pos = petSprite
+        ? { x: petSprite.x, y: petSprite.y }
+        : this.player.getPosition();
+      this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 16, 12);
+      if (petSprite) {
+        this.tweens.add({
+          targets: petSprite,
+          y: petSprite.y - 12,
+          duration: 140,
+          yoyo: true,
+          repeat: 1,
+          ease: "Quad.easeOut",
+        });
+      }
+      const bubble = this.add
+        .text(pos.x, pos.y - 44, `${cmd.emoji} ${cmd.line}`, {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "10px",
+          fontStyle: "bold",
+          color: "#5c3416",
+          backgroundColor: "#fffaf0f5",
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(90030);
+      this.tweens.add({
+        targets: bubble,
+        y: bubble.y - 24,
+        alpha: 0,
+        duration: 1400,
+        ease: "Cubic.easeOut",
+        onComplete: () => bubble.destroy(),
+      });
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);

@@ -74,6 +74,30 @@ export const PHOTO_SPOTS: PhotoSpotSpec[] = [
     villagerNote: "촌장 해든: 여기서 마을을 내려다보면 마음이 탁 트입니다.",
     paletteBg: "from-indigo-100 to-violet-100",
   },
+  {
+    id: "spot_sakura_onsen",
+    zoneId: "sakura-onsen-2d",
+    zoneLabel: "벚꽃 온천 마을",
+    tx: 12,
+    ty: 4,
+    emoji: "♨️",
+    title: "벚꽃 노천 온천탕",
+    caption: "모락모락 온천 김 사이로 분홍 꽃잎이 흩날리는 옆 동네 명소",
+    villagerNote: "하나: 해든 마을에서 놀러 온 손님들께 꼭 추천하는 포토 스팟이에요!",
+    paletteBg: "from-pink-100 to-rose-100",
+  },
+  {
+    id: "spot_starlight_train",
+    zoneId: "starlight-station-2d",
+    zoneLabel: "별빛 기차역 야시장",
+    tx: 12,
+    ty: 5,
+    emoji: "🚂",
+    title: "별빛 꼬마열차 승강장",
+    caption: "은은한 기차역 조명 아래 밤하늘로 이어지는 설레는 야시장 플랫폼",
+    villagerNote: "역장 민수: 꼬마열차 앞에서 찍으면 여행 기분이 제대로 납니다!",
+    paletteBg: "from-indigo-100 to-purple-100",
+  },
 ];
 
 export interface CapturedPhotoRecord {
@@ -155,8 +179,12 @@ export function getPhotoSpotForZone(
   return PHOTO_SPOTS.find((s) => s.zoneId === zoneId) ?? null;
 }
 
+export const GALLERY_PHOTO_TARGET = 5;
+export function capturedSpotCount(state: CozyExtrasState): number {
+  return PHOTO_SPOTS.filter(spot => state.capturedPhotos[spot.id]).length;
+}
 export function hasAllFivePhotos(state: CozyExtrasState): boolean {
-  return Object.keys(state.capturedPhotos).length >= PHOTO_SPOTS.length;
+  return capturedSpotCount(state) >= GALLERY_PHOTO_TARGET;
 }
 
 export function capturePhotoSpot(

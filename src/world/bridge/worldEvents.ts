@@ -115,6 +115,9 @@ export type WorldInteractionEvent =
     }
   | {
       kind: "openCampfire";
+    }
+  | {
+      kind: "pickupBeachBottle";
     };
 
 export type WorldCommand =
@@ -198,6 +201,18 @@ export type WorldCommand =
       type: "setPlayerCharacter";
       characterId: import("../assets/characterSprites").CharacterId;
     }
+  | {
+      type: "triggerPlayerEmote";
+      emoji: string;
+      npcReplyEmoji: string;
+      npcReplyLine: string;
+    }
+  | {
+      type: "setBeachBottleVisible";
+      visible: boolean;
+    }
+  | { type: "playMeteorWish" }
+  | { type: "triggerPetReaction"; emoji: string; line: string }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
   | { type: "exitRoom" }

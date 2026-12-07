@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiClientError,
   createIdempotencyKey,
@@ -41,32 +41,56 @@ export function PetModal({
     return () => window.clearInterval(timer);
   }, [cooldownSec]);
 
+  // Keep a key for an ambiguous transport failure. A definitive response ends that intent.
+  const pending = useRef<{ intent: string; key: string } | null>(null);
+  const inFlight = useRef(false);
+  function begin(intent: string) {
+    if (inFlight.current) return null;
+    inFlight.current = true;
+    if (pending.current?.intent !== intent) {
+      pending.current = { intent, key: createIdempotencyKey() };
+    }
+    return pending.current.key;
+  }
+  function handleFailure(err: unknown) {
+    if (err instanceof ApiClientError && err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429) {
+      pending.current = null;
+    }
+  }
+
   async function handleAdopt() {
+    const key = begin("adopt:" + selectedSpecies);
+    if (!key) return;
     setBusy(true);
     setErrorMsg(null);
     setFeedback(null);
     try {
       const adopted = await api.adoptPet(
         { species: selectedSpecies },
-        { idempotencyKey: createIdempotencyKey() }
+        { idempotencyKey: key }
       );
       setFeedback(
         `${adopted.species === "dog" ? "강아지" : "고양이"}를 입양했습니다! 이제 마을을 함께 따라다닙니다.`
       );
+      pending.current = null;
       await onPetUpdated(adopted);
     } catch (err) {
+      handleFailure(err);
       setErrorMsg(
         err instanceof ApiClientError
           ? `[${err.status} ${err.code}] ${err.message}`
           : "반려동물 입양 중 오류가 발생했습니다."
       );
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
 
   async function handleCare(activity: PetCareActivity) {
     if (!pet) return;
+    const key = begin(pet.id + ":" + activity);
+    if (!key) return;
     setBusy(true);
     setErrorMsg(null);
     setFeedback(null);
@@ -74,7 +98,7 @@ export function PetModal({
       const updated = await api.carePet(
         pet.id,
         { activity },
-        { idempotencyKey: createIdempotencyKey() }
+        { idempotencyKey: key }
       );
       setNowMs(Date.now());
       setFeedback(
@@ -82,14 +106,17 @@ export function PetModal({
           ? "마을 식사(ITEM_MEAL) 1개를 먹여 친밀도가 +10 올랐습니다!"
           : "함께 산책하며 친밀도가 +10 올랐습니다!"
       );
+      pending.current = null;
       await onPetUpdated(updated);
     } catch (err) {
+      handleFailure(err);
       setErrorMsg(
         err instanceof ApiClientError
           ? `[${err.status} ${err.code}] ${err.message}`
           : "반려동물 돌보기 중 오류가 발생했습니다."
       );
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -112,7 +139,7 @@ export function PetModal({
                 : "🐾 반려동물 입양하기"}
             </h2>
             <p className="text-[11px] text-[#7a5d43]">
-              POST /v1/pets/adopt · POST /v1/pets/&#123;petId&#125;/care ({PET_CARE_COOLDOWN_SECONDS}초 공유 쿨다운)
+              마을을 함께 산책하고 돌보며 친밀도를 키워 보세요 · {PET_CARE_COOLDOWN_SECONDS}초 쿨다운
             </p>
           </div>
           <button

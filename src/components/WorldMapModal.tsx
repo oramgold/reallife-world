@@ -54,6 +54,20 @@ const ZONE_CARDS: Record<
     highlights: "바다 낚시 부두 · 모래사장 조개 채집 · 파도 벤치",
     bg: "from-sky-50 to-cyan-50 border-sky-300",
   },
+  "sakura-onsen-2d": {
+    emoji: "♨️",
+    name: "옆 동네 · 벚꽃 온천 마을",
+    direction: "북동쪽 (NE · 옆 동네)",
+    highlights: "노천 온천 족욕 · 유자차 가판대 · 옆 동네 주민과 이웃",
+    bg: "from-pink-50 to-rose-50 border-pink-300",
+  },
+  "starlight-station-2d": {
+    emoji: "🚂",
+    name: "옆 동네 · 별빛 기차역 야시장",
+    direction: "남동쪽 (SE · 옆 동네)",
+    highlights: "별빛 꼬마열차 · 오늘의 포춘쿠키 · 야시장 간식 골목",
+    bg: "from-indigo-50 to-violet-50 border-indigo-300",
+  },
 };
 
 export function WorldMapModal({
@@ -120,7 +134,7 @@ export function WorldMapModal({
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div className="hidden sm:block" />
             {renderCard("moonlight-hill-2d")}
-            <div className="hidden sm:block" />
+            {renderCard("sakura-onsen-2d")}
 
             {renderCard("riverside-market-2d")}
             {renderCard("haedeun-town-2d")}
@@ -128,7 +142,7 @@ export function WorldMapModal({
 
             <div className="hidden sm:block" />
             {renderCard("coastal-walk-2d")}
-            <div className="hidden sm:block" />
+            {renderCard("starlight-station-2d")}
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3">

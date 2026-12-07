@@ -11,9 +11,9 @@ const nameFile="../compose-project";
 if(!existsSync(nameFile))writeFileSync(nameFile,"vica-o2o-preview-"+randomBytes(6).toString("hex"),{flag:"wx",mode:0o600});
 const project=readFileSync(nameFile,"utf8");
 if(!/^vica-o2o-preview-[a-f0-9]{12}$/.test(project))throw Error("Invalid local instance");
-const {gamePort, ...ports} = await selectPorts(46370, {
-  gamePort: 46371, 54321: 46372, 54322: 46373, 54324: 46374,
-  54325: 46375, 54326: 46376, 54327: 46377,
+const {gamePort, ...ports} = await selectPorts(46570, {
+  gamePort: 46571, 54321: 46572, 54322: 46573, 54324: 46574,
+  54325: 46575, 54326: 46576, 54327: 46577,
 });
 for(const file of ["dev.mjs","compose.yaml","settings.mjs"]){
  let value=execFileSync("git", ["-C", repo, "show", revision + ":" + local + file], {encoding:"utf8"});

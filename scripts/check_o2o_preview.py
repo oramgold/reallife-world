@@ -3,8 +3,8 @@ import os
 from uuid import uuid4
 from playwright.sync_api import expect, sync_playwright
 
-OWNER = "http://127.0.0.1:46370"
-QA = "http://127.0.0.1:46378"
+OWNER = "http://127.0.0.1:46570"
+QA = "http://127.0.0.1:46578"
 MISSIONS = "/owner-api/v1/o2o-missions"
 WALK = "94000000-0000-4000-8000-000000000001"
 CHECKIN = f"{MISSIONS}/{WALK}/checkin"

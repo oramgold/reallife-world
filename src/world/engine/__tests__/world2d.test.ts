@@ -150,6 +150,8 @@ describe("2D Top-Down 3/4 Orthographic Engine & Atlas", () => {
       "coastal-walk-2d",
       "moonlight-hill-2d",
       "riverside-market-2d",
+      "sakura-onsen-2d",
+      "starlight-station-2d",
     ]);
 
     for (const zone of Object.values(OUTDOOR_ZONES)) {

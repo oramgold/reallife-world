@@ -23,7 +23,8 @@ describe("photoSpots & campfire minigame state", () => {
       expect(dup.isNew).toBe(false);
       expect(dup.next).toBe(state);
 
-      if (i === PHOTO_SPOTS.length - 1) {
+      expect(res.unlockedGalleryBoard).toBe(i === 4);
+      if (i === 4) {
         unlockedOnFifth = res.unlockedGalleryBoard;
       }
     }
