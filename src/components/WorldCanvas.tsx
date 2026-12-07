@@ -84,7 +84,7 @@ import { NeighborVisitsModal } from "./NeighborVisitsModal";
 import { NpcModal } from "./NpcModal";
 import { O2oMissionModal } from "./O2oMissionModal";
 import { OrderBoardModal } from "./OrderBoardModal";
-import { PetModal } from "./PetModal";
+import { PetModal, loadLocalFallbackPet } from "./PetModal";
 import { ProfileModal } from "./ProfileModal";
 import { QuestModal } from "./QuestModal";
 import { QuestTrackerHud } from "./QuestTrackerHud";
@@ -417,13 +417,14 @@ export function WorldCanvas() {
         setTotalXp(questPage.xp);
         setCharacterLevel(questPage.level);
         setFestival(questPage.festival);
-        setPet(questPage.pet ?? null);
+        const resolvedPet = questPage.pet ?? loadLocalFallbackPet();
+        setPet(resolvedPet);
 
-        if (questPage.pet) {
+        if (resolvedPet) {
           bridgeRef.current?.sendCommand({
             type: "setPetAdopted",
             adopted: true,
-            species: questPage.pet.species,
+            species: resolvedPet.species,
           });
         }
 

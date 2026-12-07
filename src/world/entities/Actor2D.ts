@@ -104,7 +104,7 @@ export class PlayerActor2D {
   }
 
   private getDisplayScale(): number {
-    return this.characterId ? 0.62 : ATLAS_DISPLAY_SCALE;
+    return this.characterId ? 0.45 : ATLAS_DISPLAY_SCALE;
   }
 
   /** Apply equipped wardrobe appearance (outfit tint, hat emoji, codex title badge). */
@@ -201,11 +201,13 @@ export class PlayerActor2D {
       if (this.scene.textures.exists(texKey)) {
         if (this.sprite.texture.key !== texKey) {
           this.sprite.setTexture(texKey);
-          this.sprite.setOrigin(0.5, 0.9);
+          this.sprite.setOrigin(0.5, 0.975);
         }
+        this.sprite.setFlipX(this.facing === "char_left");
         return;
       }
     }
+    this.sprite.setFlipX(false);
     if (this.sprite.frame.name !== this.facing) {
       const anchor = WORLD2D_FRAMES[this.facing];
       this.sprite.setTexture(WORLD_ATLAS_KEY, this.facing);
@@ -678,8 +680,8 @@ export class VillageNpc2D {
     if (customKey && scene.textures.exists(customKey)) {
       this.sprite = scene.add
         .image(this.x, this.y, customKey)
-        .setOrigin(0.5, 0.9)
-        .setScale(0.62)
+        .setOrigin(0.5, 0.975)
+        .setScale(0.45)
         .setDepth(this.y);
     } else {
       const anchor = WORLD2D_FRAMES[this.facing];
@@ -696,7 +698,7 @@ export class VillageNpc2D {
     this.label = scene.add
       .text(
         this.x,
-        this.y - 56,
+        this.y - 68,
         this.isOnlineVisitor ? `🟢 ${cfg.name} (산책 중)` : `💬 ${cfg.name}`,
         {
           fontFamily: "system-ui, -apple-system, sans-serif",
@@ -712,7 +714,7 @@ export class VillageNpc2D {
       .setDepth(this.y + 10);
 
     this.chatterBubble = scene.add
-      .text(this.x, this.y - 76, "", {
+      .text(this.x, this.y - 88, "", {
         fontFamily: "system-ui, -apple-system, sans-serif",
         fontSize: "10px",
         fontStyle: "normal",
@@ -758,7 +760,7 @@ export class VillageNpc2D {
   }
 
   private getDisplayScale(): number {
-    return this.characterId ? 0.62 : ATLAS_DISPLAY_SCALE;
+    return this.characterId ? 0.45 : ATLAS_DISPLAY_SCALE;
   }
 
   private applyFacing(next: FacingDir2D): void {
@@ -768,10 +770,12 @@ export class VillageNpc2D {
       const texKey = getCharacterTextureKey(this.characterId, next);
       if (this.scene.textures.exists(texKey)) {
         this.sprite.setTexture(texKey);
-        this.sprite.setOrigin(0.5, 0.9);
+        this.sprite.setOrigin(0.5, 0.975);
+        this.sprite.setFlipX(next === "char_left");
         return;
       }
     }
+    this.sprite.setFlipX(false);
     const anchor = WORLD2D_FRAMES[next];
     this.sprite.setFrame(next);
     this.sprite.setOrigin(anchor.originX, anchor.originY);
@@ -880,7 +884,7 @@ export class VillageNpc2D {
         baseScale * (1 + breathe)
       )
       .setDepth(this.y);
-    const labelY = this.y - 56 + bobY + Math.sin(this.idlePhase) * 1.0;
+    const labelY = this.y - 68 + bobY + Math.sin(this.idlePhase) * 1.0;
     this.label.setPosition(this.x, labelY).setDepth(this.y + 10);
     this.chatterBubble.setPosition(this.x, labelY - 18).setDepth(this.y + 15);
   }

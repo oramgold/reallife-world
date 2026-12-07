@@ -2,6 +2,7 @@
 
 import {
   CHARACTER_ROSTER,
+  getCharacterSpriteUrl,
   type CharacterId,
 } from "@/world/assets/characterSprites";
 
@@ -48,25 +49,23 @@ export function CharacterPickerModal({
                   onSelect(char.id);
                   onClose();
                 }}
-                className={`flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition active:scale-[0.98] ${
+                className={`flex items-center gap-3 rounded-2xl border-2 p-2.5 text-left transition active:scale-[0.98] ${
                   active
                     ? "border-amber-500 bg-amber-50 shadow-sm"
                     : "border-[#e5d2b5] bg-white hover:bg-[#fcf4e6]"
                 }`}
               >
-                {/* Mini layered CSS portrait matching in-world colors */}
                 <div
-                  className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#e5d2b5]"
+                  className="relative flex h-16 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#e5d2b5] p-0.5"
                   style={{ backgroundColor: char.outfitAccent }}
                 >
-                  <div
-                    className="h-7 w-7 rounded-full border-2"
-                    style={{
-                      backgroundColor: char.skin,
-                      borderColor: char.hairColor,
-                    }}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={getCharacterSpriteUrl(char.id)}
+                    alt={char.name}
+                    className="h-full w-full object-contain drop-shadow-xs"
                   />
-                  <span className="absolute -right-1 -bottom-1 rounded-full bg-white px-1 text-xs shadow-xs">
+                  <span className="absolute right-0.5 bottom-0.5 rounded-full bg-white/95 px-1 text-[10px] shadow-xs">
                     {char.emoji}
                   </span>
                 </div>
