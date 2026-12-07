@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 bundle="$(cd "$(dirname "$0")" && pwd)"
 repo="$(git -C "$bundle" rev-parse --show-toplevel)"
-state="${VICA_LOCAL_DATA_DIR:-$HOME/Library/Application Support/VICA-QA-44}"
+state="${VICA_QA44_DATA_DIR:-$HOME/Library/Application Support/VICA-QA-44}"
 case "$state" in /*) ;; *) echo "전용 데이터 폴더에는 절대 경로가 필요합니다." >&2; exit 1;; esac
 . "$bundle/docker.sh"
 mkdir -p "$state"; chmod 700 "$state"

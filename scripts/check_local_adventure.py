@@ -1,7 +1,7 @@
 """Run with Python Playwright and Chromium against an isolated Mac launcher test save.
 
-This check consumes one fish and one carrot. Use VICA_LOCAL_DATA_DIR when starting
-the launcher to select a disposable install. Stop other installs first.
+This check consumes one fish and one carrot. Use VICA_QA44_DATA_DIR when starting
+the launcher to select a disposable install. Use the QA44 browser port.
 """
 import os
 import re
@@ -56,7 +56,7 @@ def run(page):
             return paint.call(this, text, ...args);
         };
     }""")
-    page.goto("http://127.0.0.1:46270/")
+    page.goto("http://127.0.0.1:46570/")
     tap("테스트 캐릭터로 입장")
     page.locator("canvas").first.wait_for()
     page.wait_for_function("Array.from(window.plazaLabels).some(x => x.includes('첫 잔치상 도와줄래'))")
@@ -135,7 +135,7 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             executable_path=os.environ.get("CHROMIUM_PATH"),
-            args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-dev-shm-usage"],
+            args=["--disable-webgl", "--disable-dev-shm-usage"],
         )
         page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         page.set_default_timeout(30000)

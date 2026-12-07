@@ -22,6 +22,22 @@ npm run dev
 
 운영자 검수 시 `VICA_O2O_QA=1`로 런처를 시작하면 자동 테스트 전용 제작자 계정이 포트 46578에서 열립니다. 오람님 시험 캐릭터는 46570을 사용합니다. 기본 실행에서는 46578을 열지 않습니다. #39 체험판은 별도 포트 46270과 기존 저장소를 사용합니다.
 
+### QA44 검증
+
+실행 브랜치는 `qa/vica-front-server-44`입니다. 이 버전은 자체 Docker Compose 프로젝트와 저장 폴더를 생성합니다. 임시 검증 폴더는 `VICA_QA44_DATA_DIR`에 절대 경로로 지정할 수 있습니다. 이전 체험판과 동시에 실행할 수 있습니다.
+
+입양과 돌봄은 서버에 저장되며 퀘스트 조회에서 다시 읽습니다. 쓰다듬기·간식·재주로 얻는 놀이 레벨은 해당 브라우저에 펫별로 저장됩니다. 기존 다섯 곳을 촬영한 풍경첩은 새 두 곳을 방문하기 전에도 광장 전시판이 열립니다.
+
+새 합성 계정으로 검수할 때는 `VICA_O2O_QA=1`을 설정해 실행한 뒤 Python Playwright와 Chromium이 있는 환경에서 다음을 실행합니다. 시스템 Chromium을 사용하면 `CHROMIUM_PATH`에 실행 파일 경로를 지정하세요.
+
+```sh
+python3 scripts/check_o2o_preview.py
+python3 scripts/check_qa44_pets.py
+python3 scripts/check_qa44_world.py
+python3 scripts/check_local_adventure.py
+```
+
+
 - 테스트: `npm test`
 - 타입 체크: `npm run typecheck`
 - 프로덕션 빌드: `npm run build`

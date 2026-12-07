@@ -8,9 +8,9 @@ const [repo, revision] = process.argv.slice(2);
 const launcher = "scripts/mac-play";
 const local="backend/local/";
 const nameFile="../compose-project";
-if(!existsSync(nameFile))writeFileSync(nameFile,"vica-o2o-preview-"+randomBytes(6).toString("hex"),{flag:"wx",mode:0o600});
+if(!existsSync(nameFile))writeFileSync(nameFile,"vica-qa44-"+randomBytes(6).toString("hex"),{flag:"wx",mode:0o600});
 const project=readFileSync(nameFile,"utf8");
-if(!/^vica-o2o-preview-[a-f0-9]{12}$/.test(project))throw Error("Invalid local instance");
+if(!/^vica-qa44-[a-f0-9]{12}$/.test(project))throw Error("Invalid local instance");
 const {gamePort, ...ports} = await selectPorts(46570, {
   gamePort: 46571, 54321: 46572, 54322: 46573, 54324: 46574,
   54325: 46575, 54326: 46576, 54327: 46577,
