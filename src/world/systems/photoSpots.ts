@@ -86,6 +86,18 @@ export const PHOTO_SPOTS: PhotoSpotSpec[] = [
     villagerNote: "하나: 해든 마을에서 놀러 온 손님들께 꼭 추천하는 포토 스팟이에요!",
     paletteBg: "from-pink-100 to-rose-100",
   },
+  {
+    id: "spot_starlight_train",
+    zoneId: "starlight-station-2d",
+    zoneLabel: "별빛 기차역 야시장",
+    tx: 12,
+    ty: 5,
+    emoji: "🚂",
+    title: "별빛 꼬마열차 승강장",
+    caption: "은은한 기차역 조명 아래 밤하늘로 이어지는 설레는 야시장 플랫폼",
+    villagerNote: "역장 민수: 꼬마열차 앞에서 찍으면 여행 기분이 제대로 납니다!",
+    paletteBg: "from-indigo-100 to-purple-100",
+  },
 ];
 
 export interface CapturedPhotoRecord {
