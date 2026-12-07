@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   formatAssetLabel,
   HAEDEUN_KITCHEN_SPACE_ID,
@@ -72,7 +73,7 @@ export function KitchenDiningModal({
 
   function formatError(err: unknown): string {
     if (err instanceof ApiClientError) {
-      return `[${err.status} ${err.code}] ${err.message}`;
+      return formatApiError(err);
     }
     return err instanceof Error ? err.message : "요청 처리 중 오류가 발생했습니다.";
   }

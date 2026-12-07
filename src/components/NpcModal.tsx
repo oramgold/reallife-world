@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   formatAssetLabel,
   type NpcSummary,
@@ -57,7 +58,7 @@ export function NpcModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "마을 주민 정보를 불러오는 중 오류가 발생했습니다."
       );
     } finally {
@@ -98,7 +99,7 @@ export function NpcModal({
       } else {
         setErrorMsg(
           err instanceof ApiClientError
-            ? `[${err.status} ${err.code}] ${err.message}`
+            ? formatApiError(err)
             : "대화 중 오류가 발생했습니다."
         );
       }
@@ -130,7 +131,7 @@ export function NpcModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "선물 전달 중 오류가 발생했습니다."
       );
     } finally {

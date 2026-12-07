@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   formatAssetLabel,
   getSkillKoreanLabel,
@@ -88,7 +89,7 @@ export function O2oMissionModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "현실 미션 목록을 불러오는 중 오류가 발생했습니다."
       );
     } finally {
@@ -138,7 +139,7 @@ export function O2oMissionModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "현실 미션 체크인 중 오류가 발생했습니다."
       );
       if (err instanceof ApiClientError && err.code === "already_checked_in_today") {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   type CouponOffer,
   type ReallifeApiClient,
@@ -44,7 +45,7 @@ export function CouponModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "쿠폰 오퍼 목록을 불러오지 못했습니다."
       );
     } finally {
@@ -72,7 +73,7 @@ export function CouponModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "쿠폰 교환 중 오류가 발생했습니다."
       );
     } finally {

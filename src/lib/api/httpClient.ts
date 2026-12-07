@@ -128,7 +128,14 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     });
 
     const text = await res.text();
-    const parsed = text ? (JSON.parse(text) as unknown) : undefined;
+    let parsed: unknown = undefined;
+    if (text) {
+      try {
+        parsed = JSON.parse(text) as unknown;
+      } catch {
+        parsed = undefined;
+      }
+    }
 
     if (!res.ok) {
       // Backend caches domain rejections in command_receipts; mark this key so retries rotate it.
@@ -139,16 +146,38 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
       const retryHeader = res.headers.get("Retry-After");
       const parsedRetry = retryHeader ? Number.parseInt(retryHeader, 10) : NaN;
 
-      const errBody: ApiErrorBody =
+      let errBody: ApiErrorBody;
+      if (
         parsed &&
         typeof parsed === "object" &&
         "code" in parsed &&
         "message" in parsed
-          ? (parsed as ApiErrorBody)
-          : {
-              code: `http_${res.status}`,
-              message: `Request failed with status ${res.status}`,
-            };
+      ) {
+        errBody = parsed as ApiErrorBody;
+      } else {
+        const obj =
+          parsed && typeof parsed === "object"
+            ? (parsed as Record<string, unknown>)
+            : null;
+        const extractedCode =
+          typeof obj?.code === "string"
+            ? obj.code
+            : typeof obj?.error === "string"
+              ? obj.error
+              : `http_${res.status}`;
+        const extractedMsg =
+          typeof obj?.message === "string"
+            ? obj.message
+            : typeof obj?.msg === "string"
+              ? obj.msg
+              : typeof obj?.error_description === "string"
+                ? obj.error_description
+                : `Request failed with status ${res.status}`;
+        errBody = {
+          code: extractedCode,
+          message: extractedMsg,
+        };
+      }
 
       if (
         errBody.retry_after_seconds === undefined &&
