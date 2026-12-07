@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   EMOTE_OPTIONS,
+  getPetBondLevel,
   hasBeachBottleToday,
+  hasFortuneCookieToday,
   INITIAL_WORLD_EVENTS_PLAY,
+  interactWithPet,
   makeShootingStarWish,
+  openFortuneCookie,
   pickupBeachBottle,
 } from "../worldEventsPlay";
 
@@ -32,5 +36,21 @@ describe("worldEventsPlay living interactions", () => {
     const w1 = makeShootingStarWish(INITIAL_WORLD_EVENTS_PLAY, "2026-12-05");
     expect(w1.next.starWishesCount).toBe(1);
     expect(w1.toast).toContain("1회");
+  });
+
+  it("draws 1/KST-day Starlight Station fortune cookie and levels up pet bond", () => {
+    let s = { ...INITIAL_WORLD_EVENTS_PLAY };
+    expect(hasFortuneCookieToday(s, "2026-12-05")).toBe(true);
+    const f1 = openFortuneCookie(s, "2026-12-05");
+    expect(f1.isNew).toBe(true);
+    s = f1.next;
+    expect(hasFortuneCookieToday(s, "2026-12-05")).toBe(false);
+    expect(openFortuneCookie(s, "2026-12-05").isNew).toBe(false);
+
+    expect(getPetBondLevel(s.petBondXp)).toBe(1);
+    const b1 = interactWithPet(s, "treat", "dog");
+    const b2 = interactWithPet(b1.next, "treat", "dog");
+    expect(b2.leveledUp).toBe(true);
+    expect(getPetBondLevel(b2.next.petBondXp)).toBe(2);
   });
 });

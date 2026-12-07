@@ -7,7 +7,8 @@ export type OutdoorZoneId =
   | "coastal-walk-2d"
   | "moonlight-hill-2d"
   | "riverside-market-2d"
-  | "sakura-onsen-2d";
+  | "sakura-onsen-2d"
+  | "starlight-station-2d";
 
 export type OutdoorActivityKind =
   | "order-board"
@@ -1014,6 +1015,115 @@ export const SAKURA_ONSEN_2D: OutdoorMap2D = {
   ],
 };
 
+function buildStarlightStationTiles(): number[][] {
+  const w = 24;
+  const h = 16;
+  const grid: number[][] = [];
+  for (let ty = 0; ty < h; ty += 1) {
+    const row: number[] = [];
+    for (let tx = 0; tx < w; tx += 1) {
+      // Portals back to Haedeun Plaza (west) & Pine Forest (north)
+      if ((tx === 0 && (ty === 7 || ty === 8)) || ((tx === 11 || tx === 12) && ty === 0)) {
+        row.push(TILE_INDEX.tile_portal);
+        continue;
+      }
+      // Upper train track lane (visual dirt bed)
+      if (ty === 3 || ty === 4) {
+        row.push(TILE_INDEX.tile_dirt);
+        continue;
+      }
+      // Illuminated cobble station platform & night market plaza
+      if (
+        (tx >= 3 && tx <= 20 && ty >= 5 && ty <= 12) ||
+        (tx <= 3 && ty >= 7 && ty <= 8) ||
+        (tx >= 11 && tx <= 12 && ty <= 5)
+      ) {
+        row.push(TILE_INDEX.tile_cobble);
+        continue;
+      }
+      row.push(TILE_INDEX.tile_grass);
+    }
+    grid.push(row);
+  }
+  return grid;
+}
+
+export const STARLIGHT_STATION_2D: OutdoorMap2D = {
+  id: "starlight-station-2d",
+  name: "🚂 옆 동네 · 별빛 기차역 야시장",
+  subtitle: "해든-별빛 꼬마열차 승강장 · 서쪽: 해든 광장 · 북쪽: 솔숲 연결",
+  width: 24,
+  height: 16,
+  spawn: { tx: 4, ty: 8 },
+  dogSpawn: { tx: 3, ty: 9 },
+  ground: buildStarlightStationTiles(),
+  portals: [
+    {
+      tx: 0,
+      ty: 7,
+      targetZone: "haedeun-town-2d",
+      targetSpawn: { tx: 25, ty: 9 },
+      label: "🏘️ 해든 마을 광장으로",
+    },
+    {
+      tx: 0,
+      ty: 8,
+      targetZone: "haedeun-town-2d",
+      targetSpawn: { tx: 25, ty: 10 },
+      label: "🏘️ 해든 마을 광장으로",
+    },
+    {
+      tx: 11,
+      ty: 0,
+      targetZone: "pine-forest-2d",
+      targetSpawn: { tx: 11, ty: 13 },
+      label: "🌲 솔숲으로",
+    },
+    {
+      tx: 12,
+      ty: 0,
+      targetZone: "pine-forest-2d",
+      targetSpawn: { tx: 12, ty: 13 },
+      label: "🌲 솔숲으로",
+    },
+  ],
+  objects: [
+    { id: "st-lamp-1", frameKey: "prop_street_lamp", tx: 5, ty: 5 },
+    { id: "st-lamp-2", frameKey: "prop_street_lamp", tx: 12, ty: 5 },
+    { id: "st-lamp-3", frameKey: "prop_street_lamp", tx: 19, ty: 5 },
+    { id: "st-lamp-4", frameKey: "prop_street_lamp", tx: 8, ty: 12 },
+    { id: "st-lamp-5", frameKey: "prop_street_lamp", tx: 16, ty: 12 },
+    {
+      id: "st-stall-1",
+      frameKey: "prop_market_stall",
+      tx: 6,
+      ty: 10,
+      label: "야시장 호떡·어묵 포차 (마켓)",
+      activity: "market",
+    },
+    {
+      id: "st-stall-2",
+      frameKey: "prop_market_stall",
+      tx: 17,
+      ty: 10,
+      label: "별빛 기념품 가판대 (의뢰 게시판)",
+      activity: "order-board",
+    },
+    {
+      id: "st-dining",
+      frameKey: "prop_dining_table",
+      tx: 12,
+      ty: 10,
+      label: "기차역 야시장 공용 테이블 (함께 식사)",
+      activity: "kitchen-dining",
+    },
+    { id: "st-tree-1", frameKey: "prop_tree_oak", tx: 2, ty: 1 },
+    { id: "st-tree-2", frameKey: "prop_tree_oak", tx: 21, ty: 1 },
+    { id: "st-tree-3", frameKey: "prop_tree_oak", tx: 2, ty: 14 },
+    { id: "st-tree-4", frameKey: "prop_tree_oak", tx: 21, ty: 14 },
+  ],
+};
+
 export const OUTDOOR_ZONES: Record<OutdoorZoneId, OutdoorMap2D> = {
   "haedeun-town-2d": HAEDEUN_VILLAGE_2D,
   "pine-forest-2d": PINE_FOREST_2D,
@@ -1021,4 +1131,5 @@ export const OUTDOOR_ZONES: Record<OutdoorZoneId, OutdoorMap2D> = {
   "moonlight-hill-2d": MOONLIGHT_HILL_2D,
   "riverside-market-2d": RIVERSIDE_MARKET_2D,
   "sakura-onsen-2d": SAKURA_ONSEN_2D,
+  "starlight-station-2d": STARLIGHT_STATION_2D,
 };

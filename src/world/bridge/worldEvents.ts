@@ -188,6 +188,7 @@ export type WorldCommand =
       visible: boolean;
     }
   | { type: "playMeteorWish" }
+  | { type: "triggerPetReaction"; emoji: string; line: string }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
   | { type: "exitRoom" }

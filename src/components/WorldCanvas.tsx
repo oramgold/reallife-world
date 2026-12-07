@@ -122,15 +122,20 @@ import {
 } from "@/world/assets/characterSprites";
 import {
   EMOTE_OPTIONS,
+  getPetBondLevel,
   hasBeachBottleToday,
+  hasFortuneCookieToday,
   INITIAL_WORLD_EVENTS_PLAY,
+  interactWithPet,
   loadWorldEventsPlayState,
   makeShootingStarWish,
+  openFortuneCookie,
   pickupBeachBottle,
   saveWorldEventsPlayState,
   soakInOnsen,
   type BeachBottleNote,
   type EmoteSpec,
+  type PetBondAction,
   type WorldEventsPlayState,
 } from "@/world/systems/worldEventsPlay";
 import { CampfireMiniGameModal } from "./CampfireMiniGameModal";
@@ -169,6 +174,7 @@ const QUICK_ZONES: Array<{ id: OutdoorZoneId; label: string }> = [
   { id: "pine-forest-2d", label: "🌲 솔숲" },
   { id: "coastal-walk-2d", label: "🐚 해변" },
   { id: "sakura-onsen-2d", label: "♨️ 옆동네" },
+  { id: "starlight-station-2d", label: "🚂 별빛역" },
 ];
 
 const QUICK_ROOMS: Array<{ id: RoomId; label: string }> = [
@@ -256,6 +262,7 @@ export function WorldCanvas() {
   );
   const [activeBottleNote, setActiveBottleNote] =
     useState<BeachBottleNote | null>(null);
+  const [activeFortune, setActiveFortune] = useState<string | null>(null);
   const [todayKst, setTodayKst] = useState<string>("");
 
   useEffect(() => {
@@ -1679,6 +1686,102 @@ export function WorldCanvas() {
               ♨️ 노천 온천 족욕 ({worldEventsPlay.onsenSoaksCount})
             </button>
           )}
+
+          {/* Starlight Station Daily Fortune Cookie */}
+          {telemetry.zoneId === "starlight-station-2d" && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                const day = todayKst || getEffectiveKstDay();
+                setWorldEventsPlay((prev) => {
+                  const { next, fortune, isNew } = openFortuneCookie(prev, day);
+                  saveWorldEventsPlayState(next);
+                  bridgeRef.current?.sendCommand({ type: "playCelebration" });
+                  window.setTimeout(() => {
+                    setActiveFortune(fortune);
+                    if (isNew) {
+                      triggerCelebration("🔮 오늘의 별빛 포춘쿠키를 열었어요!");
+                    }
+                  }, 0);
+                  return next;
+                });
+              }}
+              className="pointer-events-auto rounded-full border border-indigo-300 bg-indigo-100/95 px-3 py-1 text-[11px] font-bold text-indigo-950 shadow-sm hover:bg-indigo-200"
+            >
+              {hasFortuneCookieToday(worldEventsPlay, todayKst)
+                ? "🔮 오늘의 별빛 포춘쿠키!"
+                : "🔮 오늘의 포춘쿠키 다시 보기"}
+            </button>
+          )}
+
+          {/* Compact Pet Bonding Quick Bar (쓰다듬기 · 간식 · 재주 + Lv) */}
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-amber-300 bg-[#fffaf0]/95 px-2 py-1 shadow-sm backdrop-blur-xs">
+            <span className="px-1 text-[10px] font-extrabold text-[#7a4b1f]">
+              🐾 Lv.{getPetBondLevel(worldEventsPlay.petBondXp)}
+            </span>
+            {(
+              [
+                { action: "pet", emoji: "✋", label: "쓰다듬기" },
+                { action: "treat", emoji: "🦴", label: "간식" },
+                { action: "trick", emoji: "🎾", label: "재주" },
+              ] as Array<{ action: PetBondAction; emoji: string; label: string }>
+            ).map((btn) => (
+              <button
+                key={btn.action}
+                type="button"
+                title={`반려동물 ${btn.label}`}
+                onClick={() => {
+                  soundEngine.playClick();
+                  const species = pet?.species === "cat" ? "cat" : "dog";
+                  setWorldEventsPlay((prev) => {
+                    const { next, emoji, petBubble, toast } = interactWithPet(
+                      prev,
+                      btn.action,
+                      species
+                    );
+                    saveWorldEventsPlayState(next);
+                    bridgeRef.current?.sendCommand({
+                      type: "triggerPetReaction",
+                      emoji,
+                      line: petBubble,
+                    });
+                    window.setTimeout(() => triggerCelebration(toast), 0);
+                    return next;
+                  });
+                }}
+                className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-[#4a3220] transition hover:bg-amber-100 active:scale-95"
+              >
+                {btn.emoji} {btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Starlight Station Fortune Cookie Card */}
+      {activeFortune && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rounded-3xl border-2 border-indigo-300 bg-[#f5f3ff] p-5 text-[#312e81] shadow-2xl">
+            <div className="flex items-center justify-between">
+              <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-bold text-indigo-900">
+                🔮 별빛 기차역 오늘의 포춘쿠키
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveFortune(null)}
+                className="rounded-lg border border-indigo-200 bg-white px-2.5 py-0.5 text-xs font-semibold hover:bg-indigo-50"
+              >
+                닫기
+              </button>
+            </div>
+            <p className="mt-3 rounded-2xl bg-white/90 p-4 text-center text-sm font-bold leading-relaxed text-[#312e81]">
+              {activeFortune}
+            </p>
+            <div className="mt-2 text-center text-[10px] text-indigo-700">
+              하루 1회(KST) · 스토리 운세 기록 (교환 불가)
+            </div>
+          </div>
         </div>
       )}
 
