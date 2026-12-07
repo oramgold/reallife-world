@@ -170,6 +170,10 @@ export type WorldCommand =
       capturedSpotIds: string[];
       hasGalleryBoard: boolean;
     }
+  | {
+      type: "setPlayerCharacter";
+      characterId: import("../assets/characterSprites").CharacterId;
+    }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
   | { type: "exitRoom" }
