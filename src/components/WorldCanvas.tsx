@@ -293,11 +293,31 @@ export function WorldCanvas() {
     idempotencyKey: string;
   } | null>(null);
 
-  // Client-only hydration for sound toggles & auth session (prevents React #418 SSR/CSR mismatch)
+  const [hudCompact, setHudCompact] = useState(false);
+
+  const toggleHudCompact = useCallback(() => {
+    soundEngine.playClick();
+    setHudCompact((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("vica_hud_compact_v1", next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  // Client-only hydration for sound toggles, auth session & compact HUD preference (prevents React #418 SSR/CSR mismatch)
   useEffect(() => {
     setSoundMuted(soundEngine.isMuted());
     setBgmOff(soundEngine.isBgmOff());
     setAuthSession(getAuthSession());
+    try {
+      setHudCompact(window.localStorage.getItem("vica_hud_compact_v1") === "1");
+    } catch {
+      // ignore storage errors
+    }
   }, []);
 
   // Account switch / logout safety: invalidate in-flight living requests & clear state
@@ -1375,6 +1395,22 @@ export function WorldCanvas() {
               </div>
             </div>
           </div>
+          {!isInterior && (
+            <button
+              type="button"
+              data-testid="hud-compact-toggle"
+              aria-expanded={!hudCompact}
+              onClick={toggleHudCompact}
+              className="shrink-0 rounded-lg border border-[#d9c3a3] bg-[#f7ecda] px-2 py-1 text-[11px] font-bold text-[#5c4028] transition hover:bg-[#ead9be]"
+              title={
+                hudCompact
+                  ? "빠른 활동·실내 바로가기 메뉴 펼치기"
+                  : "마을 화면을 넓게 보도록 퀵메뉴 접기"
+              }
+            >
+              {hudCompact ? "▼ 퀵메뉴" : "▲ 접기"}
+            </button>
+          )}
           {isInterior && (
             <div className="flex items-center gap-1">
               {telemetry.activeInteriorSpaceId &&
@@ -1433,7 +1469,7 @@ export function WorldCanvas() {
         )}
 
         {/* Mobile-First One-Tap Auto-Walk & Live Field Action Strip */}
-        {!isInterior && (
+        {!isInterior && !hudCompact && (
           <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-[#84b89c] bg-[#eef8f2]/94 p-1 shadow-sm backdrop-blur-xs">
             <button
               type="button"
@@ -1628,7 +1664,9 @@ export function WorldCanvas() {
         )}
 
         {/* Quick Indoor Entry Strip (when in Haedeun Town Plaza) */}
-        {!isInterior && (telemetry.zoneId ?? "haedeun-town-2d") === "haedeun-town-2d" && (
+        {!isInterior &&
+          !hudCompact &&
+          (telemetry.zoneId ?? "haedeun-town-2d") === "haedeun-town-2d" && (
           <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-[#d9c3a3] bg-[#fffaf0]/92 p-1 shadow-sm backdrop-blur-xs">
             {QUICK_ROOMS.map((room) => (
               <button
