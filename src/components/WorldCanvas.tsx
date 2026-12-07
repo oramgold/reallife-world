@@ -129,7 +129,14 @@ import {
   saveCozyExtrasState,
   type CozyExtrasState,
 } from "@/world/systems/photoSpots";
+import {
+  CHARACTER_ROSTER,
+  loadSelectedCharacterId,
+  saveSelectedCharacterId,
+  type CharacterId,
+} from "@/world/assets/characterSprites";
 import { CampfireMiniGameModal } from "./CampfireMiniGameModal";
+import { CharacterPickerModal } from "./CharacterPickerModal";
 import { PhotoAlbumModal } from "./PhotoAlbumModal";
 import { VillagerPostboxModal } from "./VillagerPostboxModal";
 import { WardrobeModal } from "./WardrobeModal";
@@ -305,6 +312,7 @@ export function WorldCanvas() {
   const [cozyExtras, setCozyExtras] = useState<CozyExtrasState>(
     INITIAL_COZY_EXTRAS
   );
+  const [selectedCharId, setSelectedCharId] = useState<CharacterId>("sora");
   const [todayKst, setTodayKst] = useState<string>("");
 
   useEffect(() => {
@@ -312,6 +320,7 @@ export function WorldCanvas() {
     setFirstTen(loadFirstTenState());
     setPostbox(loadPostboxState());
     setCozyExtras(loadCozyExtrasState());
+    setSelectedCharId(loadSelectedCharacterId());
     return observeAdventureDay(setTodayKst);
   }, []);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
@@ -423,6 +432,14 @@ export function WorldCanvas() {
       hasGalleryBoard: hasAllFivePhotos(cozyExtras),
     });
   }, [cozyExtras, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
+
+  useEffect(() => {
+    if (telemetry.isTransitioning) return;
+    bridgeRef.current?.sendCommand({
+      type: "setPlayerCharacter",
+      characterId: selectedCharId,
+    });
+  }, [selectedCharId, telemetry.locationId, telemetry.zoneId, telemetry.isTransitioning]);
 
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
@@ -1290,7 +1307,7 @@ export function WorldCanvas() {
       )}
 
       {/* Top-Left: Location Badge, Multi-Zone Switcher, Quick Room Strip, Wallet HUD & Hover Badge */}
-      <div className="pointer-events-none absolute top-3 left-3 flex max-w-[320px] flex-col gap-2">
+      <div className="pointer-events-none absolute top-3 left-3 z-20 flex max-w-[320px] flex-col gap-2">
         <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/94 px-3.5 py-2 shadow-sm backdrop-blur-xs">
           <div className="flex items-center gap-2.5">
             <span
@@ -1546,6 +1563,17 @@ export function WorldCanvas() {
               className="rounded-lg border border-rose-300 bg-rose-100/95 px-2 py-1 text-[11px] font-bold text-rose-950 transition hover:bg-rose-200 disabled:opacity-50"
             >
               🔥 모닥불
+            </button>
+            <button
+              type="button"
+              disabled={telemetry.isTransitioning}
+              onClick={() => {
+                soundEngine.playClick();
+                setActiveModal("character-picker");
+              }}
+              className="rounded-lg border border-violet-300 bg-violet-100/95 px-2 py-1 text-[11px] font-bold text-violet-950 transition hover:bg-violet-200 disabled:opacity-50"
+            >
+              🧑 캐릭터 ({CHARACTER_ROSTER.length}종)
             </button>
           </div>
         )}
@@ -2395,6 +2423,24 @@ export function WorldCanvas() {
               }, 0);
               return next;
             });
+          }}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "character-picker" && (
+        <CharacterPickerModal
+          selectedId={selectedCharId}
+          onSelect={(id) => {
+            soundEngine.playClick();
+            setSelectedCharId(id);
+            saveSelectedCharacterId(id);
+            const picked = CHARACTER_ROSTER.find((c) => c.id === id);
+            if (picked) {
+              triggerCelebration(
+                `${picked.emoji} [${picked.name}] 캐릭터로 변신했어요!`
+              );
+            }
           }}
           onClose={() => setActiveModal(null)}
         />

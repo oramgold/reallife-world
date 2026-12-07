@@ -11,6 +11,10 @@ import type {
 } from "../bridge/worldEvents";
 import { getPhotoSpotForZone } from "../systems/photoSpots";
 import {
+  ensureCharacterRosterTextures,
+  type CharacterId,
+} from "../assets/characterSprites";
+import {
   ATLAS_DISPLAY_SCALE,
   ATLAS_TILE_PX,
   BASE_ZOOM,
@@ -90,64 +94,218 @@ const DRAG_THRESHOLD_PX = 8;
 const FADE_MS = 180;
 const DOOR_COOLDOWN_MS = 700;
 
-const HAEDEUN_NPCS: VillageNpcConfig[] = [
-  {
-    key: "npc.doyun",
-    name: "도윤",
-    role: "목공방 장인",
-    tx: 10,
-    ty: 6,
-    facing: "char_down",
-    tint: 0xfce4c4,
-    chatterLines: [
-      "오늘 나무결이 참 곱네~",
-      "공방 대패 소리가 제일 좋아",
-      "원목 식탁 하나 깎아볼까?",
-    ],
-  },
-  {
-    key: "npc.sora",
-    name: "소라",
-    role: "베이커리 & 카페 사장",
-    tx: 17,
-    ty: 6,
-    facing: "char_down",
-    tint: 0xffdfe6,
-    chatterLines: [
-      "방금 구운 빵 냄새 좋다~ 🥐",
-      "따뜻한 라떼 한 잔 어때요?",
-      "비 오는 날엔 버섯 수프지!",
-    ],
-  },
-  {
-    key: "npc.minjae",
-    name: "민재",
-    role: "버거 골목 셰프",
-    tx: 10,
-    ty: 12,
-    facing: "char_up",
-    tint: 0xffe5d4,
-    chatterLines: [
-      "지글지글~ 패티 굽는 중! 🍔",
-      "공동 식탁에서 같이 먹어야 꿀맛!",
-      "오늘 낚시터 생선이 싱싱하대",
-    ],
-  },
-  {
-    key: "npc.haneul",
-    name: "하늘",
-    role: "광장 & 해변 안내인",
-    tx: 17,
-    ty: 12,
-    facing: "char_up",
-    tint: 0xdcf5ff,
-    chatterLines: [
-      "해변 바람이 참 시원해~ 🌊",
-      "주말 마켓 축제 기대된다!",
-      "Space로 깡총 뛰어보세요!",
-    ],
-  },
-];
+const ZONE_LIVING_CAST: Record<OutdoorZoneId, VillageNpcConfig[]> = {
+  "haedeun-town-2d": [
+    {
+      key: "npc.doyun",
+      name: "도윤",
+      role: "목공방 장인",
+      characterId: "doyun",
+      tx: 10,
+      ty: 6,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "오늘 나무결이 참 곱네~",
+        "공방 대패 소리가 제일 좋아",
+        "원목 식탁 하나 깎아볼까?",
+      ],
+    },
+    {
+      key: "npc.sora",
+      name: "소라",
+      role: "베이커리 & 카페 사장",
+      characterId: "sora",
+      tx: 17,
+      ty: 6,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "방금 구운 빵 냄새 좋다~ 🥐",
+        "따뜻한 라떼 한 잔 어때요?",
+        "비 오는 날엔 버섯 수프지!",
+      ],
+    },
+    {
+      key: "npc.minjae",
+      name: "민재",
+      role: "버거 골목 셰프",
+      characterId: "minjae",
+      tx: 10,
+      ty: 12,
+      facing: "char_up",
+      patrolRadius: 3,
+      chatterLines: [
+        "지글지글~ 패티 굽는 중! 🍔",
+        "공동 식탁에서 같이 먹어야 꿀맛!",
+        "오늘 낚시터 생선이 싱싱하대",
+      ],
+    },
+    {
+      key: "npc.haneul",
+      name: "하늘",
+      role: "광장 & 해변 안내인",
+      characterId: "haneul",
+      tx: 17,
+      ty: 12,
+      facing: "char_up",
+      patrolRadius: 3,
+      chatterLines: [
+        "해변 바람이 참 시원해~ 🌊",
+        "주말 마켓 축제 기대된다!",
+        "Space로 깡총 뛰어보세요!",
+      ],
+    },
+    {
+      name: "지수",
+      role: "산책하는 마을 NPC",
+      characterId: "jisu",
+      isStrollingVisitor: true,
+      tx: 13,
+      ty: 11,
+      facing: "char_right",
+      patrolRadius: 4,
+      chatterLines: [
+        "광장 모닥불 마시멜로 굽고 왔어! 🔥",
+        "오늘 우체통 편지 너무 따뜻하다 💌",
+        "풍경첩 다섯 군데 다 찍어볼래요!",
+      ],
+    },
+    {
+      name: "민서",
+      role: "산책하는 마을 NPC",
+      characterId: "minseo",
+      isStrollingVisitor: true,
+      tx: 15,
+      ty: 8,
+      facing: "char_left",
+      patrolRadius: 4,
+      chatterLines: [
+        "안녕하세요! 오늘 광장 분위기 좋다 ✨",
+        "강변 시장 들렀다가 솔숲 가는 길이에요~",
+        "캐릭터 새로 바꿨는데 어때요? 🌻",
+      ],
+    },
+  ],
+  "riverside-market-2d": [
+    {
+      key: "npc.sora",
+      name: "소라",
+      role: "강변 시장 장보기",
+      characterId: "sora",
+      tx: 10,
+      ty: 10,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "제철 허브가 아주 싱싱해요! 🌿",
+        "강변 바람 맞으며 장보니까 기분 좋다~",
+      ],
+    },
+    {
+      name: "유나",
+      role: "산책하는 마을 NPC",
+      characterId: "yuna",
+      isStrollingVisitor: true,
+      tx: 14,
+      ty: 9,
+      facing: "char_left",
+      patrolRadius: 4,
+      chatterLines: [
+        "강변 등불 노점 사진 찍었어요! 📸",
+        "플리마켓 구경 중이에요~ 🌙",
+      ],
+    },
+  ],
+  "pine-forest-2d": [
+    {
+      name: "연우",
+      role: "솔숲 자연 도감지기",
+      characterId: "yeonwoo",
+      tx: 10,
+      ty: 10,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "솔숲 이끼 향기가 참 편안하죠? 🌲",
+        "오늘은 황금 버섯이 잘 자랐어요 🍄",
+      ],
+    },
+    {
+      name: "태호",
+      role: "산책하는 마을 NPC",
+      characterId: "taeho",
+      isStrollingVisitor: true,
+      tx: 14,
+      ty: 11,
+      facing: "char_right",
+      patrolRadius: 4,
+      chatterLines: [
+        "솔숲 산책하고 낚시터 갈 거예요! 🎣",
+        "조용하고 힐링된다~",
+      ],
+    },
+  ],
+  "coastal-walk-2d": [
+    {
+      key: "npc.haneul",
+      name: "하늘",
+      role: "해변 산책로 안내인",
+      characterId: "haneul",
+      tx: 12,
+      ty: 10,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "파도 소리 들으며 천천히 걸어보세요 🌊",
+        "조개껍데기가 햇살에 반짝여요 🐚",
+      ],
+    },
+    {
+      name: "민서",
+      role: "산책하는 마을 NPC",
+      characterId: "minseo",
+      isStrollingVisitor: true,
+      tx: 16,
+      ty: 9,
+      facing: "char_left",
+      patrolRadius: 4,
+      chatterLines: [
+        "바닷바람이 너무 시원해요! 🌻",
+        "여기서 찍은 사진이 제일 예쁘다 📸",
+      ],
+    },
+  ],
+  "moonlight-hill-2d": [
+    {
+      name: "촌장 해든",
+      role: "해든 마을 촌장",
+      characterId: "haedeun",
+      tx: 11,
+      ty: 9,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "달빛 언덕에서 보는 마을이 참 평화롭죠 🏡",
+        "이웃들이 많아지니 마을에 생기가 돕니다!",
+      ],
+    },
+    {
+      name: "유나",
+      role: "산책하는 마을 NPC",
+      characterId: "yuna",
+      isStrollingVisitor: true,
+      tx: 14,
+      ty: 10,
+      facing: "char_right",
+      patrolRadius: 4,
+      chatterLines: [
+        "밤하늘 별빛 구경하러 왔어요 ✨🌙",
+        "달빛 언덕 바람이 포근하네~",
+      ],
+    },
+  ],
+};
 
 interface FireflyDot {
   dot: Phaser.GameObjects.Arc;
@@ -464,9 +622,22 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private talkTo(npc: VillageNpc2D): void {
+    if (npc.key) {
+      this.bridge?.emitInteraction({ kind: "activity", activity: "npc", npcKey: npc.key, label: npc.name });
+    } else {
+      npc.greet();
+    }
+  }
+
   private buildActors(): void {
+    ensureCharacterRosterTextures(this);
     const spawn = this.spawnOverride ?? this.mapDef.spawn;
     this.player = new PlayerActor2D(this, spawn.tx, spawn.ty, "char_down");
+    const savedCharId =
+      (this.registry.get("playerCharacterId") as CharacterId | undefined) ??
+      "sora";
+    this.player.setCharacterId(savedCharId);
     const savedAppearance = this.registry.get("appearance") as
       | { tintHex: string | null; hatEmoji: string | null; titleBadge: string | null }
       | undefined;
@@ -481,10 +652,9 @@ export class WorldScene extends Phaser.Scene {
     this.dog = new VillageDog2D(this, dogTx, dogTy, adopted, petSpecies);
 
     this.npcs = [];
-    if (this.mapDef.id === "haedeun-town-2d") {
-      for (const cfg of HAEDEUN_NPCS) {
-        this.npcs.push(new VillageNpc2D(this, cfg));
-      }
+    const cast = ZONE_LIVING_CAST[this.mapDef.id] ?? [];
+    for (const cfg of cast) {
+      this.npcs.push(new VillageNpc2D(this, cfg));
     }
   }
 
@@ -1673,12 +1843,7 @@ export class WorldScene extends Phaser.Scene {
       if (clickedNpc && this.bridge) {
         const pos = clickedNpc.getPosition();
         this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 24, 5);
-        this.bridge.emitInteraction({
-          kind: "activity",
-          activity: "npc",
-          npcKey: clickedNpc.key,
-          label: clickedNpc.name,
-        });
+        this.talkTo(clickedNpc);
         return;
       }
 
@@ -1962,6 +2127,12 @@ export class WorldScene extends Phaser.Scene {
         hasGalleryBoard: cmd.hasGalleryBoard,
       });
       this.buildCozyExtrasVisuals();
+    } else if (cmd.type === "setPlayerCharacter") {
+      this.registry.set("playerCharacterId", cmd.characterId);
+      ensureCharacterRosterTextures(this);
+      this.player.setCharacterId(cmd.characterId);
+      const p = this.player.getPosition();
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 10);
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
@@ -2119,12 +2290,7 @@ export class WorldScene extends Phaser.Scene {
             if (!this.bridge) return;
             soundEngine.playClick();
             this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 24, 5);
-            this.bridge.emitInteraction({
-              kind: "activity",
-              activity: "npc",
-              npcKey: npc.key,
-              label: npc.name,
-            });
+            this.talkTo(npc);
           },
         };
       }

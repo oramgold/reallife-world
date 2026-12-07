@@ -30,6 +30,7 @@ export type ActiveModalKind =
   | "postbox"
   | "photo-album"
   | "campfire"
+  | "character-picker"
   | "coupons"
   | "quests"
   | "profile"

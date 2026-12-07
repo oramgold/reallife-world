@@ -1,4 +1,5 @@
 import * as Phaser from "phaser";
+import { ensureCharacterRosterTextures, type CharacterId } from "../assets/characterSprites";
 import {
   FURNITURE_ASSET_TO_FRAME,
   getFacilityFootprint,
@@ -536,6 +537,8 @@ export class InteriorScene extends Phaser.Scene {
       Math.max(1, this.room.door.ty - 1),
       "char_up"
     );
+    ensureCharacterRosterTextures(this);
+    this.player.setCharacterId((this.registry.get("playerCharacterId") as CharacterId | undefined) ?? "sora");
     const savedAppearance = this.registry.get("appearance") as
       | { tintHex: string | null; hatEmoji: string | null; titleBadge: string | null }
       | undefined;
@@ -891,6 +894,9 @@ export class InteriorScene extends Phaser.Scene {
     } else if (cmd.type === "setInputBlocked") {
       this.inputBlocked = cmd.blocked;
       this.registry.set("inputBlocked", cmd.blocked);
+    } else if (cmd.type === "setPlayerCharacter") {
+      this.registry.set("playerCharacterId", cmd.characterId);
+      this.player.setCharacterId(cmd.characterId);
     } else if (cmd.type === "setAppearance") {
       const appearance = {
         tintHex: cmd.tintHex,
