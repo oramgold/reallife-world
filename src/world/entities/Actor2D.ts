@@ -736,6 +736,27 @@ export class VillageNpc2D {
     return Math.abs(dx) <= 22 && Math.abs(dy) <= 30;
   }
 
+  reactToEmote(
+    playerPos: { x: number; y: number },
+    replyEmoji: string,
+    replyLine: string
+  ): void {
+    this.targetPos = null;
+    this.applyFacing(
+      resolveFacing2D(playerPos.x - this.x, playerPos.y - this.y, this.facing)
+    );
+    this.chatterBubble.setText(`${replyEmoji} ${replyLine}`).setVisible(true);
+    this.chatterVisibleMs = 3400;
+    this.chatterCooldownMs = 6000;
+    this.scene.tweens.add({
+      targets: this.sprite,
+      y: this.y - 8,
+      duration: 130,
+      yoyo: true,
+      ease: "Quad.easeOut",
+    });
+  }
+
   private getDisplayScale(): number {
     return this.characterId ? 0.62 : ATLAS_DISPLAY_SCALE;
   }

@@ -120,6 +120,18 @@ import {
   saveSelectedCharacterId,
   type CharacterId,
 } from "@/world/assets/characterSprites";
+import {
+  EMOTE_OPTIONS,
+  hasBeachBottleToday,
+  INITIAL_WORLD_EVENTS_PLAY,
+  loadWorldEventsPlayState,
+  makeShootingStarWish,
+  pickupBeachBottle,
+  saveWorldEventsPlayState,
+  type BeachBottleNote,
+  type EmoteSpec,
+  type WorldEventsPlayState,
+} from "@/world/systems/worldEventsPlay";
 import { CampfireMiniGameModal } from "./CampfireMiniGameModal";
 import { CharacterPickerModal } from "./CharacterPickerModal";
 import { PhotoAlbumModal } from "./PhotoAlbumModal";
@@ -237,6 +249,11 @@ export function WorldCanvas() {
     INITIAL_COZY_EXTRAS
   );
   const [selectedCharId, setSelectedCharId] = useState<CharacterId>("sora");
+  const [worldEventsPlay, setWorldEventsPlay] = useState<WorldEventsPlayState>(
+    INITIAL_WORLD_EVENTS_PLAY
+  );
+  const [activeBottleNote, setActiveBottleNote] =
+    useState<BeachBottleNote | null>(null);
   const [todayKst, setTodayKst] = useState<string>("");
 
   useEffect(() => {
@@ -247,6 +264,7 @@ export function WorldCanvas() {
     setPostbox(loadPostboxState());
     setCozyExtras(loadCozyExtrasState());
     setSelectedCharId(loadSelectedCharacterId());
+    setWorldEventsPlay(loadWorldEventsPlayState());
     setTodayKst(getEffectiveKstDay());
   }, []);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
@@ -338,6 +356,13 @@ export function WorldCanvas() {
       characterId: selectedCharId,
     });
   }, [selectedCharId, telemetry.locationId, telemetry.zoneId]);
+
+  useEffect(() => {
+    bridgeRef.current?.sendCommand({
+      type: "setBeachBottleVisible",
+      visible: hasBeachBottleToday(worldEventsPlay, todayKst),
+    });
+  }, [worldEventsPlay, todayKst, telemetry.locationId, telemetry.zoneId]);
 
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
@@ -814,6 +839,19 @@ export function WorldCanvas() {
         setActiveModal("postbox");
       } else if (event.kind === "openCampfire") {
         setActiveModal("campfire");
+      } else if (event.kind === "pickupBeachBottle") {
+        const day = getEffectiveKstDay();
+        setWorldEventsPlay((prev) => {
+          const { next, note } = pickupBeachBottle(prev, day);
+          if (note) {
+            saveWorldEventsPlayState(next);
+            window.setTimeout(() => {
+              setActiveBottleNote(note);
+              triggerCelebration(`🍾 해변 유리병 발견! [${note.title}]`);
+            }, 0);
+          }
+          return next;
+        });
       } else if (event.kind === "capturePhotoSpot") {
         const day = getEffectiveKstDay();
         setCozyExtras((prev) => {
@@ -1527,6 +1565,123 @@ export function WorldCanvas() {
             setActiveModal("o2o-missions");
           }}
         />
+      )}
+
+      {/* Living World Interactions: 4-Emote Quick Bar + Shooting Star Wish + Beach Bottle */}
+      {!isInterior && activeModal === null && (
+        <div className="pointer-events-none fixed bottom-[210px] left-3 z-30 flex flex-col items-start gap-1.5">
+          {/* 4-Emote Bar (nearby villagers & online neighbors wave back!) */}
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#d9c3a3] bg-[#fffaf0]/95 px-2 py-1 shadow-sm backdrop-blur-xs">
+            {EMOTE_OPTIONS.map((em: EmoteSpec) => (
+              <button
+                key={em.id}
+                type="button"
+                title={`${em.label} 감정표현`}
+                onClick={() => {
+                  soundEngine.playClick();
+                  bridgeRef.current?.sendCommand({
+                    type: "triggerPlayerEmote",
+                    emoji: em.emoji,
+                    npcReplyEmoji: em.npcReplyEmoji,
+                    npcReplyLine: em.npcReplyLine,
+                  });
+                  setWorldEventsPlay((prev) => {
+                    const next = {
+                      ...prev,
+                      emotesSentCount: prev.emotesSentCount + 1,
+                    };
+                    saveWorldEventsPlayState(next);
+                    return next;
+                  });
+                }}
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-50 text-sm transition hover:scale-110 hover:bg-amber-100 active:scale-95"
+              >
+                {em.emoji}
+              </button>
+            ))}
+          </div>
+
+          {/* Shooting Star Wish Pill (Moonlight Hill anytime, or anywhere at sunset/night) */}
+          {(telemetry.zoneId === "moonlight-hill-2d" ||
+            timeOfDay === "sunset" ||
+            timeOfDay === "night") && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                const day = todayKst || getEffectiveKstDay();
+                bridgeRef.current?.sendCommand({ type: "playMeteorWish" });
+                setWorldEventsPlay((prev) => {
+                  const { next, toast } = makeShootingStarWish(prev, day);
+                  saveWorldEventsPlayState(next);
+                  window.setTimeout(() => triggerCelebration(toast), 0);
+                  return next;
+                });
+              }}
+              className="pointer-events-auto animate-pulse rounded-full border border-indigo-300 bg-indigo-950/90 px-3 py-1 text-[11px] font-bold text-amber-200 shadow-md hover:bg-indigo-900"
+            >
+              🌠 별똥별 소원 빌기 ({worldEventsPlay.starWishesCount})
+            </button>
+          )}
+
+          {/* Beach Message-in-a-Bottle Quick Pickup (on Coastal Walk when today's bottle is ready) */}
+          {telemetry.zoneId === "coastal-walk-2d" &&
+            hasBeachBottleToday(worldEventsPlay, todayKst) && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  const day = todayKst || getEffectiveKstDay();
+                  setWorldEventsPlay((prev) => {
+                    const { next, note } = pickupBeachBottle(prev, day);
+                    if (note) {
+                      saveWorldEventsPlayState(next);
+                      bridgeRef.current?.sendCommand({
+                        type: "playCelebration",
+                      });
+                      window.setTimeout(() => {
+                        setActiveBottleNote(note);
+                        triggerCelebration(`🍾 해변 유리병 발견! [${note.title}]`);
+                      }, 0);
+                    }
+                    return next;
+                  });
+                }}
+                className="pointer-events-auto rounded-full border border-sky-300 bg-sky-100/95 px-3 py-1 text-[11px] font-bold text-sky-950 shadow-sm hover:bg-sky-200"
+              >
+                🍾 파도 유리병 줍기!
+              </button>
+            )}
+        </div>
+      )}
+
+      {/* Beach Bottle Note Card */}
+      {activeBottleNote && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rounded-3xl border-2 border-sky-300 bg-[#f4fbff] p-5 text-[#0c4a6e] shadow-2xl">
+            <div className="flex items-center justify-between">
+              <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[10px] font-bold text-sky-900">
+                🍾 해변 유리병 쪽지 ({worldEventsPlay.collectedBottleIds.length}/6)
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveBottleNote(null)}
+                className="rounded-lg border border-sky-200 bg-white px-2.5 py-0.5 text-xs font-semibold hover:bg-sky-50"
+              >
+                닫기
+              </button>
+            </div>
+            <h3 className="mt-3 text-base font-bold">
+              {activeBottleNote.title}
+            </h3>
+            <p className="mt-2 rounded-2xl bg-white/90 p-3 text-xs leading-relaxed text-[#334155]">
+              &ldquo;{activeBottleNote.message}&rdquo;
+            </p>
+            <div className="mt-2 text-right text-[11px] font-bold text-sky-800">
+              — {activeBottleNote.author}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Bottom-Left: Minimal Controls Guide */}
