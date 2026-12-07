@@ -313,6 +313,53 @@ const ZONE_LIVING_CAST: Record<OutdoorZoneId, VillageNpcConfig[]> = {
       ],
     },
   ],
+  "sakura-onsen-2d": [
+    {
+      key: "npc.sora",
+      name: "하나",
+      role: "벚꽃 온천 여관 주인",
+      characterId: "jisu",
+      tx: 16,
+      ty: 11,
+      facing: "char_left",
+      patrolRadius: 3,
+      chatterLines: [
+        "어머, 해든 마을에서 놀러 오셨네요! ♨️",
+        "따뜻한 벚꽃 온천에 발 담그고 쉬어가세요 🌸",
+        "유자차랑 온천 달걀도 준비돼 있어요!",
+      ],
+    },
+    {
+      key: "npc.haneul",
+      name: "유나",
+      role: "접속 중인 이웃",
+      characterId: "yuna",
+      isOnlineVisitor: true,
+      tx: 8,
+      ty: 8,
+      facing: "char_right",
+      patrolRadius: 3,
+      chatterLines: [
+        "옆 동네 온천 김이 모락모락~ 힐링된다 ♨️",
+        "벚꽃 잎 날리는 풍경 너무 예뻐요! 🌸",
+      ],
+    },
+    {
+      key: "npc.doyun",
+      name: "태호",
+      role: "접속 중인 이웃",
+      characterId: "taeho",
+      isOnlineVisitor: true,
+      tx: 15,
+      ty: 5,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "달빛 언덕 넘어서 옆 동네까지 걸어왔어!",
+        "낚시하고 온천 들르니까 피로가 싹 풀리네 ♨️",
+      ],
+    },
+  ],
 };
 
 interface FireflyDot {
@@ -1497,6 +1544,35 @@ export class WorldScene extends Phaser.Scene {
         this.cozyExtrasProps.push(gbGlow, gbLabel);
       }
     }
+    if (this.mapDef.id === "sakura-onsen-2d") {
+      const pool = tileToWorldCenter(11.5, 8);
+      const steamGlow = this.add
+        .circle(pool.x, pool.y - 6, 56, 0xf9a8d4, 0.28)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(pool.y + 4);
+      const poolLabel = this.add
+        .text(pool.x, pool.y - 12, "♨️🌸 벚꽃 노천 온천탕 🌸♨️", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#831843",
+          backgroundColor: "#fdf2f8f2",
+          padding: { x: 7, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(pool.y + 12);
+      this.tweens.add({
+        targets: poolLabel,
+        y: poolLabel.y - 4,
+        duration: 1200,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+      this.cozyExtrasProps.push(steamGlow, poolLabel);
+    }
+
     this.buildBeachBottleVisuals();
   }
 

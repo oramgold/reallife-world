@@ -128,6 +128,7 @@ import {
   makeShootingStarWish,
   pickupBeachBottle,
   saveWorldEventsPlayState,
+  soakInOnsen,
   type BeachBottleNote,
   type EmoteSpec,
   type WorldEventsPlayState,
@@ -167,6 +168,7 @@ const QUICK_ZONES: Array<{ id: OutdoorZoneId; label: string }> = [
   { id: "riverside-market-2d", label: "🏮 강변시장" },
   { id: "pine-forest-2d", label: "🌲 솔숲" },
   { id: "coastal-walk-2d", label: "🐚 해변" },
+  { id: "sakura-onsen-2d", label: "♨️ 옆동네" },
 ];
 
 const QUICK_ROOMS: Array<{ id: RoomId; label: string }> = [
@@ -1652,6 +1654,31 @@ export function WorldCanvas() {
                 🍾 파도 유리병 줍기!
               </button>
             )}
+
+          {/* Sakura Onsen Hot Spring Footbath (in neighboring Sakura Onsen Town) */}
+          {telemetry.zoneId === "sakura-onsen-2d" && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                bridgeRef.current?.sendCommand({
+                  type: "walkToFirstTenBeacon",
+                  tx: 12,
+                  ty: 11,
+                  label: "♨️ 온천 족욕 힐링!",
+                });
+                setWorldEventsPlay((prev) => {
+                  const { next, toast } = soakInOnsen(prev);
+                  saveWorldEventsPlayState(next);
+                  window.setTimeout(() => triggerCelebration(toast), 0);
+                  return next;
+                });
+              }}
+              className="pointer-events-auto rounded-full border border-pink-300 bg-pink-100/95 px-3 py-1 text-[11px] font-bold text-pink-950 shadow-sm hover:bg-pink-200"
+            >
+              ♨️ 노천 온천 족욕 ({worldEventsPlay.onsenSoaksCount})
+            </button>
+          )}
         </div>
       )}
 

@@ -97,6 +97,7 @@ export interface WorldEventsPlayState {
   starWishesCount: number;
   lastWishKstDay: string | null;
   emotesSentCount: number;
+  onsenSoaksCount: number;
 }
 
 export const INITIAL_WORLD_EVENTS_PLAY: WorldEventsPlayState = {
@@ -105,6 +106,7 @@ export const INITIAL_WORLD_EVENTS_PLAY: WorldEventsPlayState = {
   starWishesCount: 0,
   lastWishKstDay: null,
   emotesSentCount: 0,
+  onsenSoaksCount: 0,
 };
 
 const STORAGE_KEY = "vica_play_06_world_events_v1";
@@ -140,6 +142,10 @@ export function loadWorldEventsPlayState(): WorldEventsPlayState {
       emotesSentCount:
         typeof parsed.emotesSentCount === "number" && parsed.emotesSentCount >= 0
           ? Math.floor(parsed.emotesSentCount)
+          : 0,
+      onsenSoaksCount:
+        typeof parsed.onsenSoaksCount === "number" && parsed.onsenSoaksCount >= 0
+          ? Math.floor(parsed.onsenSoaksCount)
           : 0,
     };
   } catch {
@@ -211,5 +217,18 @@ export function makeShootingStarWish(
       lastWishKstDay: todayKst || prev.lastWishKstDay,
     },
     toast: `🌠 별똥별에 소원을 빌었어요! (누적 별빛 소원 ${nextCount}회 · 교환 불가 기록)`,
+  };
+}
+
+export function soakInOnsen(
+  prev: WorldEventsPlayState
+): { next: WorldEventsPlayState; toast: string } {
+  const nextCount = (prev.onsenSoaksCount ?? 0) + 1;
+  return {
+    next: {
+      ...prev,
+      onsenSoaksCount: nextCount,
+    },
+    toast: `♨️ 벚꽃 노천 온천에 발을 담그고 피로를 풀었어요! (온천 족욕 ${nextCount}회 · 교환 불가)`,
   };
 }
