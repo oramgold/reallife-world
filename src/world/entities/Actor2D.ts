@@ -1,6 +1,10 @@
 import type Phaser from "phaser";
 import { WORLD2D_FRAMES } from "../assets/worldAtlas2d";
 import {
+  getCharacterTextureKey,
+  type CharacterId,
+} from "../assets/characterSprites";
+import {
   ATLAS_DISPLAY_SCALE,
   TILE_SIZE,
   WORLD_ATLAS_KEY,
@@ -38,6 +42,8 @@ export class PlayerActor2D {
   readonly shadow: Phaser.GameObjects.Image;
   readonly badgeLabel: Phaser.GameObjects.Text;
 
+  private readonly scene: Phaser.Scene;
+  private characterId: CharacterId | null = null;
   private x: number;
   private y: number;
   private facing: FacingDir2D;
@@ -55,6 +61,7 @@ export class PlayerActor2D {
     startTy: number,
     initialFacing: FacingDir2D = "char_down"
   ) {
+    this.scene = scene;
     this.facing = initialFacing;
     const foot = tileToActorFoot(startTx, startTy);
     this.x = foot.x;
@@ -88,13 +95,25 @@ export class PlayerActor2D {
     this.syncVisual(0, 1, 1);
   }
 
+  /** Switch the player's playable character avatar from the 10-character roster. */
+  setCharacterId(id: CharacterId): void {
+    this.characterId = id;
+    this.sprite.clearTint();
+    this.applyFacing();
+    this.syncVisual(0, 1, 1);
+  }
+
+  private getDisplayScale(): number {
+    return this.characterId ? 0.62 : ATLAS_DISPLAY_SCALE;
+  }
+
   /** Apply equipped wardrobe appearance (outfit tint, hat emoji, codex title badge). */
   setAppearance(appearance: {
     tintHex: string | null;
     hatEmoji: string | null;
     titleBadge: string | null;
   }): void {
-    if (appearance.tintHex) {
+    if (appearance.tintHex && !this.characterId) {
       const hexNum = Number.parseInt(appearance.tintHex.replace("#", ""), 16);
       if (!Number.isNaN(hexNum)) {
         this.sprite.setTint(hexNum);
@@ -177,9 +196,19 @@ export class PlayerActor2D {
   }
 
   private applyFacing(): void {
+    if (this.characterId) {
+      const texKey = getCharacterTextureKey(this.characterId, this.facing);
+      if (this.scene.textures.exists(texKey)) {
+        if (this.sprite.texture.key !== texKey) {
+          this.sprite.setTexture(texKey);
+          this.sprite.setOrigin(0.5, 0.9);
+        }
+        return;
+      }
+    }
     if (this.sprite.frame.name !== this.facing) {
       const anchor = WORLD2D_FRAMES[this.facing];
-      this.sprite.setFrame(this.facing);
+      this.sprite.setTexture(WORLD_ATLAS_KEY, this.facing);
       this.sprite.setOrigin(anchor.originX, anchor.originY);
     }
   }
@@ -316,10 +345,11 @@ export class PlayerActor2D {
     this.shadow.setAlpha(0.42 * (1 - heightRatio * 0.45));
     this.shadow.setDepth(this.y - 0.1);
 
+    const baseScale = this.getDisplayScale();
     this.sprite.setPosition(this.x, this.y + bobY);
     this.sprite.setScale(
-      ATLAS_DISPLAY_SCALE * scaleMultX,
-      ATLAS_DISPLAY_SCALE * scaleMultY
+      baseScale * scaleMultX,
+      baseScale * scaleMultY
     );
     this.sprite.setDepth(this.y);
 
@@ -580,40 +610,51 @@ export interface VillageNpcConfig {
   ty: number;
   facing?: FacingDir2D;
   tint?: number;
+  characterId?: CharacterId;
+  isOnlineVisitor?: boolean;
+  patrolRadius?: number;
   chatterLines?: string[];
 }
 
 /**
- * Living villager NPC in Haedeun Town Plaza:
- * gently strolls near their home spot, turns to greet nearby players,
- * and occasionally shows warm ambient chatter bubbles.
+ * Living villager NPC or strolling neighbor visitor:
+ * actively strolls around the zone, turns to greet nearby players,
+ * and shows warm ambient chatter bubbles.
  */
 export class VillageNpc2D {
   readonly key: string;
   readonly name: string;
   readonly role: string;
+  readonly isOnlineVisitor: boolean;
   readonly sprite: Phaser.GameObjects.Image;
   readonly shadow: Phaser.GameObjects.Image;
   readonly label: Phaser.GameObjects.Text;
   readonly chatterBubble: Phaser.GameObjects.Text;
 
+  private readonly scene: Phaser.Scene;
+  private readonly characterId: CharacterId | null;
+  private readonly patrolRadius: number;
   private x: number;
   private y: number;
   private readonly homeTx: number;
   private readonly homeTy: number;
   private facing: FacingDir2D;
   private targetPos: { x: number; y: number } | null = null;
-  private waitMs = 1800 + Math.random() * 2400;
+  private waitMs = 600 + Math.random() * 1100;
   private idlePhase: number;
   private walkPhase = 0;
   private readonly chatterLines: string[];
-  private chatterCooldownMs = 4500 + Math.random() * 7500;
+  private chatterCooldownMs = 3000 + Math.random() * 5500;
   private chatterVisibleMs = 0;
 
   constructor(scene: Phaser.Scene, cfg: VillageNpcConfig) {
+    this.scene = scene;
     this.key = cfg.key;
     this.name = cfg.name;
     this.role = cfg.role;
+    this.isOnlineVisitor = Boolean(cfg.isOnlineVisitor);
+    this.characterId = cfg.characterId ?? null;
+    this.patrolRadius = cfg.patrolRadius ?? (this.isOnlineVisitor ? 4 : 3);
     this.homeTx = cfg.tx;
     this.homeTy = cfg.ty;
     this.facing = cfg.facing ?? "char_down";
@@ -631,26 +672,41 @@ export class VillageNpc2D {
       .setAlpha(0.36)
       .setDepth(this.y - 0.1);
 
-    const anchor = WORLD2D_FRAMES[this.facing];
-    this.sprite = scene.add
-      .image(this.x, this.y, WORLD_ATLAS_KEY, this.facing)
-      .setOrigin(anchor.originX, anchor.originY)
-      .setScale(ATLAS_DISPLAY_SCALE)
-      .setDepth(this.y);
-
-    if (cfg.tint) {
-      this.sprite.setTint(cfg.tint);
+    const customKey = this.characterId
+      ? getCharacterTextureKey(this.characterId, this.facing)
+      : null;
+    if (customKey && scene.textures.exists(customKey)) {
+      this.sprite = scene.add
+        .image(this.x, this.y, customKey)
+        .setOrigin(0.5, 0.9)
+        .setScale(0.62)
+        .setDepth(this.y);
+    } else {
+      const anchor = WORLD2D_FRAMES[this.facing];
+      this.sprite = scene.add
+        .image(this.x, this.y, WORLD_ATLAS_KEY, this.facing)
+        .setOrigin(anchor.originX, anchor.originY)
+        .setScale(ATLAS_DISPLAY_SCALE)
+        .setDepth(this.y);
+      if (cfg.tint) {
+        this.sprite.setTint(cfg.tint);
+      }
     }
 
     this.label = scene.add
-      .text(this.x, this.y - 56, `💬 ${cfg.name}`, {
-        fontFamily: "system-ui, -apple-system, sans-serif",
-        fontSize: "10px",
-        fontStyle: "bold",
-        color: "#3f2818",
-        backgroundColor: "#fffaf0e6",
-        padding: { x: 5, y: 2 },
-      })
+      .text(
+        this.x,
+        this.y - 56,
+        this.isOnlineVisitor ? `🟢 ${cfg.name} (산책 중)` : `💬 ${cfg.name}`,
+        {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "10px",
+          fontStyle: "bold",
+          color: this.isOnlineVisitor ? "#14532d" : "#3f2818",
+          backgroundColor: this.isOnlineVisitor ? "#dcfce7ee" : "#fffaf0e6",
+          padding: { x: 5, y: 2 },
+        }
+      )
       .setOrigin(0.5, 1)
       .setResolution(2)
       .setDepth(this.y + 10);
@@ -680,9 +736,21 @@ export class VillageNpc2D {
     return Math.abs(dx) <= 22 && Math.abs(dy) <= 30;
   }
 
+  private getDisplayScale(): number {
+    return this.characterId ? 0.62 : ATLAS_DISPLAY_SCALE;
+  }
+
   private applyFacing(next: FacingDir2D): void {
     if (this.facing === next) return;
     this.facing = next;
+    if (this.characterId) {
+      const texKey = getCharacterTextureKey(this.characterId, next);
+      if (this.scene.textures.exists(texKey)) {
+        this.sprite.setTexture(texKey);
+        this.sprite.setOrigin(0.5, 0.9);
+        return;
+      }
+    }
     const anchor = WORLD2D_FRAMES[next];
     this.sprite.setFrame(next);
     this.sprite.setOrigin(anchor.originX, anchor.originY);
@@ -708,14 +776,14 @@ export class VillageNpc2D {
         const line =
           this.chatterLines[Math.floor(Math.random() * this.chatterLines.length)];
         this.chatterBubble.setText(line).setVisible(true);
-        this.chatterVisibleMs = 3200;
-        this.chatterCooldownMs = 8000 + Math.random() * 8000;
+        this.chatterVisibleMs = 3400;
+        this.chatterCooldownMs = 6000 + Math.random() * 6500;
       }
     }
 
     // If player is nearby, pause strolling and turn to greet the player
     const nearPlayer =
-      playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) < 84;
+      playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) < 76;
     if (nearPlayer && playerPos) {
       this.targetPos = null;
       this.walkPhase = 0;
@@ -726,7 +794,7 @@ export class VillageNpc2D {
       return;
     }
 
-    // Gentle autonomous stroll within +-2 tiles of home spot
+    // Lively autonomous stroll within patrolRadius tiles of home spot
     if (isWalkable) {
       if (!this.targetPos) {
         this.waitMs -= deltaMs;
@@ -742,21 +810,24 @@ export class VillageNpc2D {
             const ntx = cur.tx + d.dx;
             const nty = cur.ty + d.dy;
             if (
-              Math.abs(ntx - this.homeTx) <= 2 &&
-              Math.abs(nty - this.homeTy) <= 2 &&
+              Math.abs(ntx - this.homeTx) <= this.patrolRadius &&
+              Math.abs(nty - this.homeTy) <= this.patrolRadius &&
               isWalkable(ntx, nty)
             ) {
               this.targetPos = tileToActorFoot(ntx, nty);
               break;
             }
           }
-          this.waitMs = 2400 + Math.random() * 3200;
+          this.waitMs = this.isOnlineVisitor
+            ? 700 + Math.random() * 1100
+            : 1100 + Math.random() * 1600;
         }
       } else {
         const dx = this.targetPos.x - this.x;
         const dy = this.targetPos.y - this.y;
         const dist = Math.hypot(dx, dy);
-        const speed = TILE_SIZE * 1.15 * dt;
+        const speedMult = this.isOnlineVisitor ? 1.45 : 1.3;
+        const speed = TILE_SIZE * speedMult * dt;
 
         this.applyFacing(resolveFacing2D(dx, dy, this.facing));
         if (dist <= speed) {
@@ -767,9 +838,9 @@ export class VillageNpc2D {
         } else {
           this.x += (dx / dist) * speed;
           this.y += (dy / dist) * speed;
-          this.walkPhase += 10 * dt;
+          this.walkPhase += 11 * dt;
         }
-        const bob = -Math.abs(Math.sin(this.walkPhase)) * 1.3;
+        const bob = -Math.abs(Math.sin(this.walkPhase)) * 1.6;
         this.syncVisual(bob, 0);
         return;
       }
@@ -779,12 +850,13 @@ export class VillageNpc2D {
   }
 
   private syncVisual(bobY: number, breathe: number): void {
+    const baseScale = this.getDisplayScale();
     this.shadow.setPosition(this.x, this.y).setDepth(this.y - 0.1);
     this.sprite
       .setPosition(this.x, this.y + bobY)
       .setScale(
-        ATLAS_DISPLAY_SCALE * (1 - breathe * 0.4),
-        ATLAS_DISPLAY_SCALE * (1 + breathe)
+        baseScale * (1 - breathe * 0.4),
+        baseScale * (1 + breathe)
       )
       .setDepth(this.y);
     const labelY = this.y - 56 + bobY + Math.sin(this.idlePhase) * 1.0;
