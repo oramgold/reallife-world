@@ -74,6 +74,18 @@ export const PHOTO_SPOTS: PhotoSpotSpec[] = [
     villagerNote: "촌장 해든: 여기서 마을을 내려다보면 마음이 탁 트입니다.",
     paletteBg: "from-indigo-100 to-violet-100",
   },
+  {
+    id: "spot_sakura_onsen",
+    zoneId: "sakura-onsen-2d",
+    zoneLabel: "벚꽃 온천 마을",
+    tx: 12,
+    ty: 4,
+    emoji: "♨️",
+    title: "벚꽃 노천 온천탕",
+    caption: "모락모락 온천 김 사이로 분홍 꽃잎이 흩날리는 옆 동네 명소",
+    villagerNote: "하나: 해든 마을에서 놀러 온 손님들께 꼭 추천하는 포토 스팟이에요!",
+    paletteBg: "from-pink-100 to-rose-100",
+  },
 ];
 
 export interface CapturedPhotoRecord {
