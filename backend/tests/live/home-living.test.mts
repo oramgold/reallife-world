@@ -88,6 +88,18 @@ it(
     expect((await login.client.getWallet()).balances.filter((b) => b.kind === "coin")).toEqual(
       wallet.balances.filter((b) => b.kind === "coin"),
     );
+    // A single deployed handler must serve both features to the same returning player.
+    const missions = await login.client.listO2oMissions();
+    const walk = missions.items.find((mission) => mission.key === "o2o.walk_3000")!;
+    const checkin = await login.client.checkinO2oMission(walk.id, {});
+    expect(checkin.total_stamps).toBe(1);
+    const beforeCoins = wallet.balances.find((balance) => balance.asset === "COIN");
+    expect((await login.client.getWallet()).balances).toContainEqual(expect.objectContaining({
+      asset: "COIN",
+      total: (beforeCoins?.total ?? 0) + walk.game_reward.coins,
+      redeemable: beforeCoins?.redeemable ?? 0,
+    }));
+    expect(await (await fetch(path(own), { headers: login.headers })).json()).toEqual(first);
     expect(await (await fetch(path(other), { headers: b.headers })).json()).toMatchObject({
       restCount: 0,
       knowledgeXp: 0,
