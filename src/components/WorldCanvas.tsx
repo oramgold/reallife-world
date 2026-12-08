@@ -103,6 +103,7 @@ import { OrderBoardModal } from "./OrderBoardModal";
 import { PetPlayBar } from "./PetPlayBar";
 import { PetModal } from "./PetModal";
 import { ProfileModal } from "./ProfileModal";
+import { MissionReminder, ReturnMissions } from "./ReturnMissions";
 import { QuestModal } from "./QuestModal";
 import { QuestTrackerHud } from "./QuestTrackerHud";
 import { ReceiptSimulatorPanel } from "./ReceiptSimulatorPanel";
@@ -1440,6 +1441,9 @@ export function WorldCanvas() {
           )}
         </div>
 
+        {!isInterior && !activeModal && myHomeSpaceId && (
+          <MissionReminder key={myHomeSpaceId} homeId={myHomeSpaceId} open={() => setActiveModal("village-missions")} />
+        )}
         {/* Multi-Zone Quick Switcher / Mini-Map Bar (when outdoors) */}
         {!isInterior && (
           <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-[#c8a97e] bg-[#f7ecda]/94 p-1 shadow-sm backdrop-blur-xs">
@@ -2848,8 +2852,20 @@ export function WorldCanvas() {
         />
       )}
 
-      {activeModal === "quests" && (
+      {(activeModal === "quests" || activeModal === "village-missions") && (
         <QuestModal
+          startWithVillage={activeModal === "village-missions"}
+          villageStories={myHomeSpaceId ? <ReturnMissions
+            key={myHomeSpaceId}
+            homeId={myHomeSpaceId}
+            day={todayKst}
+            zone={isInterior ? null : telemetry.zoneId ?? null}
+            moving={telemetry.isTransitioning}
+            travel={zoneId => {
+              setActiveModal(null);
+              bridgeRef.current?.sendCommand({ type: "switchZone", zoneId });
+            }}
+          /> : <p>캐릭터의 마이홈 정보를 불러온 뒤 의뢰를 시작할 수 있어요.</p>}
           day={questDay}
           quests={quests}
           festival={festival}

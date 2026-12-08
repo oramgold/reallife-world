@@ -83,7 +83,9 @@ export function formatApiError(
     );
   }
 
-  if (err.status === 404 || code === "not_found" || code === "http_404") {
+  if (code === "not_found") return "요청한 대상을 찾을 수 없어요. 목록을 새로 열어 확인해 주세요.";
+
+  if (err.status === 404 || code === "http_404") {
     return withServerDetail(
       "현재 연결된 서버에서 아직 지원하지 않는 기능이에요.",
       err.message

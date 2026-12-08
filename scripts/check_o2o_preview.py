@@ -3,8 +3,8 @@ import os
 from uuid import uuid4
 from playwright.sync_api import expect, sync_playwright
 
-OWNER = "http://127.0.0.1:46570"
-QA = "http://127.0.0.1:46578"
+OWNER = os.environ.get("VICA_TEST_OWNER_URL", "http://127.0.0.1:46570")
+QA = os.environ.get("VICA_TEST_QA_URL", "http://127.0.0.1:46578")
 MISSIONS = "/owner-api/v1/o2o-missions"
 WALK = "94000000-0000-4000-8000-000000000001"
 CHECKIN = f"{MISSIONS}/{WALK}/checkin"
@@ -67,7 +67,7 @@ def run(browser):
         route.fulfill(status=503, json={"code":"unavailable","message":"QA response lost"})
     qa.route(QA + CHECKIN, lose_reply, times=1)
     button.evaluate("b => { b.click(); b.click(); }")
-    expect(qa.get_by_text("QA response lost", exact=False)).to_be_visible()
+    expect(qa.get_by_text("서버가 잠시 바빠요", exact=False)).to_be_visible()
     assert len(records) == 1 and len(accepted) == 1
     with qa.expect_response(lambda r: r.url == QA + CHECKIN) as replay:
         button.tap()

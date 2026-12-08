@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useState } from "react";
 import {
   formatAssetLabel,
@@ -8,6 +9,8 @@ import {
 } from "@/lib/api";
 
 interface QuestModalProps {
+  startWithVillage: boolean;
+  villageStories: ReactNode;
   day: string;
   quests: Quest[];
   festival: FestivalProgress | null;
@@ -20,15 +23,18 @@ interface QuestModalProps {
   onClose: () => void;
 }
 
-type ModalTab = "daily" | "story" | "festival";
+type ModalTab = "daily" | "story" | "festival" | "village";
 
 const TABS: Array<{ id: ModalTab; label: string }> = [
+  { id: "village", label: "마을 의뢰" },
   { id: "daily", label: "일일 미션" },
   { id: "story", label: "스토리 (1~5장)" },
   { id: "festival", label: "주간 축제" },
 ];
 
 export function QuestModal({
+  startWithVillage,
+  villageStories,
   day,
   quests,
   festival,
@@ -40,7 +46,7 @@ export function QuestModal({
   onContributeFestival,
   onClose,
 }: QuestModalProps) {
-  const [tab, setTab] = useState<ModalTab>("daily");
+  const [tab, setTab] = useState<ModalTab>(startWithVillage ? "village" : "daily");
 
   const dailyQuests = quests.filter((q) => q.story_step === undefined);
   const storyQuests = quests
@@ -57,7 +63,7 @@ export function QuestModal({
           <div>
             <h2 className="text-base font-bold">해든 마을 퀘스트 & 주간 축제</h2>
             <p className="text-[11px] text-[#7a5d43]">
-              GET /v1/quests ({day || "KST"}) · POST /v1/quests/&#123;questId&#125;/claim
+              {day && `마을 달력 · ${day}`}
             </p>
           </div>
           <button
@@ -70,7 +76,7 @@ export function QuestModal({
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 border-b border-[#ead9be] bg-[#fcf4e6] px-3 py-2">
+        <div className="flex flex-wrap gap-1 border-b border-[#ead9be] bg-[#fcf4e6] px-3 py-2">
           {TABS.map((t) => {
             const readyCount =
               t.id === "daily"
@@ -107,7 +113,7 @@ export function QuestModal({
             </div>
           )}
 
-          {tab === "festival" ? (
+          {tab === "village" ? villageStories : tab === "festival" ? (
             <div className="space-y-3">
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-3.5">
                 <div className="flex items-center justify-between">

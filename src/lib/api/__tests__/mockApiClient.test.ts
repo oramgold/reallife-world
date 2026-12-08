@@ -398,6 +398,30 @@ describe("Reallife /v1 Mock API Adapter — Backend Seed Sync & Life Loop", () =
     ]);
   });
 
+  it("replays the same rotated key after an ambiguous response", async () => {
+    const keys: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      keys.push(new Headers(init.headers).get("Idempotency-Key")!);
+      if (keys.length === 1) return new Response("{}", { status: 422 });
+      if (keys.length === 2) throw new TypeError("response lost");
+      return new Response("{}");
+    }));
+    const client = new HttpReallifeApiClient({ baseUrl: "https://example.test" });
+    const submit = () => client.runAction(
+      { action_key: "craft.table", space_id: HAEDEUN_WORKSHOP_SPACE_ID },
+      { idempotencyKey: "one-intent" }
+    );
+    try {
+      await expect(submit()).rejects.toMatchObject({ status: 422 });
+      await expect(submit()).rejects.toThrow("response lost");
+      await submit();
+      expect(keys[1]).not.toBe(keys[0]);
+      expect(keys[2]).toBe(keys[1]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("matches 0006_expanded_life_activities.sql UUIDs, recipes, timers, dynamic My Home footprints, and coupon redemptions", async () => {
     expect(FARM_SPACE_ID).toBe("00000000-0000-4000-8000-000000000201");
     expect(FISHING_PIER_SPACE_ID).toBe("00000000-0000-4000-8000-000000000202");

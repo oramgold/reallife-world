@@ -55,7 +55,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken?: () => string | null;
   private readonly anonKey?: string;
-  private readonly failedIdempotencyKeys = new Set<string>();
+  private readonly retryKeys = new Map<string, string>();
 
   constructor(config: HttpClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
@@ -70,10 +70,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     if (!provided) {
       return createIdempotencyKey();
     }
-    if (!opts?.preserveKeyOnRetry && this.failedIdempotencyKeys.has(provided)) {
-      return createIdempotencyKey();
-    }
-    return provided;
+    return opts?.preserveKeyOnRetry ? provided : this.retryKeys.get(provided) ?? provided;
   }
 
   private async request<T>(
@@ -138,9 +135,13 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     }
 
     if (!res.ok) {
-      // Backend caches domain rejections in command_receipts; mark this key so retries rotate it.
-      if (usedIdempotencyKey && res.status >= 400 && res.status < 500) {
-        this.failedIdempotencyKeys.add(usedIdempotencyKey);
+      // Rotate once for a definitive rejection. A late response for an older
+      // attempt must not replace the key currently protecting a retry.
+      const intent = options?.writeOptions?.idempotencyKey;
+      if (intent && !options?.writeOptions?.preserveKeyOnRetry &&
+          res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429 &&
+          (this.retryKeys.get(intent) ?? intent) === usedIdempotencyKey) {
+        this.retryKeys.set(intent, createIdempotencyKey());
       }
 
       const retryHeader = res.headers.get("Retry-After");

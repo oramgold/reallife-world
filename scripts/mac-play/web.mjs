@@ -14,9 +14,10 @@ const landing='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="
 const allowedRead=/^\/v1\/(?:wallet|inventory|effects|quests|action-defs|wardrobe|homes\/directory|spaces\/[0-9a-f-]{36}(?:\/living|\/guestbook)?)$/;
 const allowedWrite=/^\/v1\/actions$|^\/v1\/spaces\/[0-9a-f-]{36}\/living\/(?:rest|read|cook|theme(?:\/undo)?)$/;
 const petWrite = /^\/v1\/pets\/(?:adopt|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/care)$/;
+const questClaim = /^\/v1\/quests\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/claim$/;
 const checkinPath = /^\/v1\/o2o-missions\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\/checkin$/;
 const previewActions=new Set(['craft.table','woodwork.chair','woodwork.bed','woodwork.bookshelf','woodwork.sofa',
-  'woodwork.shell_chair','woodwork.carved_sofa','fish.cast','bake.bread','cook.fish_stew','cook.mushroom_soup']);
+  'woodwork.shell_chair','woodwork.carved_sofa','fish.cast','forest.forage','festival.contribute','errand.pickup','errand.deliver','bake.bread','cook.fish_stew','cook.mushroom_soup']);
 let auth=null;
 async function getToken() {
   if(auth && Date.now()<auth.until)return auth.token;
@@ -53,7 +54,7 @@ http.createServer(async(req,res)=>{
       const rest=path.slice('/owner-api'.length);
       const missionRoute = o2oPreview && ((req.method === 'GET' && rest === '/v1/o2o-missions') ||
         (req.method === 'POST' && checkinPath.test(rest)));
-      if(!missionRoute && !((req.method==='GET' && allowedRead.test(rest))||(req.method==='POST' && (allowedWrite.test(rest) || petWrite.test(rest)))))return error(res,404);
+      if(!missionRoute && !((req.method==='GET' && allowedRead.test(rest))||(req.method==='POST' && (allowedWrite.test(rest) || petWrite.test(rest) || questClaim.test(rest)))))return error(res,404);
       dst=edge+rest+url.search;
       headers={Authorization:'Bearer '+await getToken(),apikey:apiKey,Accept:'application/json'};
       if(req.method==='POST'){

@@ -32,6 +32,7 @@ export type ActiveModalKind =
   | "campfire"
   | "character-picker"
   | "coupons"
+  | "village-missions"
   | "quests"
   | "profile"
   | "pet"

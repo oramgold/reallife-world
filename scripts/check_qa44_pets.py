@@ -42,7 +42,7 @@ def deliver(page, control, path, lose=False):
 
     page.route(url, lose_response, times=1)
     control.tap()
-    expect(page.get_by_text("QA reply lost", exact=False)).to_be_visible()
+    expect(page.get_by_text("서버가 잠시 바빠요", exact=False)).to_be_visible()
     with page.expect_response(url) as reply:
         control.tap()
     assert reply.value.status == 200
@@ -64,7 +64,7 @@ def run(browser):
     ctl = button(p, '강아지 입양하기')
     p.route(OWNER + ADOPT, lambda r: r.fulfill(status=404, json={"code":"not_found","message":"QA missing route"}), times=1)
     ctl.tap()
-    expect(p.get_by_text("QA missing route", exact=False)).to_be_visible()
+    expect(p.get_by_text("요청한 대상을 찾을 수 없어요", exact=False)).to_be_visible()
     expect(ctl).to_be_visible()
     assert not p.request.get(OWNER + QUESTS).json().get("pet")
     dog = deliver(p, ctl, ADOPT, lose=True)

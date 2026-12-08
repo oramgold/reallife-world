@@ -22,9 +22,13 @@ npm run dev
 
 운영자 검수 시 `VICA_O2O_QA=1`로 런처를 시작하면 자동 테스트 전용 제작자 계정이 포트 46578에서 열립니다. 오람님 시험 캐릭터는 46570을 사용합니다. 기본 실행에서는 46578을 열지 않습니다. #39 체험판은 별도 포트 46270과 기존 저장소를 사용합니다.
 
+### 광장에서 시작하는 마을 의뢰
+
+**메뉴 → 퀘스트 → 마을 의뢰**에서 별빛역 분실물, 벚꽃 온천, 달빛 언덕 등대 이야기를 시작할 수 있습니다. 현장에서 퍼즐을 풀고 광장에 돌아와 누구에게 소식을 전할지 고르세요. 선택마다 기념품과 다음 날 도착하는 답장이 달라집니다. 진행도와 수첩은 이 브라우저의 캐릭터별로 저장됩니다. **퀘스트 → 일일 미션**에서는 완료한 일일 미션의 서버 보상을 받을 수 있습니다.
+
 ### QA44 검증
 
-실행 브랜치는 `qa/vica-front-server-44`입니다. 이 버전은 자체 Docker Compose 프로젝트와 저장 폴더를 생성합니다. 임시 검증 폴더는 `VICA_QA44_DATA_DIR`에 절대 경로로 지정할 수 있습니다. 이전 체험판과 동시에 실행할 수 있습니다.
+마을 의뢰 버전은 `feat/vica-return-missions` 브랜치에서 실행합니다. 이 버전은 자체 Docker Compose 프로젝트와 저장 폴더를 생성합니다. 임시 검증 폴더는 `VICA_QA44_DATA_DIR`에 절대 경로로 지정할 수 있습니다. 이전 체험판과 동시에 실행할 수 있습니다.
 
 입양과 돌봄은 서버에 저장되며 퀘스트 조회에서 다시 읽습니다. 쓰다듬기·간식·재주로 얻는 놀이 레벨은 해당 브라우저에 펫별로 저장됩니다. 기존 다섯 곳을 촬영한 풍경첩은 새 두 곳을 방문하기 전에도 광장 전시판이 열립니다.
 
@@ -32,6 +36,8 @@ npm run dev
 
 ```sh
 python3 scripts/check_o2o_preview.py
+python3 scripts/check_return_missions.py
+python3 scripts/check_daily_quest_rewards.py
 python3 scripts/check_qa44_pets.py
 python3 scripts/check_qa44_world.py
 python3 scripts/check_local_adventure.py

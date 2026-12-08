@@ -4,7 +4,7 @@ from contextlib import nullcontext
 import re
 from playwright.sync_api import expect, sync_playwright
 
-URL = "http://127.0.0.1:46270/"
+URL = os.environ.get("VICA_TEST_OWNER_URL", "http://127.0.0.1:46570").rstrip("/") + "/"
 MAIL = "vica_play_02_postbox_v1"
 ALBUM = "vica_play_03_photo_campfire_v1"
 
@@ -124,7 +124,7 @@ def activities(page):
     for theme, action in [("wood", "craft.table"), ("cook", "bake.bread"), ("fish", "fish.cast")]:
         for mode in ["cancel", "close", "switch", "complete"]:
             start = len(requests)
-            tap("메뉴")
+            tap("☰.*메뉴")
             tap("해든 공방" if theme == "wood" else "텃밭·낚시")
             if theme == "wood":
                 tap("식탁 제작 실행")
