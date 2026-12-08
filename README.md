@@ -26,6 +26,8 @@ npm run dev
 
 **메뉴 → 퀘스트 → 마을 의뢰**에서 별빛역 분실물, 벚꽃 온천, 달빛 언덕 등대 이야기를 시작할 수 있습니다. 현장에서 퍼즐을 풀고 광장에 돌아와 누구에게 소식을 전할지 고르세요. 선택마다 기념품과 다음 날 도착하는 답장이 달라집니다. 진행도와 수첩은 이 브라우저의 캐릭터별로 저장됩니다. **퀘스트 → 일일 미션**에서는 완료한 일일 미션의 서버 보상을 받을 수 있습니다.
 
+**메뉴 → 퀘스트 → 마을 생활**에서는 매일 심야 식당의 주문을 듣고 요리하거나, DJ가 되어 두 사연과 신청곡을 고르거나, 오늘 산책에서 본 풍경을 따라 펫의 꿈길을 걸을 수 있습니다. 한국 시간으로 다음 날 버거집·베이커리·마이홈을 각각 방문하면 어제의 선택이 이어집니다. 입양 전에는 이웃 강아지와 함께합니다. 이 기록도 브라우저의 캐릭터별 수첩에 저장됩니다.
+
 ### QA44 검증
 
 마을 의뢰 버전은 `feat/vica-return-missions` 브랜치에서 실행합니다. 이 버전은 자체 Docker Compose 프로젝트와 저장 폴더를 생성합니다. 임시 검증 폴더는 `VICA_QA44_DATA_DIR`에 절대 경로로 지정할 수 있습니다. 이전 체험판과 동시에 실행할 수 있습니다.
@@ -37,6 +39,7 @@ npm run dev
 ```sh
 python3 scripts/check_o2o_preview.py
 python3 scripts/check_return_missions.py
+python3 scripts/check_village_life.py
 python3 scripts/check_daily_quest_rewards.py
 python3 scripts/check_qa44_pets.py
 python3 scripts/check_qa44_world.py

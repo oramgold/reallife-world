@@ -103,6 +103,7 @@ import { OrderBoardModal } from "./OrderBoardModal";
 import { PetPlayBar } from "./PetPlayBar";
 import { PetModal } from "./PetModal";
 import { ProfileModal } from "./ProfileModal";
+import { VillageLife, LifeEcho, lifeRoom } from "./VillageLife";
 import { MissionReminder, ReturnMissions } from "./ReturnMissions";
 import { QuestModal } from "./QuestModal";
 import { QuestTrackerHud } from "./QuestTrackerHud";
@@ -1360,6 +1361,7 @@ export function WorldCanvas() {
         : "text-rose-700 bg-rose-100";
 
   const isInterior = telemetry.locationKind === "interior";
+  const lifeEcho = lifeRoom(telemetry.locationId);
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-[#d7e6c8] select-none">
@@ -1441,6 +1443,9 @@ export function WorldCanvas() {
           )}
         </div>
 
+        {isInterior && !activeModal && myHomeSpaceId && lifeEcho && (
+          <LifeEcho key={myHomeSpaceId + lifeEcho} id={lifeEcho} homeId={myHomeSpaceId} day={todayKst} />
+        )}
         {!isInterior && !activeModal && myHomeSpaceId && (
           <MissionReminder key={myHomeSpaceId} homeId={myHomeSpaceId} open={() => setActiveModal("village-missions")} />
         )}
@@ -2854,6 +2859,8 @@ export function WorldCanvas() {
 
       {(activeModal === "quests" || activeModal === "village-missions") && (
         <QuestModal
+          villageLife={myHomeSpaceId ? <VillageLife key={myHomeSpaceId} homeId={myHomeSpaceId} day={todayKst}
+            pet={pet ? (pet.species === "cat" ? "내 고양이" : "내 강아지") : "이웃 강아지"} /> : <p>캐릭터의 집 정보를 불러오는 중이에요.</p>}
           startWithVillage={activeModal === "village-missions"}
           villageStories={myHomeSpaceId ? <ReturnMissions
             key={myHomeSpaceId}

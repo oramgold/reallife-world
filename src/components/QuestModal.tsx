@@ -11,6 +11,7 @@ import {
 interface QuestModalProps {
   startWithVillage: boolean;
   villageStories: ReactNode;
+  villageLife: ReactNode;
   day: string;
   quests: Quest[];
   festival: FestivalProgress | null;
@@ -23,10 +24,11 @@ interface QuestModalProps {
   onClose: () => void;
 }
 
-type ModalTab = "daily" | "story" | "festival" | "village";
+type ModalTab = "daily" | "story" | "festival" | "village" | "life";
 
 const TABS: Array<{ id: ModalTab; label: string }> = [
   { id: "village", label: "마을 의뢰" },
+  { id: "life", label: "마을 생활" },
   { id: "daily", label: "일일 미션" },
   { id: "story", label: "스토리 (1~5장)" },
   { id: "festival", label: "주간 축제" },
@@ -35,6 +37,7 @@ const TABS: Array<{ id: ModalTab; label: string }> = [
 export function QuestModal({
   startWithVillage,
   villageStories,
+  villageLife,
   day,
   quests,
   festival,
@@ -113,7 +116,7 @@ export function QuestModal({
             </div>
           )}
 
-          {tab === "village" ? villageStories : tab === "festival" ? (
+          {tab === "life" ? villageLife : tab === "village" ? villageStories : tab === "festival" ? (
             <div className="space-y-3">
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-3.5">
                 <div className="flex items-center justify-between">
