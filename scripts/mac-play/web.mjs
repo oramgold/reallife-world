@@ -1,13 +1,13 @@
 import http from 'node:http';
+import {listenBrowser} from './ports.mjs';
 import {Readable} from 'node:stream';
-import {readFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
 import {settings,base,edge,gamePort} from './settings.mjs';
 const apiKey=settings(false).env.SUPABASE_ANON_KEY;
 const o2oPreview = process.env.VICA_O2O_PREVIEW === '1';
 const qa = process.argv.includes('--qa');
-const port = qa ? 46578 : 46570;
-const sessionName = qa ? 'vica_qa44_qa' : 'vica_qa44_owner';
+let sessionName;
 const account=qa ? settings(false).pair.maker : JSON.parse(readFileSync('.local/local06-account.json','utf8'));
 const sessions=new Map();
 const landing='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>해든 마을 통합 체험판</title><main style="font:18px system-ui;max-width:28em;margin:12vh auto;padding:1.5em;color:#34291c"><h1>해든 마을 체험판</h1><p>전용 테스트 캐릭터로 입장합니다. 광장에서 소라나 도윤의 첫 이야기를 고르세요.</p><p>하단의 현실미션에서 산책 체크인을 체험하세요. 보상은 테스트 캐릭터에 적립되며 현실 쿠폰은 발급되지 않아요.</p><form method="post" action="/owner-enter"><button style="font:inherit;padding:.7em 1.3em;background:#236b48;color:white;border:none;border-radius:.6em">테스트 캐릭터로 입장</button></form></main></html>';
@@ -29,7 +29,7 @@ async function getToken() {
 }
 function html(res,s){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(s)}
 function error(res,status){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify({code:'preview_access',status}))}
-http.createServer(async(req,res)=>{
+const server = http.createServer(async(req,res)=>{
   try{
     res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
     // SSH previews can forward this loopback service to a different local port.
@@ -77,4 +77,11 @@ http.createServer(async(req,res)=>{
     for(const key of ['content-type','retry-after']) if(up.headers.has(key))res.setHeader(key,up.headers.get(key));
     if(up.body)Readable.fromWeb(up.body).on('error',()=>res.destroy()).pipe(res);else res.end();
   }catch{if(!res.headersSent)error(res,503);else res.end();}
-}).listen(port,'127.0.0.1',()=>console.log(`현실 미션 체험판 준비 완료 — http://127.0.0.1:${port}/`));
+});
+const port = qa
+  ? await listenBrowser(server, '../../qa-port', 46578, 46588)
+  : await listenBrowser(server, '../../owner-port', 46570, 46580);
+sessionName = (qa ? 'vica_qa44_qa_' : 'vica_qa44_owner_') + port;
+const url = `http://127.0.0.1:${port}/`;
+if (!qa) writeFileSync('../../owner-ready', url, {mode: 0o600});
+console.log(`${qa ? '검수용 체험판' : '현실 미션 체험판'} 준비 완료 — ${url}`);
