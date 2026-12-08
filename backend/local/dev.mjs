@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
@@ -14,8 +14,16 @@ function run(cmd, args, extra = {}) {
   if (error) throw error;
   if (status !== 0) throw Error(cmd + " exited with status " + status);
 }
-const compose = (...args) =>
-  run("docker", ["compose", "-p", "reallife-local", "-f", "local/compose.yaml", ...args], env);
+const composeArgs = ["compose", "-p", "reallife-local", "-f", "local/compose.yaml"];
+const compose = (...args) => run("docker", [...composeArgs, ...args], env);
+function publishedPort(service, target) {
+  const address = execFileSync("docker", [...composeArgs, "port", service, String(target)], {
+    encoding: "utf8", env: { ...process.env, ...env },
+  }).trim();
+  const match = /^127\.0\.0\.1:(\d+)$/.exec(address);
+  if (!match) throw Error("Expected a loopback port for " + service + ", received " + address);
+  return Number(match[1]);
+}
 const children = [];
 let stopping = false;
 function finish(code) {
@@ -70,8 +78,7 @@ async function migrate(db, file, extra) {
     throw error;
   }
 }
-function gateway() {
-  const ports = { auth: 54324, rest: 54326, storage: 54325, functions: 54327 };
+function gateway(ports) {
   const server = http.createServer((req, res) => {
     const match = /^\/(auth|rest|storage|functions)\/v1(\/.*)$/.exec(req.url);
     if (!match) {
@@ -92,9 +99,15 @@ function gateway() {
       res.end();
       return;
     }
+    const port = ports[match[1]];
+    if (!port) {
+      res.writeHead(503);
+      res.end();
+      return;
+    }
     const upstream = http.request({
       hostname: "127.0.0.1",
-      port: ports[match[1]],
+      port,
       path: match[2],
       method: req.method,
       headers: req.headers,
@@ -115,10 +128,15 @@ function gateway() {
   });
 }
 async function start() {
-  const server = await gateway();
-  const db = new pg.Client({ connectionString: env.TEST_DATABASE_URL });
+  const ports = { functions: 54327 };
+  const server = await gateway(ports);
+  let db;
   try {
     compose("up", "-d", "--wait", "db");
+    const databaseUrl = new URL(env.TEST_DATABASE_URL);
+    databaseUrl.port = String(publishedPort("db", 5432));
+    env.TEST_DATABASE_URL = databaseUrl.href;
+    db = new pg.Client({ connectionString: env.TEST_DATABASE_URL });
     await db.connect();
     await db.query(
       "CREATE SCHEMA IF NOT EXISTS local_dev; CREATE TABLE IF NOT EXISTS local_dev.applied_files(file text PRIMARY KEY,hash text NOT NULL)",
@@ -133,6 +151,9 @@ async function start() {
       }
     });
     compose("up", "-d", "auth", "rest", "storage");
+    ports.auth = publishedPort("auth", 9999);
+    ports.rest = publishedPort("rest", 3000);
+    ports.storage = publishedPort("storage", 5000);
     await ready("Auth", async () => (await fetch(base + "/auth/v1/health")).ok);
     await ready("Storage", async () => (await fetch(base + "/storage/v1/status")).ok);
     for (const file of readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql")).sort()) {
@@ -191,7 +212,7 @@ async function start() {
     }
   } finally {
     server.close();
-    await db.end();
+    await db?.end();
   }
 }
 try {
