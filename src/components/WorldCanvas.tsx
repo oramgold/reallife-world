@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiClientError,
+  BAKERY_SPACE_ID,
   BEACH_WALK_SPACE_ID,
+  BURGER_SHOP_SPACE_ID,
   createIdempotencyKey,
   DECORATE_FURNITURE_ASSETS,
   FARM_HARVEST_WAIT_SECONDS,
@@ -37,6 +39,7 @@ import {
 import {
   WorldEventBridge,
   type FieldActionKind,
+  type HomeActionKind,
   type WorldTelemetry,
 } from "@/world/bridge/worldEvents";
 import { BASE_ZOOM, MAX_ACTIVE_PARTICLES } from "@/world/config/worldConstants";
@@ -50,6 +53,16 @@ import {
   type TimeOfDay,
   type WeatherKind,
 } from "@/world/systems/atmosphere";
+import {
+  HOME_BOOKS,
+  HOME_DISHES,
+  HOME_THEME_PRESETS,
+  INITIAL_HOME_LIVING,
+  type HomeBookKey,
+  type HomeDishKey,
+  type HomeLivingState,
+} from "@/world/systems/homeLiving";
+import type { SetHomeThemeRequest } from "@/lib/api";
 import { soundEngine } from "@/world/systems/soundEngine";
 import { ActivityModal, type ActivityTab } from "./ActivityModal";
 import { AuthLoginModal } from "./AuthLoginModal";
@@ -58,6 +71,7 @@ import { CodexModal } from "./CodexModal";
 import { CouponModal } from "./CouponModal";
 import { FleaMarketModal } from "./FleaMarketModal";
 import { GatherWoodModal } from "./GatherWoodModal";
+import { HomeLivingModal, type HomeModalTab } from "./HomeLivingModal";
 import { KitchenDiningModal } from "./KitchenDiningModal";
 import { NeighborVisitsModal } from "./NeighborVisitsModal";
 import { NpcModal } from "./NpcModal";
@@ -135,9 +149,7 @@ export function WorldCanvas() {
   const [telemetry, setTelemetry] = useState<WorldTelemetry>(INITIAL_TELEMETRY);
   const [showPerfPanel, setShowPerfPanel] = useState(false);
 
-  const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
-    getAuthSession()
-  );
+  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [inventory, setInventory] = useState<Quantity[]>([]);
   const [effects, setEffects] = useState<Effect[]>([]);
@@ -175,10 +187,72 @@ export function WorldCanvas() {
     resolveRealtimeTimeOfDay()
   );
   const [weather, setWeather] = useState<WeatherKind>("clear");
-  const [soundMuted, setSoundMuted] = useState<boolean>(() =>
-    soundEngine.isMuted()
+  const [soundMuted, setSoundMuted] = useState<boolean>(false);
+  const [bgmOff, setBgmOff] = useState<boolean>(false);
+  const [homeLiving, setHomeLiving] = useState<HomeLivingState>(
+    INITIAL_HOME_LIVING
   );
-  const [bgmOff, setBgmOff] = useState<boolean>(() => soundEngine.isBgmOff());
+  const [homeLivingBusy, setHomeLivingBusy] = useState(false);
+  const [homeLivingError, setHomeLivingError] = useState<string | null>(null);
+  const [homeLivingRetry, setHomeLivingRetry] = useState<
+    | { kind: "rest"; spaceId: string | null; idempotencyKey: string }
+    | {
+        kind: "read";
+        spaceId: string | null;
+        bookKey: HomeBookKey;
+        idempotencyKey: string;
+      }
+    | {
+        kind: "cook";
+        spaceId: string | null;
+        dishKey: HomeDishKey;
+        idempotencyKey: string;
+      }
+    | {
+        kind: "theme";
+        spaceId: string | null;
+        body: SetHomeThemeRequest;
+        idempotencyKey: string;
+      }
+    | { kind: "undo"; spaceId: string | null; idempotencyKey: string }
+    | null
+  >(null);
+  const homeLivingGenRef = useRef(0);
+  const homeLivingInFlightRef = useRef(false);
+  const pendingHomeActionRef = useRef<{
+    gen: number;
+    idempotencyKey: string;
+  } | null>(null);
+
+  // Client-only hydration for sound toggles & auth session (prevents React #418 SSR/CSR mismatch)
+  useEffect(() => {
+    setSoundMuted(soundEngine.isMuted());
+    setBgmOff(soundEngine.isBgmOff());
+    setAuthSession(getAuthSession());
+  }, []);
+
+  // Account switch / logout safety: invalidate in-flight living requests & clear state
+  useEffect(() => {
+    homeLivingGenRef.current += 1;
+    homeLivingInFlightRef.current = false;
+    pendingHomeActionRef.current = null;
+    setHomeLivingBusy(false);
+    setHomeLivingError(null);
+    setHomeLivingRetry(null);
+    setMyHomeSpaceId(null);
+    setHomeLiving(INITIAL_HOME_LIVING);
+    setActiveModal((cur) =>
+      cur === "home-study" || cur === "home-kitchen" || cur === "home-theme"
+        ? null
+        : cur
+    );
+    bridgeRef.current?.sendCommand({
+      type: "setHomeVisuals",
+      floorTintHex: INITIAL_HOME_LIVING.floorTintHex,
+      lightingId: INITIAL_HOME_LIVING.lightingId,
+      platedDish: null,
+    });
+  }, [api, authSession?.userId, authSession?.accessToken]);
   const [craftRuns, setCraftRuns] = useState<ActionRun[]>([]);
   const [usedRunIds, setUsedRunIds] = useState<Set<string>>(() => new Set());
   const [gatherings, setGatherings] = useState<Gathering[]>([]);
@@ -228,6 +302,25 @@ export function WorldCanvas() {
     });
   }, [activeModal]);
 
+  useEffect(() => {
+    if (telemetry.locationId !== "interior_my_home") return;
+    bridgeRef.current?.sendCommand({
+      type: "setHomeVisuals",
+      floorTintHex: homeLiving.floorTintHex,
+      lightingId: homeLiving.lightingId,
+      platedDish: homeLiving.platedDish
+        ? {
+            label: homeLiving.platedDish.label,
+            emoji: homeLiving.platedDish.emoji,
+          }
+        : null,
+    });
+  }, [
+    homeLiving.floorTintHex,
+    homeLiving.lightingId,
+    homeLiving.platedDish,
+    telemetry.locationId,
+  ]);
   const triggerCelebration = useCallback((message: string) => {
     setCelebrationToast(message);
     bridgeRef.current?.sendCommand({ type: "playCelebration" });
@@ -283,7 +376,8 @@ export function WorldCanvas() {
         }
 
         if (questPage.home?.id) {
-          setMyHomeSpaceId(questPage.home.id);
+          const homeId = questPage.home.id;
+          setMyHomeSpaceId(homeId);
           setHome(questPage.home);
           bridgeRef.current?.sendCommand({
             type: "setHomeLayout",
@@ -291,6 +385,17 @@ export function WorldCanvas() {
             width: questPage.home.width,
             height: questPage.home.height,
           });
+          const gen = homeLivingGenRef.current;
+          void api
+            .getHomeLiving(homeId)
+            .then((living) => {
+              if (gen !== homeLivingGenRef.current) return;
+              setHomeLiving(living);
+              setHomeLivingError(null);
+            })
+            .catch(() => {
+              // Surfaced when entering My Home or attempting an action
+            });
         }
 
         // Detect skill level-ups and celebrate with sparkle particles + floating toast
@@ -549,6 +654,195 @@ export function WorldCanvas() {
     fieldActionHandlerRef.current = handleFieldActionComplete;
   }, [handleFieldActionComplete]);
 
+  const formatHomeLivingError = useCallback((err: unknown): string => {
+    if (err instanceof ApiClientError) {
+      if (err.status === 401) {
+        return "로그인이 필요합니다. 로그인 후 다시 시도해 주세요.";
+      }
+      if (err.status === 403) {
+        return "본인 마이홈에서만 저장할 수 있습니다.";
+      }
+      if (err.code === "missing_skill") {
+        return "요리 Lv.3(100 XP) 달성 후 버섯 수프를 조리할 수 있습니다.";
+      }
+      if (err.status === 429) {
+        return "공동부엌과 공유하는 조리 쿨다운 중입니다. 잠시 후 다시 시도해 주세요.";
+      }
+      if (err.code === "invalid_facility") {
+        return "마을 공동부엌 시설을 이용할 수 없어 조리하지 못했습니다.";
+      }
+      if (err.code === "insufficient_balance") {
+        return "재료가 부족해 조리할 수 없습니다. 재료를 모은 뒤 다시 시도해 주세요.";
+      }
+      return `[${err.status} ${err.code}] ${err.message}`;
+    }
+    return "서버에 저장하지 못했습니다. 네트워크를 확인한 뒤 같은 요청으로 재시도해 주세요.";
+  }, []);
+
+  const executeHomeLivingCommand = useCallback(
+    async (
+      cmd:
+        | { kind: "rest"; spaceId: string | null; idempotencyKey: string }
+        | {
+            kind: "read";
+            spaceId: string | null;
+            bookKey: HomeBookKey;
+            idempotencyKey: string;
+          }
+        | {
+            kind: "cook";
+            spaceId: string | null;
+            dishKey: HomeDishKey;
+            idempotencyKey: string;
+          }
+        | {
+            kind: "theme";
+            spaceId: string | null;
+            body: SetHomeThemeRequest;
+            idempotencyKey: string;
+          }
+        | { kind: "undo"; spaceId: string | null; idempotencyKey: string }
+    ) => {
+      if (homeLivingInFlightRef.current) return;
+      const gen = homeLivingGenRef.current;
+      homeLivingInFlightRef.current = true;
+      setHomeLivingBusy(true);
+      setHomeLivingError(null);
+      setDecorateNotice(null);
+
+      let resolvedSpaceId = cmd.spaceId ?? myHomeSpaceId;
+      try {
+        if (!resolvedSpaceId) {
+          resolvedSpaceId = await api.resolveMyHomeSpaceId();
+          if (gen !== homeLivingGenRef.current) return;
+          setMyHomeSpaceId(resolvedSpaceId);
+        }
+
+        const writeOpts = {
+          idempotencyKey: cmd.idempotencyKey,
+          preserveKeyOnRetry: true,
+        };
+        let updated: HomeLivingState;
+        if (cmd.kind === "rest") {
+          updated = await api.restAtHome(resolvedSpaceId, writeOpts);
+        } else if (cmd.kind === "read") {
+          updated = await api.readAtHome(
+            resolvedSpaceId,
+            { book_key: cmd.bookKey },
+            writeOpts
+          );
+        } else if (cmd.kind === "cook") {
+          // Home cooking ONLY calls /v1/spaces/{spaceId}/living/cook (no communal kitchen /v1/actions call or fallback)
+          updated = await api.cookAtHome(
+            resolvedSpaceId,
+            { dish_key: cmd.dishKey },
+            writeOpts
+          );
+        } else if (cmd.kind === "theme") {
+          updated = await api.setHomeTheme(resolvedSpaceId, cmd.body, writeOpts);
+        } else {
+          updated = await api.undoHomeTheme(resolvedSpaceId, writeOpts);
+        }
+
+        if (gen !== homeLivingGenRef.current) return;
+        setHomeLiving(updated);
+        setHomeLivingRetry(null);
+        setHomeLivingError(null);
+
+        if (cmd.kind === "rest") {
+          triggerCelebration(
+            "🛏️ 꿀잠 휴식 완료! 🌿 휴식 기운 +1 (0 COIN · 계정 저장)"
+          );
+        } else if (cmd.kind === "read") {
+          const book =
+            HOME_BOOKS.find((b) => b.key === cmd.bookKey) ?? HOME_BOOKS[0];
+          triggerCelebration(
+            `📚 [${book.title}] 독서 완료! 지식 +10 (0 COIN · 계정 저장)`
+          );
+        } else if (cmd.kind === "cook") {
+          const plated = updated.platedDish;
+          const spec = HOME_DISHES.find((d) => d.key === cmd.dishKey);
+          if (plated) {
+            triggerCelebration(
+              spec?.displayOnly
+                ? `${plated.emoji} [${plated.label}] 완성! 마이홈 식탁에 전시했어요! (식탁 전시 전용 · 인벤토리 미지급)`
+                : `${plated.emoji} [${plated.label}] 완성! 인벤토리 지급 + 마이홈 식탁에 올렸어요!`
+            );
+          } else {
+            triggerCelebration("🍳 마이홈 요리 완성!");
+          }
+          await refreshPlayerState();
+        }
+      } catch (err) {
+        if (gen !== homeLivingGenRef.current) return;
+        const msg = formatHomeLivingError(err);
+        setHomeLivingError(msg);
+        setDecorateNotice(msg);
+        setHomeLivingRetry({ ...cmd, spaceId: resolvedSpaceId });
+      } finally {
+        if (gen === homeLivingGenRef.current) {
+          homeLivingInFlightRef.current = false;
+          setHomeLivingBusy(false);
+        }
+      }
+    },
+    [
+      api,
+      formatHomeLivingError,
+      myHomeSpaceId,
+      refreshPlayerState,
+      triggerCelebration,
+    ]
+  );
+
+  const handleHomeActionComplete = useCallback(
+    async (actionKind: HomeActionKind, metaKey?: string) => {
+      const pending = pendingHomeActionRef.current;
+      pendingHomeActionRef.current = null;
+      const idempotencyKey =
+        pending && pending.gen === homeLivingGenRef.current
+          ? pending.idempotencyKey
+          : createIdempotencyKey();
+
+      if (actionKind === "rest") {
+        await executeHomeLivingCommand({
+          kind: "rest",
+          spaceId: myHomeSpaceId,
+          idempotencyKey,
+        });
+        return;
+      }
+
+      if (actionKind === "read") {
+        const book = HOME_BOOKS.find((b) => b.key === metaKey) ?? HOME_BOOKS[0];
+        await executeHomeLivingCommand({
+          kind: "read",
+          spaceId: myHomeSpaceId,
+          bookKey: book.key,
+          idempotencyKey,
+        });
+        return;
+      }
+
+      if (actionKind === "cook") {
+        const dish =
+          HOME_DISHES.find((d) => d.key === metaKey) ?? HOME_DISHES[0];
+        await executeHomeLivingCommand({
+          kind: "cook",
+          spaceId: myHomeSpaceId,
+          dishKey: dish.key,
+          idempotencyKey,
+        });
+      }
+    },
+    [executeHomeLivingCommand, myHomeSpaceId]
+  );
+
+  const homeActionHandlerRef = useRef(handleHomeActionComplete);
+  useEffect(() => {
+    homeActionHandlerRef.current = handleHomeActionComplete;
+  }, [handleHomeActionComplete]);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -572,16 +866,19 @@ export function WorldCanvas() {
         setActiveModal(event.activity);
       } else if (event.kind === "fieldActionComplete") {
         void fieldActionHandlerRef.current(event.actionKind);
+      } else if (event.kind === "homeActionComplete") {
+        void homeActionHandlerRef.current(event.actionKind, event.metaKey);
       } else if (event.kind === "roomEntered") {
         void (async () => {
+          const gen = homeLivingGenRef.current;
           try {
             const targetSpaceId =
               event.spaceId ?? (await api.resolveMyHomeSpaceId());
-            if (!event.spaceId) {
+            if (!event.spaceId && gen === homeLivingGenRef.current) {
               setMyHomeSpaceId(targetSpaceId);
             }
             const space = await api.getSpace(targetSpaceId);
-            if (destroyed) return;
+            if (destroyed || gen !== homeLivingGenRef.current) return;
             bridge.sendCommand({
               type: "syncRoomPlacements",
               roomId: event.roomId,
@@ -593,6 +890,32 @@ export function WorldCanvas() {
                 ty: p.tile.y,
               })),
             });
+
+            // Only load personal living state for the owner's own My Home (never neighbor houses)
+            if (event.roomId === "interior_my_home") {
+              try {
+                const living = await api.getHomeLiving(targetSpaceId);
+                if (destroyed || gen !== homeLivingGenRef.current) return;
+                setHomeLiving(living);
+                setHomeLivingError(null);
+                bridge.sendCommand({
+                  type: "setHomeVisuals",
+                  floorTintHex: living.floorTintHex,
+                  lightingId: living.lightingId,
+                  platedDish: living.platedDish
+                    ? {
+                        label: living.platedDish.label,
+                        emoji: living.platedDish.emoji,
+                      }
+                    : null,
+                });
+              } catch (livingErr) {
+                if (destroyed || gen !== homeLivingGenRef.current) return;
+                const msg = formatHomeLivingError(livingErr);
+                setHomeLivingError(msg);
+                setDecorateNotice(msg);
+              }
+            }
           } catch {
             // Room keeps its default seed layout if getSpace fails (e.g. unauthenticated live mode)
           }
@@ -1079,14 +1402,89 @@ export function WorldCanvas() {
         </div>
       )}
 
-      {/* Bottom-Center: My Home Decorate Mode & Home Expansion Toolbar */}
+      {/* Neighbor House Read-Only Visitor Banner */}
+      {isInterior && telemetry.locationId === "interior_neighbor_house" && (
+        <div className="pointer-events-none absolute bottom-16 left-1/2 z-30 -translate-x-1/2 rounded-2xl border border-[#84b89c] bg-[#eef8f2]/95 px-3.5 py-1.5 text-xs font-bold text-[#245940] shadow-sm">
+          🏡 이웃집 방문 중 (읽기 전용 · 내 집 꾸미기/활동은 마이홈에서 가능)
+        </div>
+      )}
+
+      {/* Bottom-Center: My Home Living Activities, Theme, Decorate & Home Expansion Toolbar */}
       {telemetry.canDecorate && (
-        <div className="absolute bottom-14 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5">
-          {decorateNotice && (
-            <div className="rounded-xl border border-[#d9c3a3] bg-[#3f2818]/92 px-3 py-1.5 text-xs font-medium text-[#fff6e5] shadow-sm">
-              {decorateNotice}
+        <div className="absolute bottom-14 left-1/2 z-30 flex max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5">
+          {(decorateNotice || homeLivingError) && (
+            <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[#d9c3a3] bg-[#3f2818]/92 px-3 py-1.5 text-xs font-medium text-[#fff6e5] shadow-sm">
+              <span>{decorateNotice ?? homeLivingError}</span>
+              {homeLivingRetry && (
+                <button
+                  type="button"
+                  disabled={homeLivingBusy}
+                  onClick={() => void executeHomeLivingCommand(homeLivingRetry)}
+                  className="rounded-lg bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-[#3f2818] hover:bg-amber-400 disabled:opacity-50"
+                >
+                  🔄 같은 요청 재시도
+                </button>
+              )}
             </div>
           )}
+          {/* My Home Living Quick Actions (Bed Rest / Study Read / Kitchen Cook / Theme) */}
+          <div className="flex flex-wrap items-center justify-center gap-1 rounded-2xl border border-amber-300 bg-[#fffaf0]/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs">
+            <button
+              type="button"
+              disabled={homeLivingBusy || Boolean(telemetry.activeFieldActionLabel)}
+              onClick={() => {
+                if (homeLivingInFlightRef.current || telemetry.activeFieldActionLabel) return;
+                setDecorateNotice(null);
+                setHomeLivingError(null);
+                pendingHomeActionRef.current = {
+                  gen: homeLivingGenRef.current,
+                  idempotencyKey: createIdempotencyKey(),
+                };
+                bridgeRef.current?.sendCommand({
+                  type: "startHomeAction",
+                  actionKind: "rest",
+                  durationMs: 2600,
+                  label: "침대에서 휴식 중",
+                });
+              }}
+              className="rounded-xl bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-sky-950 transition hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              🛏️ 침대 눕기 ({homeLiving.restCount})
+            </button>
+            <button
+              type="button"
+              disabled={homeLivingBusy || Boolean(telemetry.activeFieldActionLabel)}
+              onClick={() => {
+                soundEngine.playClick();
+                setActiveModal("home-study");
+              }}
+              className="rounded-xl bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-950 transition hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              📚 독서 (지식 {homeLiving.knowledgeXp})
+            </button>
+            <button
+              type="button"
+              disabled={homeLivingBusy || Boolean(telemetry.activeFieldActionLabel)}
+              onClick={() => {
+                soundEngine.playClick();
+                setActiveModal("home-kitchen");
+              }}
+              className="rounded-xl bg-orange-100 px-2.5 py-1 text-[11px] font-bold text-orange-950 transition hover:bg-orange-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              🍳 부엌 요리
+            </button>
+            <button
+              type="button"
+              disabled={homeLivingBusy}
+              onClick={() => {
+                soundEngine.playClick();
+                setActiveModal("home-theme");
+              }}
+              className="rounded-xl bg-purple-100 px-2.5 py-1 text-[11px] font-bold text-purple-950 transition hover:bg-purple-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              🎨 테마·조명
+            </button>
+          </div>
           <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#d9c3a3] bg-[#fffaf0]/95 px-3 py-2 shadow-md backdrop-blur-xs">
             <span className="rounded-lg bg-[#f7ecda] px-2 py-1 font-mono text-[11px] font-bold text-[#5c4028]">
               🏠 {home.tier}단계 ({home.width}×{home.height})
@@ -1419,6 +1817,120 @@ export function WorldCanvas() {
         />
       )}
 
+      {(activeModal === "home-study" ||
+        activeModal === "home-kitchen" ||
+        activeModal === "home-theme") && (() => {
+        const cookingSkill = skills.find((s) => s.skill === "cooking");
+        return (
+        <HomeLivingModal
+          tab={activeModal as HomeModalTab}
+          state={homeLiving}
+          inventory={inventory}
+          cookingLevel={cookingSkill?.level ?? 1}
+          cookingXp={cookingSkill?.xp ?? 0}
+          busy={homeLivingBusy || Boolean(telemetry.activeFieldActionLabel)}
+          errorMessage={homeLivingError}
+          canRetry={Boolean(homeLivingRetry)}
+          onRetry={() => {
+            if (homeLivingRetry) {
+              void executeHomeLivingCommand(homeLivingRetry);
+            }
+          }}
+          onStartRead={(bookKey, bookTitle) => {
+            if (homeLivingInFlightRef.current || telemetry.activeFieldActionLabel) return;
+            setHomeLivingError(null);
+            setDecorateNotice(null);
+            pendingHomeActionRef.current = {
+              gen: homeLivingGenRef.current,
+              idempotencyKey: createIdempotencyKey(),
+            };
+            bridgeRef.current?.sendCommand({
+              type: "startHomeAction",
+              actionKind: "read",
+              durationMs: 2400,
+              label: `[${bookTitle}] 독서 중`,
+              metaKey: bookKey,
+            });
+          }}
+          onStartCook={(dish) => {
+            if (homeLivingInFlightRef.current || telemetry.activeFieldActionLabel) return;
+            setHomeLivingError(null);
+            setDecorateNotice(null);
+            pendingHomeActionRef.current = {
+              gen: homeLivingGenRef.current,
+              idempotencyKey: createIdempotencyKey(),
+            };
+            bridgeRef.current?.sendCommand({
+              type: "startHomeAction",
+              actionKind: "cook",
+              durationMs: 2800,
+              label: `${dish.title} 조리 중`,
+              metaKey: dish.key,
+            });
+          }}
+          onGoGatherMushroom={() => {
+            setActiveModal(null);
+            bridgeRef.current?.sendCommand({ type: "exitRoom" });
+            window.setTimeout(() => {
+              bridgeRef.current?.sendCommand({
+                type: "walkToAndAct",
+                zoneId: "pine-forest-2d",
+                tx: 11,
+                ty: 8,
+                onArrive: {
+                  mode: "fieldAction",
+                  actionKind: "forage_forest",
+                  durationMs: 2600,
+                  label: "🍄 솔숲 버섯 채집 중",
+                },
+              });
+            }, 260);
+          }}
+          onApplyThemePreset={(presetId) => {
+            const preset = HOME_THEME_PRESETS[presetId];
+            soundEngine.playClick();
+            void executeHomeLivingCommand({
+              kind: "theme",
+              spaceId: myHomeSpaceId,
+              body: {
+                themePreset: preset.id,
+                floorTintHex: preset.floorTintHex,
+                lightingId: preset.lightingId,
+              },
+              idempotencyKey: createIdempotencyKey(),
+            });
+          }}
+          onSetFloorTint={(floorTintHex) => {
+            soundEngine.playClick();
+            void executeHomeLivingCommand({
+              kind: "theme",
+              spaceId: myHomeSpaceId,
+              body: { floorTintHex },
+              idempotencyKey: createIdempotencyKey(),
+            });
+          }}
+          onSetLighting={(lightingId) => {
+            soundEngine.playClick();
+            void executeHomeLivingCommand({
+              kind: "theme",
+              spaceId: myHomeSpaceId,
+              body: { lightingId },
+              idempotencyKey: createIdempotencyKey(),
+            });
+          }}
+          onUndoTheme={() => {
+            if (!homeLiving.prevSnapshot) return;
+            soundEngine.playClick();
+            void executeHomeLivingCommand({
+              kind: "undo",
+              spaceId: myHomeSpaceId,
+              idempotencyKey: createIdempotencyKey(),
+            });
+          }}
+          onClose={() => setActiveModal(null)}
+        />
+        );
+      })()}
       {activeModal === "coupons" && (
         <CouponModal
           api={api}

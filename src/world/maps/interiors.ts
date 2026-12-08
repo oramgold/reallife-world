@@ -41,7 +41,7 @@ export const ROOMS: Record<RoomId, RoomDefinition> = {
   interior_my_home: {
     id: "interior_my_home",
     name: "마이홈 실내",
-    subtitle: "내 집 · 가구 꾸미기 & 배치 저장",
+    subtitle: "내 집 · 침대 휴식 · 책장 독서 · 부엌 요리 & 테마 꾸미기",
     width: 10,
     height: 8,
     floor: "tile_wood_floor",
@@ -49,8 +49,10 @@ export const ROOMS: Record<RoomId, RoomDefinition> = {
     door: { tx: 5, ty: 7 },
     decorate: true,
     furniture: [
-      { frameKey: "furn_bed", asset: "ITEM_BED", tx: 1, ty: 1, label: "아늑한 침대" },
-      { frameKey: "furn_bookshelf", asset: "ITEM_BOOKSHELF", tx: 4, ty: 1, label: "원목 책장" },
+      { frameKey: "furn_bed", asset: "ITEM_BED", tx: 1, ty: 1, label: "🛏️ 아늑한 침대 (클릭하여 누워 쉬기)" },
+      { frameKey: "furn_bookshelf", asset: "ITEM_BOOKSHELF", tx: 4, ty: 1, label: "📚 원목 책장 (클릭하여 독서하기)" },
+      { frameKey: "furn_stove", asset: "ITEM_STOVE", tx: 7, ty: 1, label: "🍳 마이홈 부엌 화덕 (클릭하여 요리하기)" },
+      { frameKey: "prop_dining_table", asset: "ITEM_TABLE", tx: 1, ty: 4, label: "🍽️ 마이홈 식탁 (완성된 요리 올리기)" },
       { frameKey: "furn_sofa", asset: "ITEM_SOFA", tx: 6, ty: 3, label: "패브릭 소파" },
       { frameKey: "furn_rug", asset: "ITEM_RUG", tx: 4, ty: 5, label: "포근한 러그" },
     ],

@@ -661,6 +661,142 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/spaces/{spaceId}/living:
+    get:
+      operationId: getHomeLiving
+      summary: Read personal home state
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Owner's home state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HomeLivingState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/spaces/{spaceId}/living/rest:
+    post:
+      operationId: restAtHome
+      summary: Complete one rest and record the KST day
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "200":
+          description: Owner's home state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HomeLivingState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/spaces/{spaceId}/living/read:
+    post:
+      operationId: readAtHome
+      summary: Complete one reading and gain ten home knowledge points
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [book_key], properties: { book_key: { type: string, enum: [book.woodcraft, book.seasonal_cook, book.lantern_tales] } } }
+      responses:
+        "200":
+          description: Owner's home state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HomeLivingState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/spaces/{spaceId}/living/cook:
+    post:
+      operationId: cookAtHome
+      summary: Plate a home dish using the server recipe
+      description: >
+        Tradable fish stew and mushroom soup use the latest communal action definition,
+        skill, facility and shared timer. Carrot bread consumes one carrot for display
+        only. No home recipe awards coins or XP.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [dish_key], properties: { dish_key: { type: string, enum: [mushroom_soup, fish_stew, carrot_bread] } } }
+      responses:
+        "200":
+          description: Owner's home state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HomeLivingState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/spaces/{spaceId}/living/theme:
+    post:
+      operationId: setHomeTheme
+      summary: Save at least one theme setting and keep one undo snapshot
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, minProperties: 1, properties: { themePreset: { type: string, enum: [warm_wood, forest_study, sunset_bistro] }, floorTintHex: { type: [string, "null"], enum: ["#d5ebd8", "#ffe0cc", "#d2def2", null] }, lightingId: { type: string, enum: [warm, daylight, moonlight] } } }
+      responses:
+        "200":
+          description: Owner's home state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HomeLivingState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/spaces/{spaceId}/living/theme/undo:
+    post:
+      operationId: undoHomeTheme
+      summary: Restore the previous theme snapshot if present
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "200":
+          description: Owner's home state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HomeLivingState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /v1/home/upgrade:
     post:
       operationId: upgradeHome
@@ -1166,6 +1302,52 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/o2o-missions:
+    get:
+      operationId: listO2oMissions
+      summary: List the character's missions for the current day in Asia/Seoul
+      responses:
+        "200":
+          description: Mission catalog, today's completion flags and lifetime stamps
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/O2oMissionPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/o2o-missions/{missionId}/checkin:
+    post:
+      operationId: checkinO2oMission
+      summary: Self-check in once per character, mission and KST day
+      parameters:
+        - { name: missionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                proof_note: { type: string, maxLength: 140 }
+      responses:
+        "200":
+          description: Settled rewards and stamp total, or the original result on replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/O2oCheckinResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: already_checked_in_today or request_payload_conflict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: invalid_proof_note or invalid_request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1499,6 +1681,31 @@ components:
         level: {type: integer}
         affinity: {type: integer}
         next_care_at: {type: string, format: date-time}
+    HomeLivingState:
+      type: object
+      required: [themePreset, floorTintHex, lightingId, prevSnapshot, restCount, restedTodayDay, knowledgeXp, readBookKeys, platedDish]
+      properties:
+        themePreset: { type: string, enum: [warm_wood, forest_study, sunset_bistro] }
+        floorTintHex: { type: [string, "null"], enum: ["#d5ebd8", "#ffe0cc", "#d2def2", null] }
+        lightingId: { type: string, enum: [warm, daylight, moonlight] }
+        prevSnapshot:
+          type: [object, "null"]
+          required: [themePreset, floorTintHex, lightingId]
+          properties:
+            themePreset: { type: string, enum: [warm_wood, forest_study, sunset_bistro] }
+            floorTintHex: { type: [string, "null"], enum: ["#d5ebd8", "#ffe0cc", "#d2def2", null] }
+            lightingId: { type: string, enum: [warm, daylight, moonlight] }
+        restCount: { type: integer, minimum: 0 }
+        restedTodayDay: { type: [string, "null"], format: date }
+        knowledgeXp: { type: integer, minimum: 0 }
+        readBookKeys: { type: array, items: { type: string, enum: [book.woodcraft, book.seasonal_cook, book.lantern_tales] } }
+        platedDish:
+          type: [object, "null"]
+          required: [key, label, emoji]
+          properties:
+            key: { type: string, enum: [mushroom_soup, fish_stew, carrot_bread] }
+            label: { type: string }
+            emoji: { type: string }
     GrowthHome:
       type: object
       required: [id, tier, width, height]
@@ -1879,3 +2086,39 @@ components:
         festival_progress: { type: integer, minimum: 0 }
         cheered_today: { type: boolean, enum: [true] }
         reward_xp: { type: integer, enum: [5] }
+    O2oMission:
+      type: object
+      required: [id, key, title, real_life_task, location_hint, category, completed_today, real_life_reward_label, game_reward]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        title: { type: string }
+        real_life_task: { type: string }
+        location_hint: { type: string }
+        category: { type: string, enum: [walk, cafe, dining, culture] }
+        completed_today: { type: boolean }
+        real_life_reward_label: { type: string }
+        game_reward:
+          type: object
+          required: [coins, redeemable, xp, skill, item, stamps]
+          properties:
+            coins: { type: integer, minimum: 1 }
+            redeemable: { type: boolean, enum: [false] }
+            xp: { type: integer, minimum: 1 }
+            skill: { type: string }
+            item: { type: [string, "null"] }
+            stamps: { type: integer, minimum: 1 }
+    O2oMissionPage:
+      type: object
+      required: [day, total_stamps, items]
+      properties:
+        day: { type: string, format: date }
+        total_stamps: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: "#/components/schemas/O2oMission" } }
+    O2oCheckinResult:
+      type: object
+      required: [mission, total_stamps, message]
+      properties:
+        mission: { $ref: "#/components/schemas/O2oMission" }
+        total_stamps: { type: integer, minimum: 1 }
+        message: { type: string }

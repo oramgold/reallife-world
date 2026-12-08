@@ -22,12 +22,16 @@ export interface Backend {
       | "reward_read"
       | "growth_command"
       | "growth_read"
+      | "living_read"
+      | "living_command"
       | "market_command"
       | "market_read"
       | "codex_read"
       | "codex_command"
       | "npc_command"
       | "npc_read"
+      | "o2o_read"
+      | "o2o_command"
       | "village_read"
       | "village_command",
     args: RpcArgs,
@@ -43,19 +47,21 @@ type Operation = keyof operations;
 const readRpc: Partial<
   Record<
     Operation,
-    "reward_read" | "growth_read" | "market_read" | "codex_read" | "npc_read" | "village_read"
+    "living_read" | "reward_read" | "growth_read" | "market_read" | "codex_read" | "npc_read" | "village_read" | "o2o_read"
   >
 > = {
   getClaim: "reward_read",
   listClaims: "reward_read",
   listCouponOffers: "reward_read",
   getRedemption: "reward_read",
+  getHomeLiving: "living_read",
   listQuests: "growth_read",
   listListings: "market_read",
   listHomeDirectory: "market_read",
   listGuestbook: "market_read",
   getCodex: "codex_read",
   listNpcs: "npc_read",
+  listO2oMissions: "o2o_read",
   getWardrobe: "village_read",
   getBulletin: "village_read",
 };
@@ -64,10 +70,12 @@ const commandRpc: Partial<
     Operation,
     | "reward_command"
     | "growth_command"
+    | "living_command"
     | "market_command"
     | "codex_command"
     | "npc_command"
     | "village_command"
+    | "o2o_command"
   >
 > = {
   createEvidenceUpload: "reward_command",
@@ -76,6 +84,11 @@ const commandRpc: Partial<
   claimQuest: "growth_command",
   adoptPet: "growth_command",
   carePet: "growth_command",
+  restAtHome: "living_command",
+  readAtHome: "living_command",
+  cookAtHome: "living_command",
+  setHomeTheme: "living_command",
+  undoHomeTheme: "living_command",
   upgradeHome: "growth_command",
   createListing: "market_command",
   buyListing: "market_command",
@@ -84,6 +97,7 @@ const commandRpc: Partial<
   claimCodexMilestone: "codex_command",
   talkToNpc: "npc_command",
   giftToNpc: "npc_command",
+  checkinO2oMission: "o2o_command",
   purchaseWardrobeItem: "village_command",
   equipWardrobe: "village_command",
   postBulletin: "village_command",
@@ -108,6 +122,8 @@ const statusByCode: Record<string, number> = {
   invalid_delivery_run: 422,
   invalid_expiry: 422,
   invalid_inputs: 422,
+  invalid_book: 422,
+  invalid_recipe: 422,
   invalid_action: 422,
   invalid_facility: 422,
   invalid_asset: 422,
@@ -125,6 +141,8 @@ const statusByCode: Record<string, number> = {
   item_not_owned: 422,
   title_not_unlocked: 422,
   invalid_bulletin_message: 422,
+  invalid_proof_note: 422,
+  already_checked_in_today: 409,
   already_cheered_today: 409,
   already_talked_today: 409,
   already_gifted_today: 409,
@@ -217,10 +235,19 @@ export function createHandler(backend: Backend, internal?: InternalApi) {
         }
         const parsed = route.body.safeParse(input);
         if (!parsed.success) {
+          if (route.op === "checkinO2oMission" && parsed.error.issues.some(issue => issue.path[0] === "proof_note")) {
+            return failure(422, "invalid_proof_note");
+          }
           if (
             route.op === "postBulletin" && parsed.error.issues.some((issue) => issue.path[0] === "message")
           ) {
             return failure(422, "invalid_bulletin_message");
+          }
+          if (route.op === "readAtHome" && parsed.error.issues.some(issue => issue.path[0] === "book_key")) {
+            return failure(422, "invalid_book");
+          }
+          if (route.op === "cookAtHome" && parsed.error.issues.some(issue => issue.path[0] === "dish_key")) {
+            return failure(422, "invalid_recipe");
           }
           const badGiftQuantity = route.op === "giftToNpc" &&
             parsed.error.issues.some((issue) => issue.path[0] === "quantity");
