@@ -31,6 +31,7 @@ export function getApiClient(): ReallifeApiClient {
 
 export * from "./auth";
 export * from "./constants";
+export * from "./errorMessages";
 export * from "./idempotency";
 export * from "./types";
 export { HttpReallifeApiClient, InMemoryMockApiAdapter };

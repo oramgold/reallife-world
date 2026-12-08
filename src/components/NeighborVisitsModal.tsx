@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   type GuestbookEntry,
   type HomeDirectoryEntry,
@@ -42,7 +43,7 @@ export function NeighborVisitsModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "이웃집 목록을 불러오지 못했습니다."
       );
     } finally {
@@ -59,7 +60,7 @@ export function NeighborVisitsModal({
       } catch (err) {
         setErrorMsg(
           err instanceof ApiClientError
-            ? `[${err.status} ${err.code}] ${err.message}`
+            ? formatApiError(err)
             : "방명록을 불러오지 못했습니다."
         );
       }
@@ -95,7 +96,7 @@ export function NeighborVisitsModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "방명록 작성 중 오류가 발생했습니다."
       );
     } finally {

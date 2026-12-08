@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   type ReallifeApiClient,
   type WardrobeState,
@@ -33,7 +34,7 @@ export function WardrobeModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "옷장 정보를 불러오는 중 오류가 발생했습니다."
       );
     } finally {
@@ -58,7 +59,7 @@ export function WardrobeModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "구매 중 오류가 발생했습니다."
       );
     } finally {
@@ -85,7 +86,7 @@ export function WardrobeModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "착용 중 오류가 발생했습니다."
       );
     } finally {

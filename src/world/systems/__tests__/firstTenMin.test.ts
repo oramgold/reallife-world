@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
+import { shouldLoadServerO2oMissions } from "@/components/O2oMissionModal";
 import {
   advanceFirstTenState,
   canCarePlazaToday,
+  canRecordRealLifeToday,
   carePlazaProp,
+  getRealLifeStoryHook,
   getUnplayedBranch,
   INITIAL_FIRST_TEN,
   isNextDayReturn,
   observeAdventureDay,
+  recordRealLifeConnection,
   startOtherBranch,
   type FirstTenState,
 } from "../firstTenMin";
@@ -59,6 +63,44 @@ describe("firstTenMin state machine", () => {
     s = advanceFirstTenState(s, "2026-12-07").next; // day2_done
     expect(s.completedBranches).toEqual(["feast", "lantern_path"]);
     expect(getUnplayedBranch(s)).toBeNull();
+  });
+
+  it("provides branch-specific home-friendly real-life hooks and enforces 1/KST-day recording", () => {
+    expect(getRealLifeStoryHook(INITIAL_FIRST_TEN)).toBeNull();
+
+    let s: FirstTenState = {
+      ...INITIAL_FIRST_TEN,
+      branch: "feast",
+      step: "day1_done",
+      day1CompletedKstDay: "2026-12-05",
+    };
+    const hookA = getRealLifeStoryHook(s);
+    expect(hookA?.villager).toBe("소라");
+    expect(canRecordRealLifeToday(s, "2026-12-05")).toBe(true);
+
+    const rec1 = recordRealLifeConnection(s, "2026-12-05");
+    s = rec1.next;
+    expect(s.realLifeConnectedCount).toBe(1);
+    expect(rec1.toast).toContain("교환 불가");
+    expect(canRecordRealLifeToday(s, "2026-12-05")).toBe(false);
+    expect(recordRealLifeConnection(s, "2026-12-05").toast).toBeNull();
+
+    // Next KST day allows recording again
+    expect(canRecordRealLifeToday(s, "2026-12-06")).toBe(true);
+    const rec2 = recordRealLifeConnection(
+      { ...s, branch: "lantern_path" },
+      "2026-12-06"
+    );
+    expect(rec2.next.realLifeConnectedCount).toBe(2);
+    expect(rec2.toast).toContain("도윤");
+  });
+
+  it("skips server O2O mission list query only in local experience and preserves LIVE mode", () => {
+    expect(shouldLoadServerO2oMissions("mock")).toBe(false);
+    expect(shouldLoadServerO2oMissions("mock", true)).toBe(false);
+    expect(shouldLoadServerO2oMissions("http", true)).toBe(false);
+    expect(shouldLoadServerO2oMissions("http", false)).toBe(true);
+    expect(shouldLoadServerO2oMissions("http")).toBe(true);
   });
 });
 

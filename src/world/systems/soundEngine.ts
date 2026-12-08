@@ -243,6 +243,12 @@ class CozySoundEngine {
     });
   }
 
+  playRadioTune(index: number): void {
+    if (this.isMuted() || this.isBgmOff()) return;
+    const notes = [[392, 494, 587, 494], [440, 392, 330, 392], [523, 440, 392, 330]][index];
+    notes?.forEach((note, beat) => this.playTone(note, note, 0.24, "sine", 0.17, beat * 0.27));
+  }
+
   playJump(): void {
     this.playTone(280, 560, 0.14, "sine", 0.22);
   }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   GATHER_WOOD_COIN_REWARD,
   GATHER_WOOD_COOLDOWN_SECONDS,
@@ -99,7 +100,7 @@ export function GatherWoodModal({
               : `목재 채집 쿨다운 중입니다. ${retrySec}초 후 다시 시도해 주세요.`
           );
         } else {
-          setErrorMsg(`[${err.status} ${err.code}] ${err.message}`);
+          setErrorMsg(formatApiError(err));
         }
       } else {
         setErrorMsg("목재 채집 실행 중 오류가 발생했습니다.");

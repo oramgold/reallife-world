@@ -55,7 +55,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken?: () => string | null;
   private readonly anonKey?: string;
-  private readonly failedIdempotencyKeys = new Set<string>();
+  private readonly retryKeys = new Map<string, string>();
 
   constructor(config: HttpClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
@@ -70,22 +70,20 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     if (!provided) {
       return createIdempotencyKey();
     }
-    if (!opts?.preserveKeyOnRetry && this.failedIdempotencyKeys.has(provided)) {
-      return createIdempotencyKey();
-    }
-    return provided;
+    return opts?.preserveKeyOnRetry ? provided : this.retryKeys.get(provided) ?? provided;
   }
 
   private async request<T>(
     method: "GET" | "POST",
     path: string,
     options?: {
+      signal?: AbortSignal;
       query?: Record<string, string | number | boolean | undefined>;
       body?: unknown;
       writeOptions?: WriteOptions;
     }
   ): Promise<T> {
-    const url = new URL(`${this.baseUrl}${path}`);
+    const url = new URL(`${this.baseUrl}${path}`, typeof window === "undefined" ? undefined : window.location.origin);
     if (options?.query) {
       for (const [key, value] of Object.entries(options.query)) {
         if (value !== undefined) {
@@ -117,6 +115,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     }
 
     const res = await fetch(url.toString(), {
+      signal: options?.signal,
       method,
       headers,
       body:
@@ -126,27 +125,60 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     });
 
     const text = await res.text();
-    const parsed = text ? (JSON.parse(text) as unknown) : undefined;
+    let parsed: unknown = undefined;
+    if (text) {
+      try {
+        parsed = JSON.parse(text) as unknown;
+      } catch {
+        parsed = undefined;
+      }
+    }
 
     if (!res.ok) {
-      // Backend caches domain rejections in command_receipts; mark this key so retries rotate it.
-      if (usedIdempotencyKey && res.status >= 400 && res.status < 500) {
-        this.failedIdempotencyKeys.add(usedIdempotencyKey);
+      // Rotate once for a definitive rejection. A late response for an older
+      // attempt must not replace the key currently protecting a retry.
+      const intent = options?.writeOptions?.idempotencyKey;
+      if (intent && !options?.writeOptions?.preserveKeyOnRetry &&
+          res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429 &&
+          (this.retryKeys.get(intent) ?? intent) === usedIdempotencyKey) {
+        this.retryKeys.set(intent, createIdempotencyKey());
       }
 
       const retryHeader = res.headers.get("Retry-After");
       const parsedRetry = retryHeader ? Number.parseInt(retryHeader, 10) : NaN;
 
-      const errBody: ApiErrorBody =
+      let errBody: ApiErrorBody;
+      if (
         parsed &&
         typeof parsed === "object" &&
         "code" in parsed &&
         "message" in parsed
-          ? (parsed as ApiErrorBody)
-          : {
-              code: `http_${res.status}`,
-              message: `Request failed with status ${res.status}`,
-            };
+      ) {
+        errBody = parsed as ApiErrorBody;
+      } else {
+        const obj =
+          parsed && typeof parsed === "object"
+            ? (parsed as Record<string, unknown>)
+            : null;
+        const extractedCode =
+          typeof obj?.code === "string"
+            ? obj.code
+            : typeof obj?.error === "string"
+              ? obj.error
+              : `http_${res.status}`;
+        const extractedMsg =
+          typeof obj?.message === "string"
+            ? obj.message
+            : typeof obj?.msg === "string"
+              ? obj.msg
+              : typeof obj?.error_description === "string"
+                ? obj.error_description
+                : `Request failed with status ${res.status}`;
+        errBody = {
+          code: extractedCode,
+          message: extractedMsg,
+        };
+      }
 
       if (
         errBody.retry_after_seconds === undefined &&
@@ -578,7 +610,8 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
   listO2oMissions(): Promise<import("./types").O2oMissionPage> {
     return this.request<import("./types").O2oMissionPage>(
       "GET",
-      "/v1/o2o-missions"
+      "/v1/o2o-missions",
+      { signal: AbortSignal.timeout(15000) }
     );
   }
 
@@ -590,7 +623,7 @@ export class HttpReallifeApiClient implements ReallifeApiClient {
     return this.request<import("./types").O2oCheckinResult>(
       "POST",
       `/v1/o2o-missions/${missionId}/checkin`,
-      { body, writeOptions: opts }
+      { body, writeOptions: opts, signal: AbortSignal.timeout(15000) }
     );
   }
 

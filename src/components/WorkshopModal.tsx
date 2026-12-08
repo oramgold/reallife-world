@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   formatAssetLabel,
   HAEDEUN_WORKSHOP_SPACE_ID,
@@ -76,7 +77,7 @@ export function WorkshopModal({
         if (!active) return;
         setErrorMsg(
           err instanceof ApiClientError
-            ? `[${err.status} ${err.code}] ${err.message}`
+            ? formatApiError(err)
             : "공방 정보를 불러오지 못했습니다."
         );
       }
@@ -122,7 +123,7 @@ export function WorkshopModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "제작 실행 중 오류가 발생했습니다."
       );
     } finally {
@@ -153,7 +154,10 @@ export function WorkshopModal({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setMiniGameEnabled((v) => !v)}
+              onClick={() => {
+                setPendingCraft(null);
+                setMiniGameEnabled((v) => !v);
+              }}
               className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
                 miniGameEnabled
                   ? "bg-[#529b79] text-white"

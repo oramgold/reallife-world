@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   type CodexCategory,
   type CodexMilestone,
@@ -81,7 +82,7 @@ export function CodexModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "마을 도감을 불러오지 못했습니다."
       );
     } finally {
@@ -104,7 +105,7 @@ export function CodexModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "도감 보상 수령 중 오류가 발생했습니다."
       );
     } finally {

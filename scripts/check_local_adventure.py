@@ -1,7 +1,7 @@
 """Run with Python Playwright and Chromium against an isolated Mac launcher test save.
 
-This check consumes one fish and one carrot. Use VICA_LOCAL_DATA_DIR when starting
-the launcher to select a disposable install. Stop other installs first.
+This check consumes one fish and one carrot. Use VICA_QA44_DATA_DIR when starting
+the launcher to select a disposable install. Use the QA44 browser port.
 """
 import os
 import re
@@ -56,15 +56,32 @@ def run(page):
             return paint.call(this, text, ...args);
         };
     }""")
-    page.goto("http://127.0.0.1:46170/")
+    page.goto(os.environ.get("VICA_TEST_OWNER_URL", "http://127.0.0.1:46570"))
     tap("테스트 캐릭터로 입장")
     page.locator("canvas").first.wait_for()
     page.wait_for_function("Array.from(window.plazaLabels).some(x => x.includes('첫 잔치상 도와줄래'))")
+    # A collapsed quest tracker used to intercept touches on the market shortcut.
+    tap("^🏮 강변시장$")
+    expect(page.get_by_text("강변 시장 거리", exact=True)).to_be_visible()
+    tap("🏘️ 광장")
+    tap("🏮 등불 이야기")
+    tap("강변 시장 거리로 이동")
+    tap("🏮 등불 이야기")
+    tap("소라에게 편지")
+    tap("솔숲 채집길로 이동")
+    tap("🏮 솔숲 단서")
+    expect(page.get_by_text("광장으로 돌아올", exact=False)).to_be_in_viewport()
+    tap("솔방울 부싯돌 받고 달빛 언덕으로 이동")
+    expect(page.get_by_text("달빛 언덕 캠핑장", exact=True)).to_be_visible()
+    tap("🏘️ 광장")
+    expect(page.get_by_text("해든 마을 광장", exact=True)).to_be_visible()
+
     tap("소라의 첫 잔치상")
     complete_day_one(["허브 쪽지 챙기기", "버섯 바구니 챙기기", "광장 잔치상 차리기"])
     # Cross midnight with the guide open and no reload or resume event.
     resume("2026-12-05T14:59:58Z")
     tap("달빛 다과회 열기")
+    expect(button("집에 가서 쉬기")).to_be_visible()
     tap("등불길도 이어하기")
     complete_day_one(["조개 반사경 줍기", "빛 방향 맞추기", "광장 등불길 켜기"])
     resume("2026-12-06T16:00:00Z")
@@ -80,7 +97,7 @@ def run(page):
         held.append((route, route.fetch()))
 
     page.route("**/owner-api/v1/spaces/*/living", delay_read)
-    tap("^마이홈$")
+    tap("집에 가서 쉬기")
     expect(button("침대 눕기")).to_be_visible()
     for _ in range(100):
         if held:
@@ -118,7 +135,7 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             executable_path=os.environ.get("CHROMIUM_PATH"),
-            args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-dev-shm-usage"],
+            args=["--disable-webgl", "--disable-dev-shm-usage"],
         )
         page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         page.set_default_timeout(30000)

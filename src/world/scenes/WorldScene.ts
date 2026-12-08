@@ -9,6 +9,11 @@ import type {
   WorldCommand,
   WorldEventBridge,
 } from "../bridge/worldEvents";
+import { getPhotoSpotForZone } from "../systems/photoSpots";
+import {
+  ensureCharacterRosterTextures,
+  type CharacterId,
+} from "../assets/characterSprites";
 import {
   ATLAS_DISPLAY_SCALE,
   ATLAS_TILE_PX,
@@ -89,64 +94,306 @@ const DRAG_THRESHOLD_PX = 8;
 const FADE_MS = 180;
 const DOOR_COOLDOWN_MS = 700;
 
-const HAEDEUN_NPCS: VillageNpcConfig[] = [
-  {
-    key: "npc.doyun",
-    name: "도윤",
-    role: "목공방 장인",
-    tx: 10,
-    ty: 6,
-    facing: "char_down",
-    tint: 0xfce4c4,
-    chatterLines: [
-      "오늘 나무결이 참 곱네~",
-      "공방 대패 소리가 제일 좋아",
-      "원목 식탁 하나 깎아볼까?",
-    ],
-  },
-  {
-    key: "npc.sora",
-    name: "소라",
-    role: "베이커리 & 카페 사장",
-    tx: 17,
-    ty: 6,
-    facing: "char_down",
-    tint: 0xffdfe6,
-    chatterLines: [
-      "방금 구운 빵 냄새 좋다~ 🥐",
-      "따뜻한 라떼 한 잔 어때요?",
-      "비 오는 날엔 버섯 수프지!",
-    ],
-  },
-  {
-    key: "npc.minjae",
-    name: "민재",
-    role: "버거 골목 셰프",
-    tx: 10,
-    ty: 12,
-    facing: "char_up",
-    tint: 0xffe5d4,
-    chatterLines: [
-      "지글지글~ 패티 굽는 중! 🍔",
-      "공동 식탁에서 같이 먹어야 꿀맛!",
-      "오늘 낚시터 생선이 싱싱하대",
-    ],
-  },
-  {
-    key: "npc.haneul",
-    name: "하늘",
-    role: "광장 & 해변 안내인",
-    tx: 17,
-    ty: 12,
-    facing: "char_up",
-    tint: 0xdcf5ff,
-    chatterLines: [
-      "해변 바람이 참 시원해~ 🌊",
-      "주말 마켓 축제 기대된다!",
-      "Space로 깡총 뛰어보세요!",
-    ],
-  },
-];
+const ZONE_LIVING_CAST: Record<OutdoorZoneId, VillageNpcConfig[]> = {
+  "haedeun-town-2d": [
+    {
+      key: "npc.doyun",
+      name: "도윤",
+      role: "목공방 장인",
+      characterId: "doyun",
+      tx: 10,
+      ty: 6,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "오늘 나무결이 참 곱네~",
+        "공방 대패 소리가 제일 좋아",
+        "원목 식탁 하나 깎아볼까?",
+      ],
+    },
+    {
+      key: "npc.sora",
+      name: "소라",
+      role: "베이커리 & 카페 사장",
+      characterId: "sora",
+      tx: 17,
+      ty: 6,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "방금 구운 빵 냄새 좋다~ 🥐",
+        "따뜻한 라떼 한 잔 어때요?",
+        "비 오는 날엔 버섯 수프지!",
+      ],
+    },
+    {
+      key: "npc.minjae",
+      name: "민재",
+      role: "버거 골목 셰프",
+      characterId: "minjae",
+      tx: 10,
+      ty: 12,
+      facing: "char_up",
+      patrolRadius: 3,
+      chatterLines: [
+        "지글지글~ 패티 굽는 중! 🍔",
+        "공동 식탁에서 같이 먹어야 꿀맛!",
+        "오늘 낚시터 생선이 싱싱하대",
+      ],
+    },
+    {
+      key: "npc.haneul",
+      name: "하늘",
+      role: "광장 & 해변 안내인",
+      characterId: "haneul",
+      tx: 17,
+      ty: 12,
+      facing: "char_up",
+      patrolRadius: 3,
+      chatterLines: [
+        "해변 바람이 참 시원해~ 🌊",
+        "주말 마켓 축제 기대된다!",
+        "Space로 깡총 뛰어보세요!",
+      ],
+    },
+    {
+      name: "지수",
+      role: "산책하는 마을 NPC",
+      characterId: "jisu",
+      isStrollingVisitor: true,
+      tx: 13,
+      ty: 11,
+      facing: "char_right",
+      patrolRadius: 4,
+      chatterLines: [
+        "광장 모닥불 마시멜로 굽고 왔어! 🔥",
+        "오늘 우체통 편지 너무 따뜻하다 💌",
+        "풍경첩 다섯 군데 다 찍어볼래요!",
+      ],
+    },
+    {
+      name: "민서",
+      role: "산책하는 마을 NPC",
+      characterId: "minseo",
+      isStrollingVisitor: true,
+      tx: 15,
+      ty: 8,
+      facing: "char_left",
+      patrolRadius: 4,
+      chatterLines: [
+        "안녕하세요! 오늘 광장 분위기 좋다 ✨",
+        "강변 시장 들렀다가 솔숲 가는 길이에요~",
+        "캐릭터 새로 바꿨는데 어때요? 🌻",
+      ],
+    },
+  ],
+  "riverside-market-2d": [
+    {
+      key: "npc.sora",
+      name: "소라",
+      role: "강변 시장 장보기",
+      characterId: "sora",
+      tx: 10,
+      ty: 10,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "제철 허브가 아주 싱싱해요! 🌿",
+        "강변 바람 맞으며 장보니까 기분 좋다~",
+      ],
+    },
+    {
+      name: "유나",
+      role: "산책하는 마을 NPC",
+      characterId: "yuna",
+      isStrollingVisitor: true,
+      tx: 14,
+      ty: 9,
+      facing: "char_left",
+      patrolRadius: 4,
+      chatterLines: [
+        "강변 등불 노점 사진 찍었어요! 📸",
+        "플리마켓 구경 중이에요~ 🌙",
+      ],
+    },
+  ],
+  "pine-forest-2d": [
+    {
+      name: "연우",
+      role: "솔숲 자연 도감지기",
+      characterId: "yeonwoo",
+      tx: 10,
+      ty: 10,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "솔숲 이끼 향기가 참 편안하죠? 🌲",
+        "오늘은 황금 버섯이 잘 자랐어요 🍄",
+      ],
+    },
+    {
+      name: "태호",
+      role: "산책하는 마을 NPC",
+      characterId: "taeho",
+      isStrollingVisitor: true,
+      tx: 14,
+      ty: 11,
+      facing: "char_right",
+      patrolRadius: 4,
+      chatterLines: [
+        "솔숲 산책하고 낚시터 갈 거예요! 🎣",
+        "조용하고 힐링된다~",
+      ],
+    },
+  ],
+  "coastal-walk-2d": [
+    {
+      key: "npc.haneul",
+      name: "하늘",
+      role: "해변 산책로 안내인",
+      characterId: "haneul",
+      tx: 12,
+      ty: 10,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "파도 소리 들으며 천천히 걸어보세요 🌊",
+        "조개껍데기가 햇살에 반짝여요 🐚",
+      ],
+    },
+    {
+      name: "민서",
+      role: "산책하는 마을 NPC",
+      characterId: "minseo",
+      isStrollingVisitor: true,
+      tx: 16,
+      ty: 9,
+      facing: "char_left",
+      patrolRadius: 4,
+      chatterLines: [
+        "바닷바람이 너무 시원해요! 🌻",
+        "여기서 찍은 사진이 제일 예쁘다 📸",
+      ],
+    },
+  ],
+  "moonlight-hill-2d": [
+    {
+      name: "촌장 해든",
+      role: "해든 마을 촌장",
+      characterId: "haedeun",
+      tx: 11,
+      ty: 9,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "달빛 언덕에서 보는 마을이 참 평화롭죠 🏡",
+        "이웃들이 많아지니 마을에 생기가 돕니다!",
+      ],
+    },
+    {
+      name: "유나",
+      role: "산책하는 마을 NPC",
+      characterId: "yuna",
+      isStrollingVisitor: true,
+      tx: 14,
+      ty: 10,
+      facing: "char_right",
+      patrolRadius: 4,
+      chatterLines: [
+        "밤하늘 별빛 구경하러 왔어요 ✨🌙",
+        "달빛 언덕 바람이 포근하네~",
+      ],
+    },
+  ],
+  "sakura-onsen-2d": [
+    {
+      name: "하나",
+      role: "벚꽃 온천 여관 주인",
+      characterId: "jisu",
+      tx: 16,
+      ty: 11,
+      facing: "char_left",
+      patrolRadius: 3,
+      chatterLines: [
+        "어머, 해든 마을에서 놀러 오셨네요! ♨️",
+        "따뜻한 벚꽃 온천에 발 담그고 쉬어가세요 🌸",
+        "유자차랑 온천 달걀도 준비돼 있어요!",
+      ],
+    },
+    {
+      name: "유나",
+      role: "산책하는 마을 NPC",
+      characterId: "yuna",
+      isStrollingVisitor: true,
+      tx: 8,
+      ty: 8,
+      facing: "char_right",
+      patrolRadius: 3,
+      chatterLines: [
+        "옆 동네 온천 김이 모락모락~ 힐링된다 ♨️",
+        "벚꽃 잎 날리는 풍경 너무 예뻐요! 🌸",
+      ],
+    },
+    {
+      name: "태호",
+      role: "산책하는 마을 NPC",
+      characterId: "taeho",
+      isStrollingVisitor: true,
+      tx: 15,
+      ty: 5,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "달빛 언덕 넘어서 옆 동네까지 걸어왔어!",
+        "낚시하고 온천 들르니까 피로가 싹 풀리네 ♨️",
+      ],
+    },
+  ],
+  "starlight-station-2d": [
+    {
+      name: "역장 민수",
+      role: "별빛 기차역 역장",
+      characterId: "haedeun",
+      tx: 12,
+      ty: 6,
+      facing: "char_down",
+      patrolRadius: 3,
+      chatterLines: [
+        "해든-별빛 꼬마열차 출발 준비 완료! 🚂",
+        "오늘의 별빛 포춘쿠키 뽑고 가세요 🔮",
+        "야시장 호떡 냄새가 플랫폼까지 나네요!",
+      ],
+    },
+    {
+      name: "지수",
+      role: "산책하는 마을 NPC",
+      characterId: "jisu",
+      isStrollingVisitor: true,
+      tx: 8,
+      ty: 9,
+      facing: "char_right",
+      patrolRadius: 4,
+      chatterLines: [
+        "별빛 기차역 야시장 너무 낭만적이다~ 🚂✨",
+        "포춘쿠키에서 행운 문구 나왔어요! 🔮",
+      ],
+    },
+    {
+      name: "민서",
+      role: "산책하는 마을 NPC",
+      characterId: "minseo",
+      isStrollingVisitor: true,
+      tx: 16,
+      ty: 9,
+      facing: "char_left",
+      patrolRadius: 4,
+      chatterLines: [
+        "꼬마열차 앞에서 사진 찍고 가야지 📸",
+        "어묵 꼬치 먹고 해든 광장 갈래요! 🍢",
+      ],
+    },
+  ],
+};
 
 interface FireflyDot {
   dot: Phaser.GameObjects.Arc;
@@ -230,6 +477,13 @@ export class WorldScene extends Phaser.Scene {
     icon: Phaser.GameObjects.Text;
   }> = [];
   private firstTenProps: Phaser.GameObjects.GameObject[] = [];
+  private postboxProps: Phaser.GameObjects.GameObject[] = [];
+  private postboxHitPoint: { x: number; y: number } | null = null;
+  private cozyExtrasProps: Phaser.GameObjects.GameObject[] = [];
+  private photoSpotHit: { x: number; y: number; spotId: string } | null = null;
+  private campfireHit: { x: number; y: number } | null = null;
+  private beachBottleProps: Phaser.GameObjects.GameObject[] = [];
+  private beachBottleHit: { x: number; y: number } | null = null;
   private currentTimeOfDay: TimeOfDay = resolveRealtimeTimeOfDay();
   private currentWeather: WeatherKind = "clear";
   private weatherEmitAccumMs = 0;
@@ -458,9 +712,22 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private talkTo(npc: VillageNpc2D): void {
+    if (npc.key) {
+      this.bridge?.emitInteraction({ kind: "activity", activity: "npc", npcKey: npc.key, label: npc.name });
+    } else {
+      npc.greet();
+    }
+  }
+
   private buildActors(): void {
+    ensureCharacterRosterTextures(this);
     const spawn = this.spawnOverride ?? this.mapDef.spawn;
     this.player = new PlayerActor2D(this, spawn.tx, spawn.ty, "char_down");
+    const savedCharId =
+      (this.registry.get("playerCharacterId") as CharacterId | undefined) ??
+      "sora";
+    this.player.setCharacterId(savedCharId);
     const savedAppearance = this.registry.get("appearance") as
       | { tintHex: string | null; hatEmoji: string | null; titleBadge: string | null }
       | undefined;
@@ -475,10 +742,9 @@ export class WorldScene extends Phaser.Scene {
     this.dog = new VillageDog2D(this, dogTx, dogTy, adopted, petSpecies);
 
     this.npcs = [];
-    if (this.mapDef.id === "haedeun-town-2d") {
-      for (const cfg of HAEDEUN_NPCS) {
-        this.npcs.push(new VillageNpc2D(this, cfg));
-      }
+    const cast = ZONE_LIVING_CAST[this.mapDef.id] ?? [];
+    for (const cfg of cast) {
+      this.npcs.push(new VillageNpc2D(this, cfg));
     }
   }
 
@@ -866,6 +1132,8 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.buildFirstTenVisuals();
+    this.buildPostboxVisuals();
+    this.buildCozyExtrasVisuals();
   }
 
   private buildFirstTenVisuals(): void {
@@ -1135,6 +1403,280 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private buildPostboxVisuals(): void {
+    for (const obj of this.postboxProps) {
+      obj.destroy();
+    }
+    this.postboxProps = [];
+    this.postboxHitPoint = null;
+
+    if (this.mapDef.id !== "haedeun-town-2d") return;
+
+    const saved = (this.registry.get("postbox") as
+      | { hasUnread: boolean; hasGarland: boolean }
+      | undefined) ?? { hasUnread: false, hasGarland: false };
+
+    const c = tileToWorldCenter(14, 12);
+    this.postboxHitPoint = { x: c.x, y: c.y - 8 };
+
+    const glow = this.add
+      .circle(
+        c.x,
+        c.y - 8,
+        saved.hasUnread ? 30 : 22,
+        saved.hasUnread ? 0xffb366 : 0xe9d8a6,
+        saved.hasUnread ? 0.36 : 0.2
+      )
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(c.y + 4);
+    const label = this.add
+      .text(
+        c.x,
+        c.y - 14,
+        saved.hasUnread ? "📮 우체통 · 💌 새 편지!" : "📮 해든 우체통",
+        {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "10px",
+          fontStyle: "bold",
+          color: saved.hasUnread ? "#6b3410" : "#5c4028",
+          backgroundColor: saved.hasUnread ? "#fff3e0f5" : "#fffaf0eb",
+          padding: { x: 6, y: 2 },
+        }
+      )
+      .setOrigin(0.5, 0.5)
+      .setResolution(2)
+      .setDepth(c.y + 12);
+
+    if (saved.hasUnread) {
+      this.tweens.add({
+        targets: label,
+        y: label.y - 4,
+        duration: 900,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+    }
+    this.postboxProps.push(glow, label);
+
+    if (saved.hasGarland) {
+      const cg = tileToWorldCenter(14, 8);
+      const gg = this.add
+        .circle(cg.x, cg.y - 10, 48, 0xfde047, 0.28)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(89540);
+      const garland = this.add
+        .text(cg.x, cg.y - 18, "🎐✨ 해든 우정 가랜드 ✨🎐", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#4a3210",
+          backgroundColor: "#fef9dcf2",
+          padding: { x: 7, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(89625);
+      this.postboxProps.push(gg, garland);
+    }
+  }
+
+  private buildCozyExtrasVisuals(): void {
+    for (const obj of this.cozyExtrasProps) {
+      obj.destroy();
+    }
+    this.cozyExtrasProps = [];
+    this.photoSpotHit = null;
+    this.campfireHit = null;
+
+    const saved = (this.registry.get("cozyExtras") as
+      | { capturedSpotIds: string[]; hasGalleryBoard: boolean }
+      | undefined) ?? { capturedSpotIds: [], hasGalleryBoard: false };
+    const capturedSet = new Set(saved.capturedSpotIds);
+
+    // 1. Per-zone scenic photo spot beacon
+    const spot = getPhotoSpotForZone(this.mapDef.id);
+    if (spot) {
+      const c = tileToWorldCenter(spot.tx, spot.ty);
+      const isCaptured = capturedSet.has(spot.id);
+      this.photoSpotHit = { x: c.x, y: c.y - 8, spotId: spot.id };
+
+      const glow = this.add
+        .circle(
+          c.x,
+          c.y - 8,
+          isCaptured ? 20 : 28,
+          isCaptured ? 0x8ef0b8 : 0x7dd3fc,
+          isCaptured ? 0.2 : 0.36
+        )
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(c.y + 4);
+      const label = this.add
+        .text(
+          c.x,
+          c.y - 14,
+          isCaptured ? `📸 ${spot.title} ✓` : `📸 풍경 스팟: ${spot.title} (탭)`,
+          {
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            fontSize: "10px",
+            fontStyle: "bold",
+            color: isCaptured ? "#1e5631" : "#0c4a6e",
+            backgroundColor: isCaptured ? "#e9f9eeeb" : "#f0f9fff5",
+            padding: { x: 6, y: 2 },
+          }
+        )
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(c.y + 12);
+
+      if (!isCaptured) {
+        this.tweens.add({
+          targets: label,
+          y: label.y - 4,
+          duration: 920,
+          yoyo: true,
+          repeat: -1,
+          ease: "Sine.easeInOut",
+        });
+      }
+      this.cozyExtrasProps.push(glow, label);
+    }
+
+    // 2. Plaza Campfire & 5-photo Gallery Board
+    if (this.mapDef.id === "haedeun-town-2d") {
+      const cf = tileToWorldCenter(10, 12);
+      this.campfireHit = { x: cf.x, y: cf.y - 8 };
+      const cfGlow = this.add
+        .circle(cf.x, cf.y - 8, 28, 0xf97316, 0.34)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(cf.y + 4);
+      const cfLabel = this.add
+        .text(cf.x, cf.y - 14, "🔥 모닥불 마시멜로 (탭)", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "10px",
+          fontStyle: "bold",
+          color: "#7c2d12",
+          backgroundColor: "#ffedd5f5",
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(cf.y + 12);
+      this.cozyExtrasProps.push(cfGlow, cfLabel);
+
+      if (saved.hasGalleryBoard) {
+        const gb = tileToWorldCenter(12, 7);
+        const gbGlow = this.add
+          .circle(gb.x, gb.y - 10, 38, 0x38bdf8, 0.28)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(89545);
+        const gbLabel = this.add
+          .text(gb.x, gb.y - 16, "🖼️ 해든 5구역 풍경 전시판", {
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            fontSize: "10px",
+            fontStyle: "bold",
+            color: "#0c4a6e",
+            backgroundColor: "#f0f9fff2",
+            padding: { x: 6, y: 3 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(89622);
+        this.cozyExtrasProps.push(gbGlow, gbLabel);
+      }
+    }
+    if (this.mapDef.id === "sakura-onsen-2d") {
+      const pool = tileToWorldCenter(11.5, 8);
+      const steamGlow = this.add
+        .circle(pool.x, pool.y - 6, 56, 0xf9a8d4, 0.28)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(pool.y + 4);
+      const poolLabel = this.add
+        .text(pool.x, pool.y - 12, "♨️🌸 벚꽃 노천 온천탕 🌸♨️", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#831843",
+          backgroundColor: "#fdf2f8f2",
+          padding: { x: 7, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(pool.y + 12);
+      this.tweens.add({
+        targets: poolLabel,
+        y: poolLabel.y - 4,
+        duration: 1200,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+      this.cozyExtrasProps.push(steamGlow, poolLabel);
+    }
+    if (this.mapDef.id === "starlight-station-2d") {
+      const plat = tileToWorldCenter(12, 3.5);
+      const trainGlow = this.add
+        .circle(plat.x, plat.y - 6, 58, 0xa78bfa, 0.3)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(plat.y + 4);
+      const trainLabel = this.add
+        .text(plat.x, plat.y - 12, "🚂✨ 해든-별빛 꼬마열차 승강장 ✨🚂", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "11px",
+          fontStyle: "bold",
+          color: "#312e81",
+          backgroundColor: "#eef2fff5",
+          padding: { x: 7, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(plat.y + 12);
+      this.cozyExtrasProps.push(trainGlow, trainLabel);
+    }
+
+    this.buildBeachBottleVisuals();
+  }
+
+  private buildBeachBottleVisuals(): void {
+    for (const obj of this.beachBottleProps) {
+      obj.destroy();
+    }
+    this.beachBottleProps = [];
+    this.beachBottleHit = null;
+
+    if (this.mapDef.id !== "coastal-walk-2d") return;
+    const visible = Boolean(this.registry.get("beachBottleVisible"));
+    if (!visible) return;
+
+    const c = tileToWorldCenter(11, 11);
+    this.beachBottleHit = { x: c.x, y: c.y - 8 };
+    const glow = this.add
+      .circle(c.x, c.y - 8, 28, 0x38bdf8, 0.38)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(c.y + 4);
+    const label = this.add
+      .text(c.x, c.y - 14, "🍾 파도 유리병 쪽지 (탭)", {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontSize: "10px",
+        fontStyle: "bold",
+        color: "#0c4a6e",
+        backgroundColor: "#e0f2fef5",
+        padding: { x: 6, y: 2 },
+      })
+      .setOrigin(0.5, 0.5)
+      .setResolution(2)
+      .setDepth(c.y + 12);
+    this.tweens.add({
+      targets: label,
+      y: label.y - 4,
+      duration: 900,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+    this.beachBottleProps.push(glow, label);
+  }
+
   private beginWalkToAndAct(target: PendingWalkAction): void {
     this.activeFieldAction = null;
     this.actionGraphics?.clear();
@@ -1393,6 +1935,82 @@ export class WorldScene extends Phaser.Scene {
         return;
       }
 
+      if (
+        this.postboxHitPoint &&
+        this.bridge &&
+        Math.hypot(
+          worldPoint.x - this.postboxHitPoint.x,
+          worldPoint.y - this.postboxHitPoint.y
+        ) <= 44
+      ) {
+        soundEngine.playClick();
+        this.sparkleEmitter.emitParticleAt(
+          this.postboxHitPoint.x,
+          this.postboxHitPoint.y - 8,
+          8
+        );
+        this.bridge.emitInteraction({ kind: "openPostbox" });
+        return;
+      }
+
+      if (
+        this.photoSpotHit &&
+        this.bridge &&
+        Math.hypot(
+          worldPoint.x - this.photoSpotHit.x,
+          worldPoint.y - this.photoSpotHit.y
+        ) <= 44
+      ) {
+        soundEngine.playClick();
+        this.cameras.main.flash(180, 255, 255, 255);
+        this.sparkleEmitter.emitParticleAt(
+          this.photoSpotHit.x,
+          this.photoSpotHit.y - 8,
+          12
+        );
+        this.bridge.emitInteraction({
+          kind: "capturePhotoSpot",
+          spotId: this.photoSpotHit.spotId,
+        });
+        return;
+      }
+
+      if (
+        this.campfireHit &&
+        this.bridge &&
+        Math.hypot(
+          worldPoint.x - this.campfireHit.x,
+          worldPoint.y - this.campfireHit.y
+        ) <= 44
+      ) {
+        soundEngine.playClick();
+        this.sparkleEmitter.emitParticleAt(
+          this.campfireHit.x,
+          this.campfireHit.y - 8,
+          8
+        );
+        this.bridge.emitInteraction({ kind: "openCampfire" });
+        return;
+      }
+
+      if (
+        this.beachBottleHit &&
+        this.bridge &&
+        Math.hypot(
+          worldPoint.x - this.beachBottleHit.x,
+          worldPoint.y - this.beachBottleHit.y
+        ) <= 44
+      ) {
+        soundEngine.playClick();
+        this.sparkleEmitter.emitParticleAt(
+          this.beachBottleHit.x,
+          this.beachBottleHit.y - 8,
+          12
+        );
+        this.bridge.emitInteraction({ kind: "pickupBeachBottle" });
+        return;
+      }
+
       // Clicking a glowing cross-zone story beacon opens the Lantern Story modal
       if (
         this.storyBeacon &&
@@ -1423,12 +2041,7 @@ export class WorldScene extends Phaser.Scene {
       if (clickedNpc && this.bridge) {
         const pos = clickedNpc.getPosition();
         this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 24, 5);
-        this.bridge.emitInteraction({
-          kind: "activity",
-          activity: "npc",
-          npcKey: clickedNpc.key,
-          label: clickedNpc.name,
-        });
+        this.talkTo(clickedNpc);
         return;
       }
 
@@ -1700,6 +2313,114 @@ export class WorldScene extends Phaser.Scene {
         ease: "Cubic.easeOut",
         onComplete: () => pop.destroy(),
       });
+    } else if (cmd.type === "setPostboxState") {
+      this.registry.set("postbox", {
+        hasUnread: cmd.hasUnread,
+        hasGarland: cmd.hasGarland,
+      });
+      this.buildPostboxVisuals();
+    } else if (cmd.type === "setCozyExtrasState") {
+      this.registry.set("cozyExtras", {
+        capturedSpotIds: cmd.capturedSpotIds,
+        hasGalleryBoard: cmd.hasGalleryBoard,
+      });
+      this.buildCozyExtrasVisuals();
+    } else if (cmd.type === "setPlayerCharacter") {
+      this.registry.set("playerCharacterId", cmd.characterId);
+      ensureCharacterRosterTextures(this);
+      this.player.setCharacterId(cmd.characterId);
+      const p = this.player.getPosition();
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 10);
+    } else if (cmd.type === "triggerPlayerEmote") {
+      const p = this.player.getPosition();
+      this.player.playWorkPulse();
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 24, 10);
+      const bubble = this.add
+        .text(p.x, p.y - 66, cmd.emoji, {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "20px",
+          backgroundColor: "#fffaf0f2",
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(90020);
+      this.tweens.add({
+        targets: bubble,
+        y: bubble.y - 26,
+        alpha: 0,
+        duration: 1200,
+        ease: "Cubic.easeOut",
+        onComplete: () => bubble.destroy(),
+      });
+      // Nearby villagers & online neighbors wave back immediately!
+      for (const npc of this.npcs) {
+        const np = npc.getPosition();
+        if (Math.hypot(np.x - p.x, np.y - p.y) <= 240) {
+          npc.reactToEmote(p, cmd.npcReplyEmoji, cmd.npcReplyLine);
+          this.sparkleEmitter.emitParticleAt(np.x, np.y - 20, 6);
+        }
+      }
+    } else if (cmd.type === "setBeachBottleVisible") {
+      this.registry.set("beachBottleVisible", cmd.visible);
+      this.buildBeachBottleVisuals();
+    } else if (cmd.type === "playMeteorWish") {
+      const p = this.player.getPosition();
+      const startX = p.x - 160;
+      const startY = p.y - 180;
+      const meteor = this.add
+        .text(startX, startY, "🌠✨", {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "26px",
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(90050);
+      this.sparkleEmitter.emitParticleAt(p.x, p.y - 24, 16);
+      this.tweens.add({
+        targets: meteor,
+        x: p.x + 220,
+        y: p.y - 20,
+        alpha: 0,
+        duration: 1050,
+        ease: "Cubic.easeIn",
+        onComplete: () => meteor.destroy(),
+      });
+    } else if (cmd.type === "triggerPetReaction") {
+      const petSprite = this.dog?.sprite;
+      const pos = petSprite
+        ? { x: petSprite.x, y: petSprite.y }
+        : this.player.getPosition();
+      this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 16, 12);
+      if (petSprite) {
+        this.tweens.add({
+          targets: petSprite,
+          y: petSprite.y - 12,
+          duration: 140,
+          yoyo: true,
+          repeat: 1,
+          ease: "Quad.easeOut",
+        });
+      }
+      const bubble = this.add
+        .text(pos.x, pos.y - 44, `${cmd.emoji} ${cmd.line}`, {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "10px",
+          fontStyle: "bold",
+          color: "#5c3416",
+          backgroundColor: "#fffaf0f5",
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setResolution(2)
+        .setDepth(90030);
+      this.tweens.add({
+        targets: bubble,
+        y: bubble.y - 24,
+        alpha: 0,
+        duration: 1400,
+        ease: "Cubic.easeOut",
+        onComplete: () => bubble.destroy(),
+      });
     } else if (cmd.type === "playCelebration") {
       const p = this.player.getPosition();
       this.sparkleEmitter.emitParticleAt(p.x, p.y - 18, 8);
@@ -1857,12 +2578,7 @@ export class WorldScene extends Phaser.Scene {
             if (!this.bridge) return;
             soundEngine.playClick();
             this.sparkleEmitter.emitParticleAt(pos.x, pos.y - 24, 5);
-            this.bridge.emitInteraction({
-              kind: "activity",
-              activity: "npc",
-              npcKey: npc.key,
-              label: npc.name,
-            });
+            this.talkTo(npc);
           },
         };
       }

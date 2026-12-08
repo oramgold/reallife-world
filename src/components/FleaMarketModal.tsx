@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   formatAssetLabel,
   MARKET_STALL_SPACE_ID,
@@ -52,7 +53,7 @@ export function FleaMarketModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "플리마켓 매물을 불러오지 못했습니다."
       );
     } finally {
@@ -92,7 +93,7 @@ export function FleaMarketModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "구매 처리 중 오류가 발생했습니다."
       );
     } finally {
@@ -113,7 +114,7 @@ export function FleaMarketModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "진열 취소 중 오류가 발생했습니다."
       );
     } finally {
@@ -147,7 +148,7 @@ export function FleaMarketModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "매물 등록 중 오류가 발생했습니다."
       );
     } finally {

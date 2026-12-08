@@ -105,6 +105,19 @@ export type WorldInteractionEvent =
   | {
       kind: "firstTenObjectTap";
       target: "choose_feast" | "choose_lantern" | "advance";
+    }
+  | {
+      kind: "openPostbox";
+    }
+  | {
+      kind: "capturePhotoSpot";
+      spotId: string;
+    }
+  | {
+      kind: "openCampfire";
+    }
+  | {
+      kind: "pickupBeachBottle";
     };
 
 export type WorldCommand =
@@ -174,6 +187,32 @@ export type WorldCommand =
       ty: number;
       label: string;
     }
+  | {
+      type: "setPostboxState";
+      hasUnread: boolean;
+      hasGarland: boolean;
+    }
+  | {
+      type: "setCozyExtrasState";
+      capturedSpotIds: string[];
+      hasGalleryBoard: boolean;
+    }
+  | {
+      type: "setPlayerCharacter";
+      characterId: import("../assets/characterSprites").CharacterId;
+    }
+  | {
+      type: "triggerPlayerEmote";
+      emoji: string;
+      npcReplyEmoji: string;
+      npcReplyLine: string;
+    }
+  | {
+      type: "setBeachBottleVisible";
+      visible: boolean;
+    }
+  | { type: "playMeteorWish" }
+  | { type: "triggerPetReaction"; emoji: string; line: string }
   | { type: "playCelebration" }
   | { type: "enterRoom"; roomId: RoomId; visitTarget?: VisitHomeTarget }
   | { type: "exitRoom" }
