@@ -7,6 +7,34 @@ state="${VICA_QA44_DATA_DIR:-$HOME/Library/Application Support/VICA-QA-44}"
 case "$state" in /*) ;; *) echo "전용 데이터 폴더에는 절대 경로가 필요합니다." >&2; exit 1;; esac
 . "$bundle/docker.sh"
 mkdir -p "$state"; chmod 700 "$state"
+. "$bundle/instance.sh"
+exec 9>>"$state/launch.lock"
+if ! try_install_lock; then
+  if [ -s "$state/owner-ready" ]; then
+    echo "이 설치에서 실행 중인 게임 주소 — $(cat "$state/owner-ready")"
+  else
+    echo '게임을 준비하고 있습니다. 처음 실행한 터미널에 게임 주소가 표시됩니다.'
+  fi
+  exit 0
+fi
+rm -f "$state/owner-ready"
+if previous="$(legacy_runner)"; then
+  echo '같은 저장 폴더를 쓰는 이전 체험판을 종료하고 새 버전을 시작합니다.'
+  parent="$(ps -p "$previous" -o ppid= | tr -d ' ')" || parent=""
+  case "$(ps -p "${parent:-0}" -o command= 2>/dev/null)" in
+    *scripts/mac-play/start.sh*) previous="$parent" ;;
+  esac
+  touch "$state/stop-request"
+  for ((i=0; i<60; i++)); do
+    kill -0 "$previous" 2>/dev/null || break
+    sleep 1
+  done
+  if kill -0 "$previous" 2>/dev/null; then
+    echo '이전 체험판을 실행한 터미널에서 Control-C를 누른 뒤 다시 실행해 주세요.' >&2
+    exit 1
+  fi
+fi
+rm -f "$state/stop-request"
 if ! command -v node >/dev/null || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' || ! command -v npm >/dev/null; then
   if [ "$(uname -s)" != Darwin ]; then echo 'Node.js 24 이상이 필요합니다.' >&2; exit 1; fi
   case "$(uname -m)" in
@@ -57,10 +85,10 @@ if [ ! -f .local06-build-ready ]; then
 fi
 node "$active/scripts/mac-play/prepare.mjs" "$repo" "$revision"
 cd backend
-rm -f "$state/stop-request"
-cleanup(){ node local/dev.mjs stop >/dev/null 2>&1 || true; }
+if [ -f "$state/stop-request" ]; then exit 0; fi
+cleanup(){ rm -f "$state/owner-ready"; node local/dev.mjs stop >/dev/null 2>&1 || true; }
 trap cleanup EXIT
-echo '준비 완료 메시지가 나오면 http://127.0.0.1:46570/ 를 직접 여세요. 종료는 Control-C입니다.'
+echo '‘현실 미션 체험판 준비 완료’ 옆에 표시되는 주소를 Chrome에서 여세요. 종료는 Control-C입니다.'
 node local/dev.mjs start &
 runner=$!
 trap 'kill -TERM "$runner" 2>/dev/null || true; wait "$runner" || true; exit 0' INT TERM HUP

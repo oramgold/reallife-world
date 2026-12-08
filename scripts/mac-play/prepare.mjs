@@ -11,7 +11,7 @@ const nameFile="../compose-project";
 if(!existsSync(nameFile))writeFileSync(nameFile,"vica-qa44-"+randomBytes(6).toString("hex"),{flag:"wx",mode:0o600});
 const project=readFileSync(nameFile,"utf8");
 if(!/^vica-qa44-[a-f0-9]{12}$/.test(project))throw Error("Invalid local instance");
-const {gamePort, ...ports} = await selectPorts(46570, {
+const {gamePort, ...ports} = await selectPorts({
   gamePort: 46571, 54321: 46572, 54327: 46577,
 });
 for(const file of ["dev.mjs","compose.yaml","settings.mjs"]){
@@ -39,3 +39,4 @@ for(const file of ["dev.mjs","compose.yaml","settings.mjs"]){
  writeFileSync(local+file,value);
 }
 for(const file of ["seed","web"])copyFileSync(join(launcher,file+".mjs"),local+"local06-"+file+".mjs");
+copyFileSync(join(launcher,"ports.mjs"),local+"ports.mjs");
