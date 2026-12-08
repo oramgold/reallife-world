@@ -17,6 +17,7 @@ import {
   FOREST_HARDWOOD_COOLDOWN_SECONDS,
   FOREST_TRAIL_SPACE_ID,
   formatAssetLabel,
+  formatApiError,
   MARKET_STALL_SPACE_ID,
   NEIGHBOR_HOUSE_SPACE_ID,
   type ActionRun,
@@ -227,9 +228,9 @@ export function ActivityModal({
             setBeachShellUntilMs(now + err.retryAfterSeconds * 1000);
           }
         }
-        setErrorMsg(`[${err.status} ${err.code}] ${err.message}`);
+        setErrorMsg(formatApiError(err));
       } else {
-        setErrorMsg("활동 실행 중 오류가 발생했습니다.");
+        setErrorMsg("활동 실행 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.");
       }
     } finally {
       setBusy(false);
@@ -463,21 +464,25 @@ export function ActivityModal({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || getQty("ITEM_SEED_CARROT") < 1}
                   onClick={() => void executeAction("farm.plant", FARM_SPACE_ID)}
                   className="rounded-xl bg-[#7f5539] py-2.5 font-bold text-white hover:bg-[#68432b] disabled:opacity-50"
                 >
-                  당근 씨앗 심기 (+5C)
+                  {getQty("ITEM_SEED_CARROT") < 1
+                    ? "당근 씨앗 필요 (배달로 획득)"
+                    : "당근 씨앗 심기 (+5C)"}
                 </button>
                 <button
                   type="button"
-                  disabled={busy || farmWaitSec > 0}
+                  disabled={busy || farmWaitSec > 0 || getQty("ITEM_SEEDLING") < 1}
                   onClick={() => void executeAction("farm.harvest", FARM_SPACE_ID)}
                   className="rounded-xl bg-[#529b79] py-2.5 font-bold text-white hover:bg-[#418464] disabled:opacity-50"
                 >
                   {farmWaitSec > 0
                     ? `성장 대기 (${farmWaitSec}초)`
-                    : "당근 수확 (+20C)"}
+                    : getQty("ITEM_SEEDLING") < 1
+                      ? "자라는 새싹 없음"
+                      : "당근 수확 (+20C)"}
                 </button>
               </div>
             </div>
@@ -567,7 +572,7 @@ export function ActivityModal({
                 </div>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || getQty("ITEM_FLOUR") < 1}
                   onClick={() =>
                     startWithOptionalMiniGame(
                       "cook",
@@ -578,7 +583,9 @@ export function ActivityModal({
                   }
                   className="mt-2 w-full rounded-lg bg-[#d98445] py-1.5 font-semibold text-white hover:bg-[#bf7036] disabled:opacity-50"
                 >
-                  베이커리 오븐에서 빵 굽기
+                  {getQty("ITEM_FLOUR") < 1
+                    ? "밀가루 1개 필요 (배달로 획득)"
+                    : "베이커리 오븐에서 빵 굽기"}
                 </button>
               </div>
 
@@ -591,7 +598,11 @@ export function ActivityModal({
                 </div>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    getQty("ITEM_FISH") < 1 ||
+                    getQty("ITEM_CARROT") < 1
+                  }
                   onClick={() =>
                     startWithOptionalMiniGame(
                       "cook",
@@ -602,7 +613,9 @@ export function ActivityModal({
                   }
                   className="mt-2 w-full rounded-lg bg-[#e35d49] py-1.5 font-semibold text-white hover:bg-[#c94735] disabled:opacity-50"
                 >
-                  주방 화덕에서 생선 스튜 끓이기
+                  {getQty("ITEM_FISH") < 1 || getQty("ITEM_CARROT") < 1
+                    ? "생선 1 + 당근 1 필요"
+                    : "주방 화덕에서 생선 스튜 끓이기"}
                 </button>
               </div>
 
@@ -615,7 +628,7 @@ export function ActivityModal({
                 </div>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || getQty("ITEM_MUSHROOM") < 2}
                   onClick={() =>
                     startWithOptionalMiniGame(
                       "cook",
@@ -626,7 +639,9 @@ export function ActivityModal({
                   }
                   className="mt-2 w-full rounded-lg bg-[#7f5539] py-1.5 font-semibold text-white hover:bg-[#68432b] disabled:opacity-50"
                 >
-                  주방 화덕에서 버섯 수프 끓이기
+                  {getQty("ITEM_MUSHROOM") < 2
+                    ? "버섯 2개 필요 (솔숲에서 채집)"
+                    : "주방 화덕에서 버섯 수프 끓이기"}
                 </button>
               </div>
             </div>
@@ -695,7 +710,7 @@ export function ActivityModal({
                 </button>
                 <button
                   type="button"
-                  disabled={busy || errandWaitSec > 0}
+                  disabled={busy || errandWaitSec > 0 || getQty("ITEM_PARCEL") < 1}
                   onClick={() =>
                     void executeAction("errand.deliver", deliverSpaceId)
                   }
@@ -703,7 +718,9 @@ export function ActivityModal({
                 >
                   {errandWaitSec > 0
                     ? `이동 중 (${errandWaitSec}초)`
-                    : "배달 완료 (+20C)"}
+                    : getQty("ITEM_PARCEL") < 1
+                      ? "꾸러미 픽업 필요"
+                      : "배달 완료 (+20C)"}
                 </button>
               </div>
             </div>
@@ -719,7 +736,7 @@ export function ActivityModal({
               </div>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || getQty("ITEM_CARROT") < 1}
                 onClick={() =>
                   void executeAction(
                     "market.sell_produce",
@@ -731,7 +748,9 @@ export function ActivityModal({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-bold">
-                    당근 1개 판매 (보유 {getQty("ITEM_CARROT")}개)
+                    {getQty("ITEM_CARROT") < 1
+                      ? "판매할 수확 당근 없음 (0개)"
+                      : `당근 1개 판매 (보유 ${getQty("ITEM_CARROT")}개)`}
                   </span>
                   <span className="font-mono font-bold text-emerald-700">
                     +20 COIN · trading XP +4

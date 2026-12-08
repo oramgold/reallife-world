@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   type BulletinPage,
   type ReallifeApiClient,
@@ -36,7 +37,7 @@ export function BulletinModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "마을 소식지를 불러오는 중 오류가 발생했습니다."
       );
     } finally {
@@ -73,7 +74,7 @@ export function BulletinModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "축제 응원 중 오류가 발생했습니다."
       );
     } finally {
@@ -99,7 +100,7 @@ export function BulletinModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "소식 작성 중 오류가 발생했습니다."
       );
     } finally {

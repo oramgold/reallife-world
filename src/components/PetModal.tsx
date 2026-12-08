@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   PET_CARE_COOLDOWN_SECONDS,
   type Pet,
@@ -78,7 +79,7 @@ export function PetModal({
       handleFailure(err);
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "반려동물 입양 중 오류가 발생했습니다."
       );
     } finally {
@@ -112,7 +113,7 @@ export function PetModal({
       handleFailure(err);
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "반려동물 돌보기 중 오류가 발생했습니다."
       );
     } finally {

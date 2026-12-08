@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   BAKERY_SPACE_ID,
   BEACH_WALK_SPACE_ID,
   BURGER_SHOP_SPACE_ID,
@@ -620,7 +621,7 @@ export function WorldCanvas() {
       } catch (err) {
         setQuestErrorMsg(
           err instanceof ApiClientError
-            ? `[${err.status} ${err.code}] ${err.message}`
+            ? formatApiError(err)
             : "퀘스트 보상 수령 중 오류가 발생했습니다."
         );
       } finally {
@@ -646,7 +647,7 @@ export function WorldCanvas() {
     } catch (err) {
       setQuestErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "축제 기부 중 오류가 발생했습니다."
       );
     } finally {
@@ -676,7 +677,7 @@ export function WorldCanvas() {
     } catch (err) {
       setDecorateNotice(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "마이홈 확장 중 오류가 발생했습니다."
       );
     } finally {
@@ -851,7 +852,7 @@ export function WorldCanvas() {
       if (err.code === "insufficient_balance") {
         return "재료가 부족해 조리할 수 없습니다. 재료를 모은 뒤 다시 시도해 주세요.";
       }
-      return `[${err.status} ${err.code}] ${err.message}`;
+      return formatApiError(err);
     }
     return "서버에 저장하지 못했습니다. 네트워크를 확인한 뒤 같은 요청으로 재시도해 주세요.";
   }, []);
@@ -1294,7 +1295,7 @@ export function WorldCanvas() {
           } catch (err) {
             setDecorateNotice(
               err instanceof ApiClientError
-                ? `[${err.status} ${err.code}] ${err.message}`
+                ? formatApiError(err)
                 : "가구 배치 중 오류가 발생했습니다."
             );
           }

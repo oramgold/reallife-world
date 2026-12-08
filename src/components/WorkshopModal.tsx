@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   formatAssetLabel,
   HAEDEUN_WORKSHOP_SPACE_ID,
@@ -76,7 +77,7 @@ export function WorkshopModal({
         if (!active) return;
         setErrorMsg(
           err instanceof ApiClientError
-            ? `[${err.status} ${err.code}] ${err.message}`
+            ? formatApiError(err)
             : "공방 정보를 불러오지 못했습니다."
         );
       }
@@ -122,7 +123,7 @@ export function WorkshopModal({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "제작 실행 중 오류가 발생했습니다."
       );
     } finally {

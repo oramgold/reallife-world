@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   ApiClientError,
+  formatApiError,
   createIdempotencyKey,
   formatAssetLabel,
   type Claim,
@@ -48,7 +49,7 @@ export function ReceiptSimulatorPanel({
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
-          ? `[${err.status} ${err.code}] ${err.message}`
+          ? formatApiError(err)
           : "시뮬레이션 요청 중 오류가 발생했습니다."
       );
     } finally {
