@@ -19,10 +19,10 @@ import {
 } from "../orthoMath";
 
 describe("2D Top-Down 3/4 Orthographic Engine & Atlas", () => {
-  it("loads all 39 world-atlas-2d-v1 frame keys with 1/3 logical scale and 48px tiles", () => {
+  it("loads all 39 legacy + 49 dongne frame keys (88 total) with 1/3 logical scale and 48px tiles", () => {
     expect(TILE_SIZE).toBe(48);
     expect(ATLAS_DISPLAY_SCALE).toBeCloseTo(1 / 3, 6);
-    expect(Object.keys(WORLD2D_FRAMES).length).toBe(39);
+    expect(Object.keys(WORLD2D_FRAMES).length).toBe(88);
 
     for (const tileKey of TILE_KEYS) {
       expect(WORLD2D_FRAMES[tileKey]).toBeDefined();
@@ -94,7 +94,14 @@ describe("2D Top-Down 3/4 Orthographic Engine & Atlas", () => {
         for (let dx = 0; dx < w; dx++) {
           const key = `${obj.tx + dx},${obj.ty + dy}`;
           if (anchor.collides) blocked.add(key);
-          if (obj.frameKey === "prop_fishing_pier") pierWalkable.add(key);
+          if (
+            obj.frameKey === "prop_fishing_pier" ||
+            obj.frameKey === "prop_fishing_deck" ||
+            obj.frameKey === "prop_bridge_wood" ||
+            obj.frameKey === "prop_stepping_stones"
+          ) {
+            pierWalkable.add(key);
+          }
         }
       }
     }

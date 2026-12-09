@@ -1,0 +1,159 @@
+{
+  "frames": {
+    "boy_down": {
+      "frame": {
+        "x": 8,
+        "y": 8,
+        "w": 107,
+        "h": 240
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 107,
+        "h": 240
+      },
+      "sourceSize": {
+        "w": 107,
+        "h": 240
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "boy_up": {
+      "frame": {
+        "x": 123,
+        "y": 8,
+        "w": 108,
+        "h": 240
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 108,
+        "h": 240
+      },
+      "sourceSize": {
+        "w": 108,
+        "h": 240
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "boy_left": {
+      "frame": {
+        "x": 239,
+        "y": 8,
+        "w": 121,
+        "h": 240
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 121,
+        "h": 240
+      },
+      "sourceSize": {
+        "w": 121,
+        "h": 240
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "boy_right": {
+      "frame": {
+        "x": 368,
+        "y": 8,
+        "w": 121,
+        "h": 240
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 121,
+        "h": 240
+      },
+      "sourceSize": {
+        "w": 121,
+        "h": 240
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "dog_right": {
+      "frame": {
+        "x": 497,
+        "y": 116,
+        "w": 150,
+        "h": 132
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 150,
+        "h": 132
+      },
+      "sourceSize": {
+        "w": 150,
+        "h": 132
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "dog_left": {
+      "frame": {
+        "x": 655,
+        "y": 116,
+        "w": 150,
+        "h": 132
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 150,
+        "h": 132
+      },
+      "sourceSize": {
+        "w": 150,
+        "h": 132
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    }
+  },
+  "meta": {
+    "app": "reallife-world-diorama-builder",
+    "version": "2.0.0",
+    "image": "diorama-actors.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 813,
+      "h": 256
+    },
+    "scale": "1"
+  }
+}

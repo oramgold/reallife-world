@@ -2,6 +2,7 @@ import type Phaser from "phaser";
 import { WORLD2D_FRAMES } from "../assets/worldAtlas2d";
 import {
   ATLAS_DISPLAY_SCALE,
+  DONGNE_ATLAS_KEY,
   TILE_SIZE,
   WORLD_ATLAS_KEY,
 } from "../config/worldConstants";
@@ -12,6 +13,13 @@ import {
 } from "../engine/orthoMath";
 
 export type FacingDir2D = "char_down" | "char_up" | "char_left" | "char_right";
+
+const DONGNE_CHAR_FRAME: Record<FacingDir2D, string> = {
+  char_down: "chr_player_down",
+  char_up: "chr_player_up",
+  char_left: "chr_player_left",
+  char_right: "chr_player_right",
+};
 
 const PLAYER_SPEED_PX_PER_SEC = TILE_SIZE * 4.5; // ~216 logical px/sec (~222ms/tile)
 const WALK_BOB_SPEED_RAD = 14.0;
@@ -66,9 +74,10 @@ export class PlayerActor2D {
       .setScale(PLAYER_SHADOW_SCALE)
       .setAlpha(0.42);
 
-    const anchor = WORLD2D_FRAMES[this.facing];
+    const initialFrame = DONGNE_CHAR_FRAME[this.facing];
+    const anchor = WORLD2D_FRAMES[initialFrame] ?? WORLD2D_FRAMES[this.facing];
     this.sprite = scene.add
-      .image(this.x, this.y, WORLD_ATLAS_KEY, this.facing)
+      .image(this.x, this.y, DONGNE_ATLAS_KEY, initialFrame)
       .setOrigin(anchor.originX, anchor.originY)
       .setScale(ATLAS_DISPLAY_SCALE);
 
@@ -177,9 +186,10 @@ export class PlayerActor2D {
   }
 
   private applyFacing(): void {
-    if (this.sprite.frame.name !== this.facing) {
-      const anchor = WORLD2D_FRAMES[this.facing];
-      this.sprite.setFrame(this.facing);
+    const frameKey = DONGNE_CHAR_FRAME[this.facing];
+    if (this.sprite.frame.name !== frameKey) {
+      const anchor = WORLD2D_FRAMES[frameKey] ?? WORLD2D_FRAMES[this.facing];
+      this.sprite.setTexture(DONGNE_ATLAS_KEY, frameKey);
       this.sprite.setOrigin(anchor.originX, anchor.originY);
     }
   }
@@ -433,34 +443,24 @@ export class VillageDog2D {
       .setScale(ATLAS_DISPLAY_SCALE * 0.28)
       .setAlpha(0.35);
 
-    const anchor = WORLD2D_FRAMES.npc_dog;
+    const petFrame = species === "cat" ? "pet_cat" : "pet_dog";
+    const anchor = WORLD2D_FRAMES[petFrame] ?? WORLD2D_FRAMES.npc_dog;
     this.sprite = scene.add
-      .image(this.x, this.y, WORLD_ATLAS_KEY, "npc_dog")
+      .image(this.x, this.y, DONGNE_ATLAS_KEY, petFrame)
       .setOrigin(anchor.originX, anchor.originY)
       .setScale(ATLAS_DISPLAY_SCALE);
-
-    if (species === "cat") {
-      this.setSpecies("cat");
-    }
 
     this.syncVisual(0);
   }
 
   setSpecies(species: "dog" | "cat"): void {
     this.species = species;
-    if (species === "cat") {
-      ensureCatTexture(this.scene);
-      this.sprite
-        .setTexture(PET_CAT_TEXTURE_KEY)
-        .setOrigin(0.5, 0.88)
-        .setScale(ATLAS_DISPLAY_SCALE * 1.15);
-    } else {
-      const anchor = WORLD2D_FRAMES.npc_dog;
-      this.sprite
-        .setTexture(WORLD_ATLAS_KEY, "npc_dog")
-        .setOrigin(anchor.originX, anchor.originY)
-        .setScale(ATLAS_DISPLAY_SCALE);
-    }
+    const petFrame = species === "cat" ? "pet_cat" : "pet_dog";
+    const anchor = WORLD2D_FRAMES[petFrame] ?? WORLD2D_FRAMES.npc_dog;
+    this.sprite
+      .setTexture(DONGNE_ATLAS_KEY, petFrame)
+      .setOrigin(anchor.originX, anchor.originY)
+      .setScale(ATLAS_DISPLAY_SCALE);
   }
 
   getSpecies(): "dog" | "cat" {
@@ -631,9 +631,10 @@ export class VillageNpc2D {
       .setAlpha(0.36)
       .setDepth(this.y - 0.1);
 
-    const anchor = WORLD2D_FRAMES[this.facing];
+    const initialFrame = DONGNE_CHAR_FRAME[this.facing];
+    const anchor = WORLD2D_FRAMES[initialFrame] ?? WORLD2D_FRAMES[this.facing];
     this.sprite = scene.add
-      .image(this.x, this.y, WORLD_ATLAS_KEY, this.facing)
+      .image(this.x, this.y, DONGNE_ATLAS_KEY, initialFrame)
       .setOrigin(anchor.originX, anchor.originY)
       .setScale(ATLAS_DISPLAY_SCALE)
       .setDepth(this.y);
@@ -683,8 +684,9 @@ export class VillageNpc2D {
   private applyFacing(next: FacingDir2D): void {
     if (this.facing === next) return;
     this.facing = next;
-    const anchor = WORLD2D_FRAMES[next];
-    this.sprite.setFrame(next);
+    const frameKey = DONGNE_CHAR_FRAME[next];
+    const anchor = WORLD2D_FRAMES[frameKey] ?? WORLD2D_FRAMES[next];
+    this.sprite.setTexture(DONGNE_ATLAS_KEY, frameKey);
     this.sprite.setOrigin(anchor.originX, anchor.originY);
   }
 

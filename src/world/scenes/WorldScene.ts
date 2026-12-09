@@ -373,7 +373,7 @@ export class WorldScene extends Phaser.Scene {
       }
 
       const sprite = this.add
-        .image(foot.x, foot.y, WORLD_ATLAS_KEY, placement.frameKey)
+        .image(foot.x, foot.y, anchor.atlasKey, placement.frameKey)
         .setOrigin(anchor.originX, anchor.originY)
         .setScale(ATLAS_DISPLAY_SCALE)
         .setDepth(depth);
@@ -387,7 +387,7 @@ export class WorldScene extends Phaser.Scene {
 
       this.props.push({ placement, sprite, shadow, bounds });
 
-      // Mark footprint tiles for collision, walkability override (pier), and click interaction
+      // Mark footprint tiles for collision, walkability override (pier/deck/bridge), and click interaction
       for (let dy = 0; dy < fpH; dy++) {
         for (let dx = 0; dx < fpW; dx++) {
           const tx = placement.tx + dx;
@@ -396,8 +396,13 @@ export class WorldScene extends Phaser.Scene {
 
           if (anchor.collides) {
             this.blockedTiles.add(key);
-          } else if (placement.frameKey === "prop_fishing_pier") {
-            // Fishing pier extends over river water and is walkable
+          } else if (
+            placement.frameKey === "prop_fishing_pier" ||
+            placement.frameKey === "prop_fishing_deck" ||
+            placement.frameKey === "prop_bridge_wood" ||
+            placement.frameKey === "prop_stepping_stones"
+          ) {
+            // Fishing pier/deck & bridges extend over water and are walkable
             this.walkableOverrideTiles.add(key);
           }
 

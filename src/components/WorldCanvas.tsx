@@ -113,11 +113,11 @@ const INITIAL_TELEMETRY: WorldTelemetry = {
 };
 
 const QUICK_ZONES: Array<{ id: OutdoorZoneId; label: string }> = [
-  { id: "haedeun-town-2d", label: "🏘️ 광장" },
-  { id: "moonlight-hill-2d", label: "🏕️ 달빛언덕" },
-  { id: "riverside-market-2d", label: "🏮 강변시장" },
-  { id: "pine-forest-2d", label: "🌲 솔숲" },
-  { id: "coastal-walk-2d", label: "🐚 해변" },
+  { id: "haedeun-town-2d", label: "🏘️ 골목 광장" },
+  { id: "moonlight-hill-2d", label: "🏠 주거지 골목" },
+  { id: "riverside-market-2d", label: "🏮 전통시장" },
+  { id: "coastal-walk-2d", label: "🌊 하천 산책로" },
+  { id: "pine-forest-2d", label: "🏫 초등학교 앞" },
 ];
 
 const QUICK_ROOMS: Array<{ id: RoomId; label: string }> = [

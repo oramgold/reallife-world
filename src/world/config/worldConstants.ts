@@ -9,9 +9,12 @@ export const ATLAS_PX_PER_LOGICAL_PX = 3;
 export const ATLAS_DISPLAY_SCALE = 1 / ATLAS_PX_PER_LOGICAL_PX;
 
 export const WORLD_ATLAS_KEY = "world2d";
+export const DONGNE_ATLAS_KEY = "dongne2d";
 export const TILESET_KEY = "tiles2d";
 export const ATLAS_IMAGE_URL = "/assets/world-atlas-2d-v1.png";
 export const ATLAS_JSON_URL = "/assets/world-atlas-2d-v1.json";
+export const DONGNE_ATLAS_IMAGE_URL = "/assets/dongne/dongne-atlas.png";
+export const DONGNE_ATLAS_JSON_URL = "/assets/dongne/dongne-atlas.json";
 
 /** Depth layers per GEMINI-2D-GUIDE.md */
 export const LAYER_TILEMAP = 0;
