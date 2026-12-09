@@ -1,0 +1,1403 @@
+{
+  "generatedAt": "2026-12-09T00:21:29.110Z",
+  "catalogVersion": "1.1.0",
+  "artBibleRef": "docs/ART-BIBLE.md",
+  "paletteHex": [
+    "#FBF6EE",
+    "#F6EBD9",
+    "#D8CDBB",
+    "#F4B998",
+    "#E8846B",
+    "#B65A47",
+    "#E3B85C",
+    "#9CB98A",
+    "#6E9A6A",
+    "#46704F",
+    "#8FAFC6",
+    "#9CCBD6",
+    "#B98557",
+    "#7A5238",
+    "#3E4A5C",
+    "#5B3A29"
+  ],
+  "summary": {
+    "totalAssets": 49,
+    "pass": 37,
+    "warn": 12,
+    "fail": 0,
+    "atlasDimensions": "2044x2712",
+    "seamlessTilesCount": 6,
+    "seamlessPass": 6,
+    "seamlessWarn": 0,
+    "seamlessFail": 0
+  },
+  "tileSeamScores": {
+    "tile_alley_stone": {
+      "seamScore": 97,
+      "status": "PASS",
+      "horizontalEdgeDiff": 3.49,
+      "verticalEdgeDiff": 3.39,
+      "avgEdgeDiff": 3.44
+    },
+    "tile_asphalt_road": {
+      "seamScore": 99,
+      "status": "PASS",
+      "horizontalEdgeDiff": 0.89,
+      "verticalEdgeDiff": 0.86,
+      "avgEdgeDiff": 0.88
+    },
+    "tile_sidewalk_block": {
+      "seamScore": 86,
+      "status": "PASS",
+      "horizontalEdgeDiff": 12.84,
+      "verticalEdgeDiff": 18.09,
+      "avgEdgeDiff": 15.46
+    },
+    "tile_grass_park": {
+      "seamScore": 98,
+      "status": "PASS",
+      "horizontalEdgeDiff": 2.62,
+      "verticalEdgeDiff": 2.88,
+      "avgEdgeDiff": 2.75
+    },
+    "tile_dirt_playground": {
+      "seamScore": 77,
+      "status": "PASS",
+      "horizontalEdgeDiff": 25.55,
+      "verticalEdgeDiff": 26.25,
+      "avgEdgeDiff": 25.9
+    },
+    "tile_water_stream": {
+      "seamScore": 97,
+      "status": "PASS",
+      "horizontalEdgeDiff": 2.61,
+      "verticalEdgeDiff": 4.36,
+      "avgEdgeDiff": 3.49
+    }
+  },
+  "assets": [
+    {
+      "key": "bld_convenience",
+      "category": "building",
+      "width": 432,
+      "height": 400,
+      "expectedWidth": 432,
+      "opaquePixels": 157742,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 44.01,
+          "p95Distance": 76.38,
+          "withinPalettePct": 84.05
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x400",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_bunsik",
+      "category": "building",
+      "width": 432,
+      "height": 409,
+      "expectedWidth": 432,
+      "opaquePixels": 157130,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 47.24,
+          "p95Distance": 85.51,
+          "withinPalettePct": 79.75
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x409",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_laundry",
+      "category": "building",
+      "width": 432,
+      "height": 391,
+      "expectedWidth": 432,
+      "opaquePixels": 158156,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 54.11,
+          "p95Distance": 84.05,
+          "withinPalettePct": 61.44
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x391",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_hair_salon",
+      "category": "building",
+      "width": 432,
+      "height": 400,
+      "expectedWidth": 432,
+      "opaquePixels": 161378,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 47.14,
+          "p95Distance": 73.39,
+          "withinPalettePct": 84.43
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x400",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_bakery",
+      "category": "building",
+      "width": 432,
+      "height": 396,
+      "expectedWidth": 432,
+      "opaquePixels": 161689,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 39.71,
+          "p95Distance": 72.54,
+          "withinPalettePct": 90.13
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x396",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_pharmacy",
+      "category": "building",
+      "width": 432,
+      "height": 400,
+      "expectedWidth": 432,
+      "opaquePixels": 161670,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 42.92,
+          "p95Distance": 75.16,
+          "withinPalettePct": 85.19
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x400",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_villa_brick",
+      "category": "building",
+      "width": 576,
+      "height": 606,
+      "expectedWidth": 576,
+      "opaquePixels": 283824,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 46.01,
+          "p95Distance": 75.4,
+          "withinPalettePct": 81.28
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "576x606",
+          "expectedRule": "width=576, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_house_old",
+      "category": "building",
+      "width": 576,
+      "height": 408,
+      "expectedWidth": 576,
+      "opaquePixels": 193768,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 52.88,
+          "p95Distance": 82.02,
+          "withinPalettePct": 63.97
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "576x408",
+          "expectedRule": "width=576, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_rooftop",
+      "category": "building",
+      "width": 576,
+      "height": 413,
+      "expectedWidth": 576,
+      "opaquePixels": 193938,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 46.6,
+          "p95Distance": 79.49,
+          "withinPalettePct": 84.1
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "576x413",
+          "expectedRule": "width=576, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_bus_stop",
+      "category": "prop",
+      "width": 432,
+      "height": 285,
+      "expectedWidth": 432,
+      "opaquePixels": 101090,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 53.67,
+          "p95Distance": 79.79,
+          "withinPalettePct": 72.21
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x285",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_playground",
+      "category": "prop",
+      "width": 576,
+      "height": 344,
+      "expectedWidth": 576,
+      "opaquePixels": 125673,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 48.27,
+          "p95Distance": 76.26,
+          "withinPalettePct": 82.06
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "576x344",
+          "expectedRule": "width=576, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_exercise_set",
+      "category": "prop",
+      "width": 432,
+      "height": 283,
+      "expectedWidth": 432,
+      "opaquePixels": 63027,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 55.44,
+          "p95Distance": 79.5,
+          "withinPalettePct": 67.69
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x283",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_cafe",
+      "category": "building",
+      "width": 432,
+      "height": 400,
+      "expectedWidth": 432,
+      "opaquePixels": 148363,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 38.6,
+          "p95Distance": 68.43,
+          "withinPalettePct": 92.51
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x400",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_mart",
+      "category": "building",
+      "width": 432,
+      "height": 402,
+      "expectedWidth": 432,
+      "opaquePixels": 158931,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 44.91,
+          "p95Distance": 85.75,
+          "withinPalettePct": 81.84
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x402",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_stationery",
+      "category": "building",
+      "width": 432,
+      "height": 402,
+      "expectedWidth": 432,
+      "opaquePixels": 161819,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 44.63,
+          "p95Distance": 75.09,
+          "withinPalettePct": 85.62
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x402",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_diner",
+      "category": "building",
+      "width": 432,
+      "height": 406,
+      "expectedWidth": 432,
+      "opaquePixels": 156428,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 42.03,
+          "p95Distance": 75.22,
+          "withinPalettePct": 86.53
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x406",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "bld_community",
+      "category": "building",
+      "width": 432,
+      "height": 393,
+      "expectedWidth": 432,
+      "opaquePixels": 156546,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 39.97,
+          "p95Distance": 72.62,
+          "withinPalettePct": 88.57
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x393",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_street_stall",
+      "category": "prop",
+      "width": 288,
+      "height": 273,
+      "expectedWidth": 288,
+      "opaquePixels": 39735,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 49,
+          "p95Distance": 96.62,
+          "withinPalettePct": 79.71
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x273",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_utility_pole",
+      "category": "prop",
+      "width": 144,
+      "height": 203,
+      "expectedWidth": 144,
+      "opaquePixels": 4901,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 56.55,
+          "p95Distance": 82.85,
+          "withinPalettePct": 61.05
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x203",
+          "expectedRule": "width=144, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_streetlamp",
+      "category": "prop",
+      "width": 144,
+      "height": 428,
+      "expectedWidth": 144,
+      "opaquePixels": 18876,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 54.89,
+          "p95Distance": 94.36,
+          "withinPalettePct": 55.47
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x428",
+          "expectedRule": "width=144, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_bench",
+      "category": "prop",
+      "width": 288,
+      "height": 136,
+      "expectedWidth": 288,
+      "opaquePixels": 26721,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 48.89,
+          "p95Distance": 65.33,
+          "withinPalettePct": 94.28
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x136",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_potted_plants",
+      "category": "prop",
+      "width": 144,
+      "height": 133,
+      "expectedWidth": 144,
+      "opaquePixels": 10342,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 47.79,
+          "p95Distance": 82.03,
+          "withinPalettePct": 81.18
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x133",
+          "expectedRule": "width=144, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_basins_barrel",
+      "category": "prop",
+      "width": 144,
+      "height": 121,
+      "expectedWidth": 144,
+      "opaquePixels": 9927,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 54.61,
+          "p95Distance": 103.02,
+          "withinPalettePct": 71.03
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x121",
+          "expectedRule": "width=144, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_bicycle",
+      "category": "prop",
+      "width": 288,
+      "height": 201,
+      "expectedWidth": 288,
+      "opaquePixels": 17426,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 50.78,
+          "p95Distance": 83.01,
+          "withinPalettePct": 81.23
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x201",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_postbox_bins",
+      "category": "prop",
+      "width": 288,
+      "height": 161,
+      "expectedWidth": 288,
+      "opaquePixels": 29627,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 47.96,
+          "p95Distance": 95.01,
+          "withinPalettePct": 73.9
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x161",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_vending_machine",
+      "category": "prop",
+      "width": 144,
+      "height": 238,
+      "expectedWidth": 144,
+      "opaquePixels": 30251,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 47.23,
+          "p95Distance": 80.34,
+          "withinPalettePct": 66.87
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x238",
+          "expectedRule": "width=144, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "tree_broadleaf",
+      "category": "tree",
+      "width": 288,
+      "height": 317,
+      "expectedWidth": 288,
+      "opaquePixels": 48142,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 50.52,
+          "p95Distance": 84.02,
+          "withinPalettePct": 79.6
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x317",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "tree_willow",
+      "category": "tree",
+      "width": 288,
+      "height": 317,
+      "expectedWidth": 288,
+      "opaquePixels": 51806,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 48.7,
+          "p95Distance": 72.85,
+          "withinPalettePct": 84.72
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x317",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "tree_cherry",
+      "category": "tree",
+      "width": 288,
+      "height": 291,
+      "expectedWidth": 288,
+      "opaquePixels": 44031,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 42.42,
+          "p95Distance": 65.5,
+          "withinPalettePct": 94.62
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x291",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "tree_shrub",
+      "category": "tree",
+      "width": 288,
+      "height": 167,
+      "expectedWidth": 288,
+      "opaquePixels": 32014,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 49.87,
+          "p95Distance": 77.75,
+          "withinPalettePct": 79.92
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x167",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_bridge_wood",
+      "category": "prop",
+      "width": 432,
+      "height": 233,
+      "expectedWidth": 432,
+      "opaquePixels": 58095,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 41.79,
+          "p95Distance": 66.33,
+          "withinPalettePct": 93.53
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "432x233",
+          "expectedRule": "width=432, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_stepping_stones",
+      "category": "prop",
+      "width": 288,
+      "height": 90,
+      "expectedWidth": 288,
+      "opaquePixels": 15903,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 42.56,
+          "p95Distance": 76.29,
+          "withinPalettePct": 81.49
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x90",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_fishing_deck",
+      "category": "prop",
+      "width": 288,
+      "height": 167,
+      "expectedWidth": 288,
+      "opaquePixels": 29572,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 49.73,
+          "p95Distance": 75.24,
+          "withinPalettePct": 79.87
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x167",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "prop_fence_wall",
+      "category": "prop",
+      "width": 288,
+      "height": 161,
+      "expectedWidth": 288,
+      "opaquePixels": 41996,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 46.71,
+          "p95Distance": 75.45,
+          "withinPalettePct": 75.96
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "288x161",
+          "expectedRule": "width=288, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "tile_alley_stone",
+      "category": "tile",
+      "width": 144,
+      "height": 144,
+      "expectedWidth": 144,
+      "opaquePixels": 20736,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 33.08,
+          "p95Distance": 67.11,
+          "withinPalettePct": 93.01
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x144",
+          "expectedRule": "144x144"
+        }
+      }
+    },
+    {
+      "key": "tile_asphalt_manhole",
+      "category": "tile",
+      "width": 144,
+      "height": 144,
+      "expectedWidth": 144,
+      "opaquePixels": 20736,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 60.07,
+          "p95Distance": 74.05,
+          "withinPalettePct": 87.95
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x144",
+          "expectedRule": "144x144"
+        }
+      }
+    },
+    {
+      "key": "tile_crosswalk",
+      "category": "tile",
+      "width": 144,
+      "height": 144,
+      "expectedWidth": 144,
+      "opaquePixels": 20736,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 50.55,
+          "p95Distance": 67.39,
+          "withinPalettePct": 91.97
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x144",
+          "expectedRule": "144x144"
+        }
+      }
+    },
+    {
+      "key": "tile_sidewalk_block",
+      "category": "tile",
+      "width": 144,
+      "height": 144,
+      "expectedWidth": 144,
+      "opaquePixels": 20736,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 39.49,
+          "p95Distance": 78.56,
+          "withinPalettePct": 79.95
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x144",
+          "expectedRule": "144x144"
+        }
+      }
+    },
+    {
+      "key": "tile_grass_park",
+      "category": "tile",
+      "width": 144,
+      "height": 144,
+      "expectedWidth": 144,
+      "opaquePixels": 20736,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 15.94,
+          "p95Distance": 46.09,
+          "withinPalettePct": 100
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x144",
+          "expectedRule": "144x144"
+        }
+      }
+    },
+    {
+      "key": "tile_dirt_playground",
+      "category": "tile",
+      "width": 144,
+      "height": 144,
+      "expectedWidth": 144,
+      "opaquePixels": 20736,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 37.14,
+          "p95Distance": 46.05,
+          "withinPalettePct": 98.41
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x144",
+          "expectedRule": "144x144"
+        }
+      }
+    },
+    {
+      "key": "tile_water_stream",
+      "category": "tile",
+      "width": 144,
+      "height": 144,
+      "expectedWidth": 144,
+      "opaquePixels": 20736,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 25.74,
+          "p95Distance": 70.78,
+          "withinPalettePct": 93.2
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x144",
+          "expectedRule": "144x144"
+        }
+      }
+    },
+    {
+      "key": "tile_water_bank",
+      "category": "tile",
+      "width": 144,
+      "height": 144,
+      "expectedWidth": 144,
+      "opaquePixels": 20736,
+      "status": "WARN",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "WARN",
+          "meanDistance": 52.77,
+          "p95Distance": 85.31,
+          "withinPalettePct": 64.39
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x144",
+          "expectedRule": "144x144"
+        }
+      }
+    },
+    {
+      "key": "tile_asphalt_road",
+      "category": "tile",
+      "width": 144,
+      "height": 144,
+      "expectedWidth": 144,
+      "opaquePixels": 20736,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 3.85,
+          "p95Distance": 9,
+          "withinPalettePct": 100
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "144x144",
+          "expectedRule": "144x144"
+        }
+      }
+    },
+    {
+      "key": "chr_player_down",
+      "category": "character",
+      "width": 147,
+      "height": 216,
+      "expectedWidth": 144,
+      "opaquePixels": 21012,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 46.28,
+          "p95Distance": 90.6,
+          "withinPalettePct": 78.86
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "147x216",
+          "expectedRule": "height=216 (1.5t), aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "chr_player_up",
+      "category": "character",
+      "width": 148,
+      "height": 216,
+      "expectedWidth": 144,
+      "opaquePixels": 21286,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 40.24,
+          "p95Distance": 89.18,
+          "withinPalettePct": 85.21
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "148x216",
+          "expectedRule": "height=216 (1.5t), aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "chr_player_left",
+      "category": "character",
+      "width": 132,
+      "height": 216,
+      "expectedWidth": 144,
+      "opaquePixels": 16957,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 39.49,
+          "p95Distance": 89.72,
+          "withinPalettePct": 87.34
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "132x216",
+          "expectedRule": "height=216 (1.5t), aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "chr_player_right",
+      "category": "character",
+      "width": 132,
+      "height": 216,
+      "expectedWidth": 144,
+      "opaquePixels": 16965,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 41.66,
+          "p95Distance": 87.68,
+          "withinPalettePct": 86.74
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "132x216",
+          "expectedRule": "height=216 (1.5t), aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "pet_dog",
+      "category": "pet",
+      "width": 115,
+      "height": 109,
+      "expectedWidth": 115,
+      "opaquePixels": 8264,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 46.17,
+          "p95Distance": 62.43,
+          "withinPalettePct": 97.3
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "115x109",
+          "expectedRule": "width=115, aspect-preserved"
+        }
+      }
+    },
+    {
+      "key": "pet_cat",
+      "category": "pet",
+      "width": 115,
+      "height": 113,
+      "expectedWidth": 115,
+      "opaquePixels": 7731,
+      "status": "PASS",
+      "checks": {
+        "magentaResidual": {
+          "status": "PASS",
+          "pixels": 0,
+          "ratioPct": 0
+        },
+        "paletteDrift": {
+          "status": "PASS",
+          "meanDistance": 39.34,
+          "p95Distance": 60.56,
+          "withinPalettePct": 97.35
+        },
+        "sizeCheck": {
+          "status": "PASS",
+          "actual": "115x113",
+          "expectedRule": "width=115, aspect-preserved"
+        }
+      }
+    }
+  ]
+}

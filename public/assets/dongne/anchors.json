@@ -1,0 +1,891 @@
+{
+  "version": "1.1.0",
+  "gameTileSize": 48,
+  "exportScale": 3,
+  "exportTileSize": 144,
+  "renderScale": 0.333333,
+  "assets": {
+    "bld_convenience": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "편의점",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 400,
+      "defaultActionKey": "shop.snack",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "bld_bunsik": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "분식집",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 409,
+      "defaultActionKey": "cook.tteokbokki",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "bld_laundry": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "세탁소",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 391,
+      "defaultActionKey": "chore.laundry",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "bld_hair_salon": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "미용실",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 400,
+      "defaultActionKey": "style.appearance",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "bld_bakery": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "빵집",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 396,
+      "defaultActionKey": "bake.bread",
+      "actionSource": "EXISTING_BACKEND_ACTION"
+    },
+    "bld_pharmacy": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "약국",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 400,
+      "defaultActionKey": "shop.snack",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "bld_villa_brick": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 4,
+        "h": 3
+      },
+      "displayNameKo": "벽돌 빌라",
+      "category": "building",
+      "tileWidth": 4,
+      "tileHeight": 4,
+      "width": 576,
+      "height": 606,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "bld_house_old": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 4,
+        "h": 3
+      },
+      "displayNameKo": "오래된 주택",
+      "category": "building",
+      "tileWidth": 4,
+      "tileHeight": 4,
+      "width": 576,
+      "height": 408,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "bld_rooftop": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 4,
+        "h": 3
+      },
+      "displayNameKo": "옥탑방",
+      "category": "building",
+      "tileWidth": 4,
+      "tileHeight": 4,
+      "width": 576,
+      "height": 413,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_bus_stop": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 1
+      },
+      "displayNameKo": "마을버스 정류장",
+      "category": "prop",
+      "tileWidth": 3,
+      "tileHeight": 2,
+      "width": 432,
+      "height": 285,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_playground": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 4,
+        "h": 2
+      },
+      "displayNameKo": "놀이터",
+      "category": "prop",
+      "tileWidth": 4,
+      "tileHeight": 3,
+      "width": 576,
+      "height": 344,
+      "defaultActionKey": "park.stroll",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "prop_exercise_set": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "공원 운동기구",
+      "category": "prop",
+      "tileWidth": 3,
+      "tileHeight": 2,
+      "width": 432,
+      "height": 283,
+      "defaultActionKey": "park.stroll",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "bld_cafe": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "카페",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 400,
+      "defaultActionKey": "cafe.brew",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "bld_mart": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "마트",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 402,
+      "defaultActionKey": "shop.snack",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "bld_stationery": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "문방구",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 402,
+      "defaultActionKey": "shop.snack",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "bld_diner": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "식당",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 406,
+      "defaultActionKey": "cook.meal",
+      "actionSource": "EXISTING_BACKEND_ACTION"
+    },
+    "bld_community": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "도서관",
+      "category": "building",
+      "tileWidth": 3,
+      "tileHeight": 3,
+      "width": 432,
+      "height": 393,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_street_stall": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 2,
+        "h": 1
+      },
+      "displayNameKo": "분식 노점",
+      "category": "prop",
+      "tileWidth": 2,
+      "tileHeight": 2,
+      "width": 288,
+      "height": 273,
+      "defaultActionKey": "cook.tteokbokki",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "prop_utility_pole": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "전봇대",
+      "category": "prop",
+      "tileWidth": 1,
+      "tileHeight": 4,
+      "width": 144,
+      "height": 203,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_streetlamp": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "가로등",
+      "category": "prop",
+      "tileWidth": 1,
+      "tileHeight": 3,
+      "width": 144,
+      "height": 428,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_bench": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 2,
+        "h": 1
+      },
+      "displayNameKo": "평상",
+      "category": "prop",
+      "tileWidth": 2,
+      "tileHeight": 1,
+      "width": 288,
+      "height": 136,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_potted_plants": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "화분",
+      "category": "prop",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 133,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_basins_barrel": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "고무 대야와 물통",
+      "category": "prop",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 121,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_bicycle": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 2,
+        "h": 1
+      },
+      "displayNameKo": "자전거",
+      "category": "prop",
+      "tileWidth": 2,
+      "tileHeight": 1,
+      "width": 288,
+      "height": 201,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_postbox_bins": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 2,
+        "h": 1
+      },
+      "displayNameKo": "우체통과 분리수거함",
+      "category": "prop",
+      "tileWidth": 2,
+      "tileHeight": 1,
+      "width": 288,
+      "height": 161,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_vending_machine": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "자판기",
+      "category": "prop",
+      "tileWidth": 1,
+      "tileHeight": 2,
+      "width": 144,
+      "height": 238,
+      "defaultActionKey": "shop.snack",
+      "actionSource": "NEW_BACKEND_ACTION"
+    },
+    "tree_broadleaf": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "활엽수",
+      "category": "tree",
+      "tileWidth": 2,
+      "tileHeight": 3,
+      "width": 288,
+      "height": 317,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tree_willow": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "버드나무",
+      "category": "tree",
+      "tileWidth": 2,
+      "tileHeight": 3,
+      "width": 288,
+      "height": 317,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tree_cherry": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "벚나무",
+      "category": "tree",
+      "tileWidth": 2,
+      "tileHeight": 3,
+      "width": 288,
+      "height": 291,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tree_shrub": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 2,
+        "h": 1
+      },
+      "displayNameKo": "관목과 꽃화분",
+      "category": "tree",
+      "tileWidth": 2,
+      "tileHeight": 1,
+      "width": 288,
+      "height": 167,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_bridge_wood": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 3,
+        "h": 2
+      },
+      "displayNameKo": "나무 다리",
+      "category": "prop",
+      "tileWidth": 3,
+      "tileHeight": 2,
+      "width": 432,
+      "height": 233,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_stepping_stones": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 2,
+        "h": 1
+      },
+      "displayNameKo": "징검다리",
+      "category": "prop",
+      "tileWidth": 2,
+      "tileHeight": 1,
+      "width": 288,
+      "height": 90,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "prop_fishing_deck": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 2,
+        "h": 1
+      },
+      "displayNameKo": "하천 낚시터",
+      "category": "prop",
+      "tileWidth": 2,
+      "tileHeight": 2,
+      "width": 288,
+      "height": 167,
+      "defaultActionKey": "fish.cast",
+      "actionSource": "EXISTING_BACKEND_ACTION"
+    },
+    "prop_fence_wall": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 2,
+        "h": 1
+      },
+      "displayNameKo": "벽돌 담장",
+      "category": "prop",
+      "tileWidth": 2,
+      "tileHeight": 2,
+      "width": 288,
+      "height": 161,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tile_alley_stone": {
+      "originX": 0.5,
+      "originY": 0.5,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "골목 돌바닥",
+      "category": "tile",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 144,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tile_asphalt_manhole": {
+      "originX": 0.5,
+      "originY": 0.5,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "아스팔트 맨홀",
+      "category": "tile",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 144,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tile_crosswalk": {
+      "originX": 0.5,
+      "originY": 0.5,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "횡단보도",
+      "category": "tile",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 144,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tile_sidewalk_block": {
+      "originX": 0.5,
+      "originY": 0.5,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "보도블록",
+      "category": "tile",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 144,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tile_grass_park": {
+      "originX": 0.5,
+      "originY": 0.5,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "공원 잔디",
+      "category": "tile",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 144,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tile_dirt_playground": {
+      "originX": 0.5,
+      "originY": 0.5,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "놀이터 흙바닥",
+      "category": "tile",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 144,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tile_water_stream": {
+      "originX": 0.5,
+      "originY": 0.5,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "개천 물결",
+      "category": "tile",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 144,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tile_water_bank": {
+      "originX": 0.5,
+      "originY": 0.5,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "개천 돌둑",
+      "category": "tile",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 144,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "tile_asphalt_road": {
+      "originX": 0.5,
+      "originY": 0.5,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "아스팔트 도로",
+      "category": "tile",
+      "tileWidth": 1,
+      "tileHeight": 1,
+      "width": 144,
+      "height": 144,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "chr_player_down": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "주민 (정면)",
+      "category": "character",
+      "tileWidth": 1,
+      "tileHeight": 1.5,
+      "width": 147,
+      "height": 216,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "chr_player_up": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "주민 (뒷모습)",
+      "category": "character",
+      "tileWidth": 1,
+      "tileHeight": 1.5,
+      "width": 148,
+      "height": 216,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "chr_player_left": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "주민 (왼쪽)",
+      "category": "character",
+      "tileWidth": 1,
+      "tileHeight": 1.5,
+      "width": 132,
+      "height": 216,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "chr_player_right": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "주민 (오른쪽)",
+      "category": "character",
+      "tileWidth": 1,
+      "tileHeight": 1.5,
+      "width": 132,
+      "height": 216,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "pet_dog": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "동네 강아지",
+      "category": "pet",
+      "tileWidth": 0.8,
+      "tileHeight": 0.7,
+      "width": 115,
+      "height": 109,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    },
+    "pet_cat": {
+      "originX": 0.5,
+      "originY": 1,
+      "exportScale": 3,
+      "renderScale": 0.333333,
+      "footprintTiles": {
+        "w": 1,
+        "h": 1
+      },
+      "displayNameKo": "동네 고양이",
+      "category": "pet",
+      "tileWidth": 0.8,
+      "tileHeight": 0.7,
+      "width": 115,
+      "height": 113,
+      "defaultActionKey": null,
+      "actionSource": "NONE"
+    }
+  }
+}
