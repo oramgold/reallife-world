@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "artBibleRef": "docs/ART-BIBLE.md",
   "gameTileSize": 48,
   "exportScale": 3,
@@ -405,6 +405,7 @@
       "industries": ["street", "infrastructure"],
       "tileWidth": 1,
       "tileHeight": 4,
+      "scaleBy": "height",
       "footprintTiles": { "w": 1, "h": 1 },
       "anchor": [0.5, 1.0],
       "defaultActionKey": null,
@@ -713,8 +714,9 @@
     },
     {
       "key": "tile_dirt_playground",
-      "sheet": "sheet_06_tiles_ground.png",
-      "cell": { "col": 1, "row": 1 },
+      "sheet": null,
+      "cell": null,
+      "procedural": "dirt_playground",
       "category": "tile",
       "displayNameKo": "놀이터 흙바닥",
       "industries": ["ground", "playground"],
@@ -724,7 +726,7 @@
       "anchor": [0.5, 0.5],
       "defaultActionKey": null,
       "actionSource": "NONE",
-      "prompt": "Seamless top-down square tile of layered warm peach-sand playground dirt with tiny scattered pebbles."
+      "prompt": "Procedurally generated 144x144 seamless warm playground sand tile with subtle grain noise and zero edge brightness difference."
     },
     {
       "key": "tile_water_stream",

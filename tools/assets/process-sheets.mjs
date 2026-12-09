@@ -1,11 +1,18 @@
 #!/usr/bin/env node
 /**
  * Reallife World — Dongne Asset Pipeline
- * - Supports procedural ground tiles (e.g. tile_asphalt_road: 144x144 #D8CDBB + seamless paper fiber noise, 0 edge diff)
- * - Supports full-bleed 1x1 seamless tiles (with illumination leveling & organic edge wrap)
- * - Slices magenta-keyed sprite sheets with adaptive gutter detection, 3-pass despill & 1px speck cleanup
- * - Preserves consistent height for 4-direction characters (1x1.5 tiles) and width for buildings/props/trees/pets
- * - Outputs Phaser 3 JSON Hash atlas, anchors.json, preview-sheet.png, tile-seam-preview.png, and qa-report.json
+ * CLI flags:
+ *   --sync-palette   Syncs 16-color paletteHex in asset-catalog.json from docs/ART-BIBLE.md Section 4
+ *
+ * Features:
+ * - Auto-normalizes any .png-named JPEG files in tools/assets/raw/ into genuine PNGs
+ * - Procedural ground tiles:
+ *     - tile_asphalt_road: 144x144 #D8CDBB + periodic paper-fiber noise, 0 edge brightness diff
+ *     - tile_dirt_playground: 144x144 warm sand (#EAD2B0) + periodic sand-grain noise, 0 edge brightness diff
+ * - Full-bleed 1x1 seamless tiles with edge illumination leveling & cosine wrap
+ * - Adaptive magenta-gutter splitting, 3-pass despill & 1px speck cleanup
+ * - Height-based scaling for characters (1x1.5t = 216px) and tall props with scaleBy: "height" (e.g. prop_utility_pole 1x4t = 576px)
+ * - 3x3 inner straight-line boundary detection in QA seam scoring
  */
 
 import fs from 'node:fs/promises';
@@ -18,6 +25,7 @@ const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
 const CATALOG_PATH = path.join(__dirname, 'asset-catalog.json');
+const ART_BIBLE_PATH = path.join(REPO_ROOT, 'docs/ART-BIBLE.md');
 const RAW_DIR = path.join(__dirname, 'raw');
 const OUT_DIR = path.join(__dirname, 'out');
 const PUBLIC_DONGNE_DIR = path.join(REPO_ROOT, 'public/assets/dongne');
@@ -62,6 +70,73 @@ function isStrongMagenta(r, g, b) {
   return magentaExcess >= 68 && rbDiff <= 80 && r >= 130 && b >= 130;
 }
 
+/**
+ * Sync paletteHex in asset-catalog.json from docs/ART-BIBLE.md Section 4 table.
+ */
+async function syncPaletteFromArtBible(catalog) {
+  const md = await fs.readFile(ART_BIBLE_PATH, 'utf8');
+  const sectionMatch = md.match(/## 4\. 팔레트[\s\S]*?(?=\n## 5\.|\n---\n|$)/);
+  if (!sectionMatch) {
+    throw new Error('Could not locate Section 4 (## 4. 팔레트) in docs/ART-BIBLE.md');
+  }
+  const hexes = [...sectionMatch[0].matchAll(/`(#[0-9A-Fa-f]{6})`/g)].map((m) =>
+    m[1].toUpperCase()
+  );
+  const uniqueHexes = [...new Set(hexes)];
+  if (uniqueHexes.length !== 16) {
+    throw new Error(
+      `Expected 16 palette HEX codes in docs/ART-BIBLE.md Section 4, found ${uniqueHexes.length}`
+    );
+  }
+  const changed =
+    JSON.stringify(catalog.paletteHex) !== JSON.stringify(uniqueHexes);
+  catalog.paletteHex = uniqueHexes;
+  if (changed) {
+    await fs.writeFile(
+      CATALOG_PATH,
+      `${JSON.stringify(catalog, null, 2)}\n`,
+      'utf8'
+    );
+    console.log(
+      `[process-sheets] --sync-palette: updated asset-catalog.json with ${uniqueHexes.length} HEX colors from docs/ART-BIBLE.md`
+    );
+  } else {
+    console.log(
+      `[process-sheets] --sync-palette: paletteHex already matches docs/ART-BIBLE.md (${uniqueHexes.length} colors)`
+    );
+  }
+}
+
+/**
+ * Convert any file in tools/assets/raw/ with a .png extension that is actually JPEG/WebP into a true PNG.
+ */
+async function normalizeRawPngFiles() {
+  const entries = await fs.readdir(RAW_DIR);
+  const converted = [];
+
+  for (const name of entries) {
+    if (!name.toLowerCase().endsWith('.png')) continue;
+    const fullPath = path.join(RAW_DIR, name);
+    const meta = await sharp(fullPath).metadata();
+    if (meta.format !== 'png') {
+      const pngBuf = await sharp(fullPath)
+        .png({ compressionLevel: 9 })
+        .toBuffer();
+      const tmpPath = `${fullPath}.tmp.png`;
+      await fs.writeFile(tmpPath, pngBuf);
+      await fs.rename(tmpPath, fullPath);
+      converted.push(`${name} (${meta.format} -> png)`);
+    }
+  }
+
+  if (converted.length > 0) {
+    console.log(
+      `[process-sheets] Normalized ${converted.length} misnamed raw PNG file(s): ${converted.join(', ')}`
+    );
+  }
+  return converted;
+}
+
 async function resolveSheetPath(fileName) {
   const direct = path.join(RAW_DIR, fileName);
   try {
@@ -84,12 +159,15 @@ async function resolveSheetPath(fileName) {
 }
 
 /**
- * Deterministic toroidal hash for seamless paper-fiber noise.
+ * Deterministic toroidal hash for seamless paper-fiber and sand-grain noise.
  */
 function periodicHash(ix, iy, period, seed) {
   const x = ((ix % period) + period) % period;
   const y = ((iy % period) + period) % period;
-  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
+  let n =
+    Math.imul(x, 374761393) +
+    Math.imul(y, 668265263) +
+    Math.imul(seed, 1442695041);
   n = (n ^ (n >>> 13)) >>> 0;
   n = Math.imul(n, 1274126177) >>> 0;
   return ((n ^ (n >>> 16)) >>> 0) / 4294967295; // [0, 1]
@@ -124,35 +202,32 @@ function periodicValueNoise(x, y, size, freq, seed) {
 function generateProceduralAsphaltRoad(tileSize) {
   const [baseR, baseG, baseB] = hexToRgb('#D8CDBB');
   const buf = Buffer.alloc(tileSize * tileSize * 4);
-
-  // Subtle multi-frequency toroidal paper-fiber noise
   const lumOffsets = new Float64Array(tileSize * tileSize);
+
   for (let y = 0; y < tileSize; y++) {
     for (let x = 0; x < tileSize; x++) {
       const coarse = periodicValueNoise(x, y, tileSize, 6, 11) - 0.5;
       const mid = periodicValueNoise(x, y, tileSize, 18, 29) - 0.5;
       const fine = periodicValueNoise(x, y, tileSize, 48, 73) - 0.5;
-      // Subtle horizontal & vertical paper fiber streaks (exact periodic!)
       const fiberH = periodicValueNoise(x, y * 3, tileSize, 12, 101) - 0.5;
       const fiberV = periodicValueNoise(x * 3, y, tileSize, 12, 137) - 0.5;
 
-      const delta = coarse * 5.0 + mid * 4.0 + fine * 3.0 + (fiberH + fiberV) * 1.8;
-      lumOffsets[y * tileSize + x] = delta;
+      lumOffsets[y * tileSize + x] =
+        coarse * 5.0 + mid * 4.0 + fine * 3.0 + (fiberH + fiberV) * 1.8;
     }
   }
 
-  // Enforce exact zero brightness delta on opposite borders
   for (let y = 0; y < tileSize; y++) {
-    const leftVal = lumOffsets[y * tileSize + 0];
-    const rightVal = lumOffsets[y * tileSize + (tileSize - 1)];
-    const avg = (leftVal + rightVal) * 0.5;
+    const avg =
+      (lumOffsets[y * tileSize + 0] + lumOffsets[y * tileSize + (tileSize - 1)]) *
+      0.5;
     lumOffsets[y * tileSize + 0] = avg;
     lumOffsets[y * tileSize + (tileSize - 1)] = avg;
   }
   for (let x = 0; x < tileSize; x++) {
-    const topVal = lumOffsets[0 * tileSize + x];
-    const botVal = lumOffsets[(tileSize - 1) * tileSize + x];
-    const avg = (topVal + botVal) * 0.5;
+    const avg =
+      (lumOffsets[0 * tileSize + x] + lumOffsets[(tileSize - 1) * tileSize + x]) *
+      0.5;
     lumOffsets[0 * tileSize + x] = avg;
     lumOffsets[(tileSize - 1) * tileSize + x] = avg;
   }
@@ -170,11 +245,63 @@ function generateProceduralAsphaltRoad(tileSize) {
 }
 
 /**
+ * Procedurally generate 144x144 seamless playground sand/dirt tile:
+ * - Warm sand base (#EAD2B0 — muted midpoint between ART-BIBLE #F6EBD9 cream and #F4B998 peach)
+ * - Subtle periodic sand-grain noise and tiny soft sand specks
+ * - Exact zero brightness difference across opposite edges
+ */
+function generateProceduralDirtPlayground(tileSize) {
+  const [baseR, baseG, baseB] = hexToRgb('#EAD2B0');
+  const buf = Buffer.alloc(tileSize * tileSize * 4);
+  const lumOffsets = new Float64Array(tileSize * tileSize);
+
+  for (let y = 0; y < tileSize; y++) {
+    for (let x = 0; x < tileSize; x++) {
+      const gentleWave = periodicValueNoise(x, y, tileSize, 4, 211) - 0.5;
+      const midSand = periodicValueNoise(x, y, tileSize, 16, 239) - 0.5;
+      const fineGrain = periodicValueNoise(x, y, tileSize, 72, 277) - 0.5;
+      // Subtle high-frequency sand speckle (strictly toroidal)
+      const speckRaw = periodicHash(x, y, tileSize, 313);
+      const speck = speckRaw > 0.975 ? -7.5 : speckRaw < 0.025 ? 5.5 : 0;
+
+      lumOffsets[y * tileSize + x] =
+        gentleWave * 4.5 + midSand * 4.5 + fineGrain * 5.0 + speck;
+    }
+  }
+
+  // Enforce exact zero brightness delta on opposite borders
+  for (let y = 0; y < tileSize; y++) {
+    const avg =
+      (lumOffsets[y * tileSize + 0] + lumOffsets[y * tileSize + (tileSize - 1)]) *
+      0.5;
+    lumOffsets[y * tileSize + 0] = avg;
+    lumOffsets[y * tileSize + (tileSize - 1)] = avg;
+  }
+  for (let x = 0; x < tileSize; x++) {
+    const avg =
+      (lumOffsets[0 * tileSize + x] + lumOffsets[(tileSize - 1) * tileSize + x]) *
+      0.5;
+    lumOffsets[0 * tileSize + x] = avg;
+    lumOffsets[(tileSize - 1) * tileSize + x] = avg;
+  }
+
+  for (let i = 0; i < tileSize * tileSize; i++) {
+    const d = lumOffsets[i];
+    const idx = i * 4;
+    buf[idx] = clampByte(baseR + d);
+    buf[idx + 1] = clampByte(baseG + d * 0.92);
+    buf[idx + 2] = clampByte(baseB + d * 0.8);
+    buf[idx + 3] = 255;
+  }
+
+  return buf;
+}
+
+/**
  * Clean tiny bottom-right generator watermark if present on full-bleed 1:1 tiles,
  * level linear edge illumination gradients, and apply subtle cosine border wrap.
  */
 function polishSeamlessTile(data, size, mode = 'organic') {
-  // 1. Heal tiny bottom-right corner (last 6x6px at 144x144) by copying clean neighbor patch
   const patch = 7;
   for (let dy = 0; dy < patch; dy++) {
     for (let dx = 0; dx < patch; dx++) {
@@ -190,10 +317,12 @@ function polishSeamlessTile(data, size, mode = 'organic') {
     }
   }
 
-  // 2. Remove linear left->right and top->bottom illumination ramp so opposite edges share brightness
   const strip = 4;
   const meanStrip = (x0, y0, w, h) => {
-    let r = 0, g = 0, b = 0, c = 0;
+    let r = 0,
+      g = 0,
+      b = 0,
+      c = 0;
     for (let y = y0; y < y0 + h; y++) {
       for (let x = x0; x < x0 + w; x++) {
         const idx = (y * size + x) * 4;
@@ -229,14 +358,12 @@ function polishSeamlessTile(data, size, mode = 'organic') {
     }
   }
 
-  // 3. Subtle symmetric cosine border crossfade on the outermost band so 3x3 edges meet seamlessly
   const band = mode === 'geometric' ? 3 : 6;
   const copy = Buffer.from(data);
 
-  // Horizontal border blend
   for (let y = 0; y < size; y++) {
     for (let k = 0; k < band; k++) {
-      const w = 0.5 * (1 + Math.cos((Math.PI * (k + 0.5)) / band)) * 0.5; // 0.5 at edge -> 0 at band
+      const w = 0.5 * (1 + Math.cos((Math.PI * (k + 0.5)) / band)) * 0.5;
       const lIdx = (y * size + k) * 4;
       const rIdx = (y * size + (size - 1 - k)) * 4;
       for (let c = 0; c < 3; c++) {
@@ -248,7 +375,6 @@ function polishSeamlessTile(data, size, mode = 'organic') {
     }
   }
 
-  // Vertical border blend
   const copy2 = Buffer.from(data);
   for (let x = 0; x < size; x++) {
     for (let k = 0; k < band; k++) {
@@ -265,9 +391,6 @@ function polishSeamlessTile(data, size, mode = 'organic') {
   }
 }
 
-/**
- * Find exact magenta-gutter divider coordinates within +-8% of nominal grid lines.
- */
 async function computeAdaptiveGridDividers(filePath, width, height, cols, rows) {
   const colDivs = [0];
   const rowDivs = [0];
@@ -295,7 +418,10 @@ async function computeAdaptiveGridDividers(filePath, width, height, cols, rows) 
       let fgCount = 0;
       for (let y = 0; y < height; y += 2) {
         const idx = (y * width + x) * 4;
-        if (data[idx + 3] > 0 && !isStrongMagenta(data[idx], data[idx + 1], data[idx + 2])) {
+        if (
+          data[idx + 3] > 0 &&
+          !isStrongMagenta(data[idx], data[idx + 1], data[idx + 2])
+        ) {
           fgCount++;
         }
       }
@@ -322,7 +448,10 @@ async function computeAdaptiveGridDividers(filePath, width, height, cols, rows) 
       let fgCount = 0;
       for (let x = 0; x < width; x += 2) {
         const idx = (y * width + x) * 4;
-        if (data[idx + 3] > 0 && !isStrongMagenta(data[idx], data[idx + 1], data[idx + 2])) {
+        if (
+          data[idx + 3] > 0 &&
+          !isStrongMagenta(data[idx], data[idx + 1], data[idx + 2])
+        ) {
           fgCount++;
         }
       }
@@ -339,9 +468,6 @@ async function computeAdaptiveGridDividers(filePath, width, height, cols, rows) 
   return { colDivs, rowDivs };
 }
 
-/**
- * Remove #FF00FF magenta background, despill edge halos, and clean 1px isolated specks.
- */
 function keyMagentaAndClean(data, width, height) {
   const total = width * height;
   const bgMask = new Uint8Array(total);
@@ -603,15 +729,17 @@ function analyzeSpriteQa(asset, rawBuffer, width, height, paletteRgb, exportTile
   const magentaRatio = visibleCount > 0 ? magentaResidualPixels / visibleCount : 0;
   const expectedWidth = Math.round(asset.tileWidth * exportTileSize);
   const expectedHeight = Math.round(asset.tileHeight * exportTileSize);
+  const isHeightScaled =
+    asset.category === 'character' || asset.scaleBy === 'height';
 
   let sizeOk = false;
   let expectedRule = '';
   if (asset.category === 'tile') {
     sizeOk = width === exportTileSize && height === exportTileSize;
     expectedRule = `${exportTileSize}x${exportTileSize}`;
-  } else if (asset.category === 'character') {
-    sizeOk = height === expectedHeight && width >= 48 && width <= exportTileSize * 2;
-    expectedRule = `height=${expectedHeight} (1.5t), aspect-preserved`;
+  } else if (isHeightScaled) {
+    sizeOk = height === expectedHeight && width >= 48 && width <= exportTileSize * 4;
+    expectedRule = `height=${expectedHeight} (${asset.tileHeight}t), aspect-preserved`;
   } else {
     sizeOk = width === expectedWidth && height >= 36 && height <= exportTileSize * 6;
     expectedRule = `width=${expectedWidth}, aspect-preserved`;
@@ -650,6 +778,7 @@ function analyzeSpriteQa(asset, rawBuffer, width, height, paletteRgb, exportTile
     width,
     height,
     expectedWidth,
+    expectedHeight,
     opaquePixels: opaqueCount,
     status: overallStatus,
     checks: {
@@ -675,6 +804,11 @@ function analyzeSpriteQa(asset, rawBuffer, width, height, paletteRgb, exportTile
   };
 }
 
+/**
+ * Evaluate edge-to-opposite-edge continuity AND 3x3 inner straight-line boundary detection.
+ * Measures gradient across inner tile seams (x = W-1|W, 2W-1|2W and y = H-1|H, 2H-1|2H)
+ * relative to interior adjacent-pixel baseline gradient so straight grid lines are detected.
+ */
 function analyzeTileSeam(rawBuffer, width, height) {
   const strip = 2;
   let lrSum = 0;
@@ -716,10 +850,103 @@ function analyzeTileSeam(rawBuffer, width, height) {
   const horizontalEdgeDiff = lrSum / Math.max(1, lrCount);
   const verticalEdgeDiff = tbSum / Math.max(1, tbCount);
   const avgEdgeDiff = (horizontalEdgeDiff + verticalEdgeDiff) * 0.5;
-  const seamScore = Math.max(0, Math.min(100, Math.round(100 - avgEdgeDiff * 0.9)));
+
+  // Build 3x3 tiled grid and detect inner straight-line seam contrast vs interior gradient
+  const w3 = width * 3;
+  const h3 = height * 3;
+  const pxAt = (x, y) => {
+    const tx = x % width;
+    const ty = y % height;
+    return (ty * width + tx) * 4;
+  };
+
+  // Inner vertical seam lines at x = width - 1 -> width, x = 2*width - 1 -> 2*width
+  let innerVSum = 0;
+  let innerVCount = 0;
+  for (const seamX of [width - 1, width * 2 - 1]) {
+    for (let y = 0; y < h3; y++) {
+      const a = pxAt(seamX, y);
+      const b = pxAt(seamX + 1, y);
+      innerVSum += colorDistance(
+        rawBuffer[a],
+        rawBuffer[a + 1],
+        rawBuffer[a + 2],
+        rawBuffer[b],
+        rawBuffer[b + 1],
+        rawBuffer[b + 2]
+      );
+      innerVCount++;
+    }
+  }
+
+  // Inner horizontal seam lines at y = height - 1 -> height, y = 2*height - 1 -> 2*height
+  let innerHSum = 0;
+  let innerHCount = 0;
+  for (const seamY of [height - 1, height * 2 - 1]) {
+    for (let x = 0; x < w3; x++) {
+      const a = pxAt(x, seamY);
+      const b = pxAt(x, seamY + 1);
+      innerHSum += colorDistance(
+        rawBuffer[a],
+        rawBuffer[a + 1],
+        rawBuffer[a + 2],
+        rawBuffer[b],
+        rawBuffer[b + 1],
+        rawBuffer[b + 2]
+      );
+      innerHCount++;
+    }
+  }
+
+  // Interior baseline adjacent-pixel gradient (excluding outer/seam boundaries)
+  let interiorSum = 0;
+  let interiorCount = 0;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const c = (y * width + x) * 4;
+      const r = (y * width + (x + 1)) * 4;
+      const d = ((y + 1) * width + x) * 4;
+      interiorSum += colorDistance(
+        rawBuffer[c],
+        rawBuffer[c + 1],
+        rawBuffer[c + 2],
+        rawBuffer[r],
+        rawBuffer[r + 1],
+        rawBuffer[r + 2]
+      );
+      interiorSum += colorDistance(
+        rawBuffer[c],
+        rawBuffer[c + 1],
+        rawBuffer[c + 2],
+        rawBuffer[d],
+        rawBuffer[d + 1],
+        rawBuffer[d + 2]
+      );
+      interiorCount += 2;
+    }
+  }
+
+  const innerVerticalLineGradient = innerVSum / Math.max(1, innerVCount);
+  const innerHorizontalLineGradient = innerHSum / Math.max(1, innerHCount);
+  const innerSeamGradient =
+    (innerVerticalLineGradient + innerHorizontalLineGradient) * 0.5;
+  const interiorBaselineGradient = interiorSum / Math.max(1, interiorCount);
+  const innerLineRatio =
+    innerSeamGradient / Math.max(1, interiorBaselineGradient);
+  const innerLineDetected = innerLineRatio > 1.6 && innerSeamGradient > 10;
+
+  const baseScore = 100 - avgEdgeDiff * 0.9;
+  const innerLinePenalty =
+    innerLineRatio > 1.35 && innerSeamGradient > 8
+      ? (innerLineRatio - 1.35) * 25
+      : 0;
+  const seamScore = Math.max(
+    0,
+    Math.min(100, Math.round(baseScore - innerLinePenalty))
+  );
 
   let status = 'PASS';
-  if (seamScore < 50) status = 'FAIL';
+  if (seamScore < 50 || innerLineDetected) status = 'FAIL';
   else if (seamScore < 70) status = 'WARN';
 
   return {
@@ -728,11 +955,18 @@ function analyzeTileSeam(rawBuffer, width, height) {
     horizontalEdgeDiff: Number(horizontalEdgeDiff.toFixed(2)),
     verticalEdgeDiff: Number(verticalEdgeDiff.toFixed(2)),
     avgEdgeDiff: Number(avgEdgeDiff.toFixed(2)),
+    innerVerticalLineGradient: Number(innerVerticalLineGradient.toFixed(2)),
+    innerHorizontalLineGradient: Number(innerHorizontalLineGradient.toFixed(2)),
+    interiorBaselineGradient: Number(interiorBaselineGradient.toFixed(2)),
+    innerLineRatio: Number(innerLineRatio.toFixed(2)),
+    innerLineDetected,
   };
 }
 
 function shelfPack(sprites, maxWidth = 2048, padding = 4) {
-  const sorted = [...sprites].sort((a, b) => b.height - a.height || b.width - a.width);
+  const sorted = [...sprites].sort(
+    (a, b) => b.height - a.height || b.width - a.width
+  );
   let cursorX = padding;
   let cursorY = padding;
   let rowHeight = 0;
@@ -835,7 +1069,7 @@ async function buildTileSeamPreview(seamTiles, tileSize, outPath) {
   const cols = 3;
   const rows = Math.ceil(seamTiles.length / cols);
   const blockSize = tileSize * 3;
-  const labelH = 44;
+  const labelH = 52;
   const pad = 24;
   const headerH = 60;
   const canvasW = cols * blockSize + (cols + 1) * pad;
@@ -845,7 +1079,7 @@ async function buildTileSeamPreview(seamTiles, tileSize, outPath) {
   const svgLabels = [];
 
   svgLabels.push(
-    `<text x="${pad}" y="38" font-family="sans-serif" font-size="22" font-weight="bold" fill="#FBF6EE">Ground Tile 3x3 Seamless Check (144px x 3 = 432px per block)</text>`
+    `<text x="${pad}" y="38" font-family="sans-serif" font-size="22" font-weight="bold" fill="#FBF6EE">Ground Tile 3x3 Seamless Check + Inner Line Detection</text>`
   );
 
   for (let i = 0; i < seamTiles.length; i++) {
@@ -876,10 +1110,13 @@ async function buildTileSeamPreview(seamTiles, tileSize, outPath) {
       `<rect x="${bx}" y="${by + blockSize}" width="${blockSize}" height="${labelH}" fill="#3E4A5C" />`
     );
     svgLabels.push(
-      `<text x="${bx + 12}" y="${by + blockSize + 27}" font-family="monospace" font-size="14" font-weight="bold" fill="#FBF6EE">${escapeXml(sprite.asset.key)}</text>`
+      `<text x="${bx + 12}" y="${by + blockSize + 22}" font-family="monospace" font-size="14" font-weight="bold" fill="#FBF6EE">${escapeXml(sprite.asset.key)}</text>`
     );
     svgLabels.push(
-      `<text x="${bx + blockSize - 12}" y="${by + blockSize + 27}" text-anchor="end" font-family="monospace" font-size="13" font-weight="bold" fill="${badgeColor}">score ${seam.seamScore}/100 (${seam.status})</text>`
+      `<text x="${bx + blockSize - 12}" y="${by + blockSize + 22}" text-anchor="end" font-family="monospace" font-size="13" font-weight="bold" fill="${badgeColor}">score ${seam.seamScore}/100 (${seam.status})</text>`
+    );
+    svgLabels.push(
+      `<text x="${bx + 12}" y="${by + blockSize + 41}" font-family="monospace" font-size="11" fill="#D8CDBB">innerLineRatio=${seam.innerLineRatio} (${seam.innerLineDetected ? 'GRID LINE DETECTED' : 'no grid line'})</text>`
     );
   }
 
@@ -894,8 +1131,15 @@ async function buildTileSeamPreview(seamTiles, tileSize, outPath) {
 }
 
 async function main() {
+  const args = new Set(process.argv.slice(2));
   const catalogRaw = await fs.readFile(CATALOG_PATH, 'utf8');
   const catalog = JSON.parse(catalogRaw);
+
+  if (args.has('--sync-palette')) {
+    await syncPaletteFromArtBible(catalog);
+  }
+
+  await normalizeRawPngFiles();
 
   const exportTileSize = catalog.exportTileSize; // 144
   const exportScale = catalog.exportScale; // 3
@@ -937,6 +1181,10 @@ async function main() {
 
     if (asset.procedural === 'asphalt_road') {
       rawData = generateProceduralAsphaltRoad(exportTileSize);
+      outWidth = exportTileSize;
+      outHeight = exportTileSize;
+    } else if (asset.procedural === 'dirt_playground') {
+      rawData = generateProceduralDirtPlayground(exportTileSize);
       outWidth = exportTileSize;
       outHeight = exportTileSize;
     } else {
@@ -985,7 +1233,9 @@ async function main() {
 
         const bounds = findTightBounds(data, info.width, info.height, 16);
         if (!bounds) {
-          throw new Error(`Asset "${asset.key}" produced empty bounds after magenta keying.`);
+          throw new Error(
+            `Asset "${asset.key}" produced empty bounds after magenta keying.`
+          );
         }
 
         let cropLeft = bounds.left;
@@ -1011,6 +1261,9 @@ async function main() {
         });
 
         let resizedObj;
+        const isHeightScaled =
+          asset.category === 'character' || asset.scaleBy === 'height';
+
         if (asset.category === 'tile') {
           resizedObj = await croppedSharp
             .resize(exportTileSize, exportTileSize, {
@@ -1024,7 +1277,7 @@ async function main() {
           for (let i = 0; i < resizedObj.info.width * resizedObj.info.height; i++) {
             resizedObj.data[i * 4 + 3] = 255;
           }
-        } else if (asset.category === 'character') {
+        } else if (isHeightScaled) {
           const targetHeight = Math.round(asset.tileHeight * exportTileSize);
           resizedObj = await croppedSharp
             .resize({
@@ -1035,7 +1288,11 @@ async function main() {
             .raw()
             .toBuffer({ resolveWithObject: true });
 
-          postResizeDespill(resizedObj.data, resizedObj.info.width, resizedObj.info.height);
+          postResizeDespill(
+            resizedObj.data,
+            resizedObj.info.width,
+            resizedObj.info.height
+          );
         } else {
           const targetWidth = Math.round(asset.tileWidth * exportTileSize);
           resizedObj = await croppedSharp
@@ -1047,7 +1304,11 @@ async function main() {
             .raw()
             .toBuffer({ resolveWithObject: true });
 
-          postResizeDespill(resizedObj.data, resizedObj.info.width, resizedObj.info.height);
+          postResizeDespill(
+            resizedObj.data,
+            resizedObj.info.width,
+            resizedObj.info.height
+          );
         }
 
         rawData = resizedObj.data;
@@ -1132,7 +1393,11 @@ async function main() {
       scale: '1',
     },
   };
-  await fs.writeFile(atlasJsonPath, `${JSON.stringify(atlasJson, null, 2)}\n`, 'utf8');
+  await fs.writeFile(
+    atlasJsonPath,
+    `${JSON.stringify(atlasJson, null, 2)}\n`,
+    'utf8'
+  );
 
   // 2. Write anchors.json
   const anchorsAssets = {};
@@ -1168,7 +1433,7 @@ async function main() {
     'utf8'
   );
 
-  // 3. Evaluate 3x3 seam quality for the 6 ground tiles & build tile-seam-preview.png
+  // 3. Evaluate 3x3 seam quality + inner straight-line detection & build tile-seam-preview.png
   const spriteByKey = new Map(processedSprites.map((s) => [s.asset.key, s]));
   const seamResults = [];
   const seamReportMap = {};
@@ -1176,7 +1441,9 @@ async function main() {
   for (const tileKey of catalog.seamlessTileKeys) {
     const sprite = spriteByKey.get(tileKey);
     if (!sprite) {
-      throw new Error(`Seamless tile key "${tileKey}" not found in processed sprites.`);
+      throw new Error(
+        `Seamless tile key "${tileKey}" not found in processed sprites.`
+      );
     }
     const seam = analyzeTileSeam(sprite.rawBuffer, sprite.width, sprite.height);
     seamResults.push({ sprite, seam });
@@ -1225,16 +1492,18 @@ async function main() {
     'utf8'
   );
 
-  console.log(`[process-sheets] Processed ${summary.totalAssets} assets -> atlas ${summary.atlasDimensions}`);
+  console.log(
+    `[process-sheets] Processed ${summary.totalAssets} assets -> atlas ${summary.atlasDimensions}`
+  );
   console.log(
     `[process-sheets] Sprite QA: PASS=${summary.pass}, WARN=${summary.warn}, FAIL=${summary.fail}`
   );
   console.log(
-    `[process-sheets] Seam QA (6 ground tiles): PASS=${summary.seamlessPass}, WARN=${summary.seamlessWarn}, FAIL=${summary.seamlessFail}`
+    `[process-sheets] Seam QA (6 ground tiles + 3x3 inner-line check): PASS=${summary.seamlessPass}, WARN=${summary.seamlessWarn}, FAIL=${summary.seamlessFail}`
   );
   for (const { sprite, seam } of seamResults) {
     console.log(
-      `  - ${sprite.asset.key}: score=${seam.seamScore}/100 (${seam.status}) [H=${seam.horizontalEdgeDiff}, V=${seam.verticalEdgeDiff}]`
+      `  - ${sprite.asset.key}: score=${seam.seamScore}/100 (${seam.status}) [H=${seam.horizontalEdgeDiff}, V=${seam.verticalEdgeDiff}, innerLineRatio=${seam.innerLineRatio}, lineDetected=${seam.innerLineDetected}]`
     );
   }
 }

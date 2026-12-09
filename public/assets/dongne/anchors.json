@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "gameTileSize": 48,
   "exportScale": 3,
   "exportTileSize": 144,
@@ -342,8 +342,8 @@
       "category": "prop",
       "tileWidth": 1,
       "tileHeight": 4,
-      "width": 144,
-      "height": 203,
+      "width": 408,
+      "height": 576,
       "defaultActionKey": null,
       "actionSource": "NONE"
     },
