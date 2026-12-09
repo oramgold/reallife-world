@@ -1,17 +1,24 @@
 #!/usr/bin/env node
 /**
- * Build script for Method A (Full 5-Zone 2.5D Paper-Cutout Diorama World).
+ * Build script for Full Paper-Cutout Diorama World (5 Outdoor Zones + 3 Cutaway Interiors + 12 Actors/NPCs/Pets).
  *
  * Usage:
  *   node tools/diorama/build-diorama.mjs
  *
  * Looks in tools/diorama/raw/ and ~/Downloads/ for:
- *   - diorama_alley_bg.{jpg,jpeg,png}        -> alley-bg.jpg + alley-fg.png
- *   - diorama_residential_bg.{jpg,jpeg,png}  -> residential-bg.jpg + residential-fg.png
- *   - diorama_riverside_bg.{jpg,jpeg,png}    -> riverside-bg.jpg + riverside-fg.png
- *   - diorama_school_bg.{jpg,jpeg,png}       -> school-bg.jpg + school-fg.png
- *   - diorama_market_bg.{jpg,jpeg,png}       -> market-bg.jpg + market-fg.png
- *   - diorama_actors_sheet.{jpg,jpeg,png}    -> diorama-actors.png + diorama-actors.json
+ *   Outdoor Zones:
+ *     - diorama_alley_bg.{jpg,jpeg,png}        -> alley-bg.jpg + alley-fg.png
+ *     - diorama_residential_bg.{jpg,jpeg,png}  -> residential-bg.jpg + residential-fg.png
+ *     - diorama_riverside_bg.{jpg,jpeg,png}    -> riverside-bg.jpg + riverside-fg.png
+ *     - diorama_school_bg.{jpg,jpeg,png}       -> school-bg.jpg + school-fg.png
+ *     - diorama_market_bg.{jpg,jpeg,png}       -> market-bg.jpg + market-fg.png
+ *   Indoor Cutaway Rooms:
+ *     - diorama_room_home.{jpg,jpeg,png}       -> room-home-bg.jpg
+ *     - diorama_room_cafe.{jpg,jpeg,png}       -> room-cafe-bg.jpg
+ *     - diorama_room_workshop.{jpg,jpeg,png}   -> room-workshop-bg.jpg
+ *   2D Paper-Cutout Character / NPC / Pet Sheets:
+ *     - diorama_actors_sheet.{jpg,jpeg,png}    -> boy_down/up/left/right + dog_right/left
+ *     - diorama_npcs_sheet.{jpg,jpeg,png}      -> npc_grandma/baker/chef/craftsman + cat_right/left
  */
 
 import fs from "node:fs";
@@ -28,16 +35,10 @@ const EXTS = [".png", ".jpg", ".jpeg", ".webp"];
 const W = 1920;
 const H = 1080;
 
-/**
- * Each diorama zone's input basename and foreground occlusion polygon(s)
- * (in normalized 0..1 coordinates) cut out pixel-perfectly from the 1920x1080 background
- * so characters walking behind foreground carts/benches/poles are naturally occluded.
- */
 const ZONES = [
   {
     id: "alley",
     inputBase: "diorama_alley_bg",
-    // Bungeoppang cart + umbrella + right foreground fence
     fgPolygons: [
       [
         [0.66, 0.72],
@@ -54,7 +55,6 @@ const ZONES = [
   {
     id: "residential",
     inputBase: "diorama_residential_bg",
-    // Right-front wooden bench, red basins, and foreground bush
     fgPolygons: [
       [
         [0.67, 0.77],
@@ -68,7 +68,6 @@ const ZONES = [
   {
     id: "riverside",
     inputBase: "diorama_riverside_bg",
-    // Bottom-left foreground tree + streetlamp + lower bridge railing
     fgPolygons: [
       [
         [0.0, 0.56],
@@ -81,7 +80,6 @@ const ZONES = [
   {
     id: "school",
     inputBase: "diorama_school_bg",
-    // Bottom-right utility pole & foreground bollards
     fgPolygons: [
       [
         [0.86, 0.24],
@@ -94,7 +92,6 @@ const ZONES = [
   {
     id: "market",
     inputBase: "diorama_market_bg",
-    // Right bungeoppang cart + umbrella + lower-right fruit stalls
     fgPolygons: [
       [
         [0.66, 0.72],
@@ -108,6 +105,12 @@ const ZONES = [
       ],
     ],
   },
+];
+
+const ROOMS = [
+  { id: "room-home", inputBase: "diorama_room_home" },
+  { id: "room-cafe", inputBase: "diorama_room_cafe" },
+  { id: "room-workshop", inputBase: "diorama_room_workshop" },
 ];
 
 function findInputFile(baseName) {
@@ -254,77 +257,21 @@ function findTrimBounds(rgba, width, height) {
   };
 }
 
-async function buildZone(zone) {
-  const inputPath = findInputFile(zone.inputBase);
-  const bgOut = path.join(OUT_DIR, `${zone.id}-bg.jpg`);
-  const fgOut = path.join(OUT_DIR, `${zone.id}-fg.png`);
-
-  if (!inputPath) {
-    if (fs.existsSync(bgOut)) {
-      console.log(`[skip] ${zone.id}: raw not found, keeping existing ${bgOut}`);
-    } else {
-      console.warn(`[warn] ${zone.id}: ${zone.inputBase}.{jpg,png} not found in raw/ or Downloads/`);
-    }
-    return false;
-  }
-
-  const resizedPng = await sharp(inputPath)
-    .resize(W, H, { fit: "cover", position: "center" })
-    .ensureAlpha()
-    .png()
-    .toBuffer();
-
-  await sharp(resizedPng)
-    .jpeg({ quality: 92, chromaSubsampling: "4:4:4" })
-    .toFile(bgOut);
-
-  const maskSvg = buildMaskSvg(zone.fgPolygons);
-  await sharp(resizedPng)
-    .composite([{ input: maskSvg, blend: "dest-in" }])
-    .png({ compressionLevel: 9 })
-    .toFile(fgOut);
-
-  console.log(`[ok] ${zone.id}: wrote ${zone.id}-bg.jpg + ${zone.id}-fg.png`);
-  return true;
-}
-
-async function buildActors() {
-  const actorsPath = findInputFile("diorama_actors_sheet");
-  const atlasPngPath = path.join(OUT_DIR, "diorama-actors.png");
-  const atlasJsonPath = path.join(OUT_DIR, "diorama-actors.json");
-
-  if (!actorsPath) {
-    if (fs.existsSync(atlasPngPath) && fs.existsSync(atlasJsonPath)) {
-      console.log("[skip] actors: raw not found, keeping existing diorama-actors.png");
-      return;
-    }
-    console.warn("[warn] actors: diorama_actors_sheet.{jpg,png} not found");
-    return;
-  }
-
-  const sheetMeta = await sharp(actorsPath).metadata();
+async function sliceSheet2x3(sheetPath, cells) {
+  const sheetMeta = await sharp(sheetPath).metadata();
   const sw = sheetMeta.width;
   const sh = sheetMeta.height;
   const cellW = Math.floor(sw / 3);
   const cellH = Math.floor(sh / 2);
 
-  const cells = [
-    { key: "boy_down", col: 0, row: 0, targetH: 240 },
-    { key: "boy_up", col: 1, row: 0, targetH: 240 },
-    { key: "boy_left", col: 2, row: 0, targetH: 240 },
-    { key: "boy_right", col: 0, row: 1, targetH: 240 },
-    { key: "dog_right", col: 1, row: 1, targetH: 132 },
-    { key: "dog_left", col: 2, row: 1, targetH: 132 },
-  ];
-
-  const sprites = [];
+  const results = [];
   for (const c of cells) {
     const left = c.col * cellW;
     const top = c.row * cellH;
     const w = c.col === 2 ? sw - left : cellW;
     const h = c.row === 1 ? sh - top : cellH;
 
-    const { data, info } = await sharp(actorsPath)
+    const { data, info } = await sharp(sheetPath)
       .extract({ left, top, width: w, height: h })
       .ensureAlpha()
       .raw()
@@ -346,34 +293,146 @@ async function buildActors() {
       .toBuffer();
 
     const meta = await sharp(trimmedPng).metadata();
-    sprites.push({
+    results.push({
       key: c.key,
       buffer: trimmedPng,
       width: meta.width,
       height: meta.height,
     });
   }
+  return results;
+}
 
+async function buildZone(zone) {
+  const inputPath = findInputFile(zone.inputBase);
+  const bgOut = path.join(OUT_DIR, `${zone.id}-bg.jpg`);
+  const fgOut = path.join(OUT_DIR, `${zone.id}-fg.png`);
+
+  if (!inputPath) {
+    if (fs.existsSync(bgOut)) {
+      console.log(`[skip] ${zone.id}: raw not found, keeping existing ${bgOut}`);
+    } else {
+      console.warn(`[warn] ${zone.id}: ${zone.inputBase}.{jpg,png} not found`);
+    }
+    return false;
+  }
+
+  const resizedPng = await sharp(inputPath)
+    .resize(W, H, { fit: "cover", position: "center" })
+    .ensureAlpha()
+    .png()
+    .toBuffer();
+
+  await sharp(resizedPng)
+    .jpeg({ quality: 92, chromaSubsampling: "4:4:4" })
+    .toFile(bgOut);
+
+  const maskSvg = buildMaskSvg(zone.fgPolygons);
+  await sharp(resizedPng)
+    .composite([{ input: maskSvg, blend: "dest-in" }])
+    .png({ compressionLevel: 9 })
+    .toFile(fgOut);
+
+  console.log(`[ok] zone ${zone.id}: wrote ${zone.id}-bg.jpg + ${zone.id}-fg.png`);
+  return true;
+}
+
+async function buildRoom(room) {
+  const inputPath = findInputFile(room.inputBase);
+  const bgOut = path.join(OUT_DIR, `${room.id}-bg.jpg`);
+
+  if (!inputPath) {
+    if (fs.existsSync(bgOut)) {
+      console.log(`[skip] ${room.id}: raw not found, keeping existing ${bgOut}`);
+    } else {
+      console.warn(`[warn] ${room.id}: ${room.inputBase}.{jpg,png} not found`);
+    }
+    return false;
+  }
+
+  await sharp(inputPath)
+    .resize(W, H, { fit: "cover", position: "center" })
+    .jpeg({ quality: 92, chromaSubsampling: "4:4:4" })
+    .toFile(bgOut);
+
+  console.log(`[ok] room ${room.id}: wrote ${room.id}-bg.jpg`);
+  return true;
+}
+
+async function buildActors() {
+  const actorsPath = findInputFile("diorama_actors_sheet");
+  const npcsPath = findInputFile("diorama_npcs_sheet");
+  const atlasPngPath = path.join(OUT_DIR, "diorama-actors.png");
+  const atlasJsonPath = path.join(OUT_DIR, "diorama-actors.json");
+
+  if (!actorsPath) {
+    if (fs.existsSync(atlasPngPath) && fs.existsSync(atlasJsonPath)) {
+      console.log("[skip] actors: diorama_actors_sheet not found, keeping existing atlas");
+      return;
+    }
+    console.warn("[warn] actors: diorama_actors_sheet.{jpg,png} not found");
+    return;
+  }
+
+  const sprites = await sliceSheet2x3(actorsPath, [
+    { key: "boy_down", col: 0, row: 0, targetH: 240 },
+    { key: "boy_up", col: 1, row: 0, targetH: 240 },
+    { key: "boy_left", col: 2, row: 0, targetH: 240 },
+    { key: "boy_right", col: 0, row: 1, targetH: 240 },
+    { key: "dog_right", col: 1, row: 1, targetH: 132 },
+    { key: "dog_left", col: 2, row: 1, targetH: 132 },
+  ]);
+
+  if (npcsPath) {
+    const npcSprites = await sliceSheet2x3(npcsPath, [
+      { key: "npc_grandma", col: 0, row: 0, targetH: 248 },
+      { key: "npc_baker", col: 1, row: 0, targetH: 248 },
+      { key: "npc_chef", col: 2, row: 0, targetH: 248 },
+      { key: "npc_craftsman", col: 0, row: 1, targetH: 248 },
+      { key: "cat_right", col: 1, row: 1, targetH: 126 },
+      { key: "cat_left", col: 2, row: 1, targetH: 126 },
+    ]);
+    sprites.push(...npcSprites);
+  } else {
+    console.warn("[warn] npcs: diorama_npcs_sheet.{jpg,png} not found (skipping NPCs & cat)");
+  }
+
+  // Pack into 2 clean rows to stay well under 2048px GPU width
   const pad = 8;
-  const atlasW = sprites.reduce((acc, s) => acc + s.width + pad, pad);
-  const atlasH = Math.max(...sprites.map((s) => s.height)) + pad * 2;
+  const row1 = sprites.slice(0, 6);
+  const row2 = sprites.slice(6);
+
+  const row1W = row1.reduce((acc, s) => acc + s.width + pad, pad);
+  const row1H = row1.length ? Math.max(...row1.map((s) => s.height)) : 0;
+  const row2W = row2.reduce((acc, s) => acc + s.width + pad, pad);
+  const row2H = row2.length ? Math.max(...row2.map((s) => s.height)) : 0;
+
+  const atlasW = Math.max(row1W, row2W);
+  const atlasH = pad + row1H + (row2.length ? pad + row2H : 0) + pad;
 
   const composites = [];
   const frames = {};
-  let cursorX = pad;
 
-  for (const s of sprites) {
-    const y = atlasH - pad - s.height;
-    composites.push({ input: s.buffer, left: cursorX, top: y });
-    frames[s.key] = {
-      frame: { x: cursorX, y, w: s.width, h: s.height },
-      rotated: false,
-      trimmed: false,
-      spriteSourceSize: { x: 0, y: 0, w: s.width, h: s.height },
-      sourceSize: { w: s.width, h: s.height },
-      pivot: { x: 0.5, y: 1.0 },
-    };
-    cursorX += s.width + pad;
+  const packRow = (items, baseY, rowH) => {
+    let cursorX = pad;
+    for (const s of items) {
+      const y = baseY + (rowH - s.height);
+      composites.push({ input: s.buffer, left: cursorX, top: y });
+      frames[s.key] = {
+        frame: { x: cursorX, y, w: s.width, h: s.height },
+        rotated: false,
+        trimmed: false,
+        spriteSourceSize: { x: 0, y: 0, w: s.width, h: s.height },
+        sourceSize: { w: s.width, h: s.height },
+        pivot: { x: 0.5, y: 1.0 },
+      };
+      cursorX += s.width + pad;
+    }
+  };
+
+  packRow(row1, pad, row1H);
+  if (row2.length) {
+    packRow(row2, pad + row1H + pad, row2H);
   }
 
   await sharp({
@@ -392,7 +451,7 @@ async function buildActors() {
     frames,
     meta: {
       app: "reallife-world-diorama-builder",
-      version: "2.0.0",
+      version: "3.0.0",
       image: "diorama-actors.png",
       format: "RGBA8888",
       size: { w: atlasW, h: atlasH },
@@ -400,19 +459,25 @@ async function buildActors() {
     },
   };
   fs.writeFileSync(atlasJsonPath, JSON.stringify(atlasJson, null, 2));
-  console.log(`[ok] actors: packed 6 sprites -> diorama-actors.png (${atlasW}x${atlasH})`);
+  console.log(`[ok] actors: packed ${sprites.length} sprites -> diorama-actors.png (${atlasW}x${atlasH})`);
 }
 
 async function main() {
   fs.mkdirSync(RAW_DIR, { recursive: true });
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
-  let builtCount = 0;
-  for (const zone of ZONES) {
-    if (await buildZone(zone)) builtCount++;
+  let builtZones = 0;
+  for (const z of ZONES) {
+    if (await buildZone(z)) builtZones++;
+  }
+  let builtRooms = 0;
+  for (const r of ROOMS) {
+    if (await buildRoom(r)) builtRooms++;
   }
   await buildActors();
-  console.log(`Done! Built/updated ${builtCount}/${ZONES.length} diorama zones.`);
+  console.log(
+    `Done! Built ${builtZones}/${ZONES.length} outdoor zones & ${builtRooms}/${ROOMS.length} interior rooms.`
+  );
 }
 
 main().catch((err) => {

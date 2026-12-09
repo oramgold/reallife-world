@@ -143,16 +143,160 @@
         "x": 0.5,
         "y": 1
       }
+    },
+    "npc_grandma": {
+      "frame": {
+        "x": 8,
+        "y": 256,
+        "w": 119,
+        "h": 248
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 119,
+        "h": 248
+      },
+      "sourceSize": {
+        "w": 119,
+        "h": 248
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "npc_baker": {
+      "frame": {
+        "x": 135,
+        "y": 256,
+        "w": 116,
+        "h": 248
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 116,
+        "h": 248
+      },
+      "sourceSize": {
+        "w": 116,
+        "h": 248
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "npc_chef": {
+      "frame": {
+        "x": 259,
+        "y": 256,
+        "w": 108,
+        "h": 248
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 108,
+        "h": 248
+      },
+      "sourceSize": {
+        "w": 108,
+        "h": 248
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "npc_craftsman": {
+      "frame": {
+        "x": 375,
+        "y": 256,
+        "w": 109,
+        "h": 248
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 109,
+        "h": 248
+      },
+      "sourceSize": {
+        "w": 109,
+        "h": 248
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "cat_right": {
+      "frame": {
+        "x": 492,
+        "y": 378,
+        "w": 139,
+        "h": 126
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 139,
+        "h": 126
+      },
+      "sourceSize": {
+        "w": 139,
+        "h": 126
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "cat_left": {
+      "frame": {
+        "x": 639,
+        "y": 378,
+        "w": 139,
+        "h": 126
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 139,
+        "h": 126
+      },
+      "sourceSize": {
+        "w": 139,
+        "h": 126
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
     }
   },
   "meta": {
     "app": "reallife-world-diorama-builder",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "image": "diorama-actors.png",
     "format": "RGBA8888",
     "size": {
       "w": 813,
-      "h": 256
+      "h": 512
     },
     "scale": "1"
   }

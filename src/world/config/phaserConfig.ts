@@ -1,8 +1,8 @@
 import * as Phaser from "phaser";
 import { MAX_DPR, TARGET_FPS } from "./worldConstants";
 import { BootScene } from "../scenes/BootScene";
+import { DioramaInteriorScene } from "../scenes/DioramaInteriorScene";
 import { DioramaScene } from "../scenes/DioramaScene";
-import { InteriorScene } from "../scenes/InteriorScene";
 import { WorldScene } from "../scenes/WorldScene";
 
 export function getEffectiveDpr(): number {
@@ -43,7 +43,7 @@ export function createPhaserConfig(
       batchSize: 2048,
       maxTextures: 8,
     },
-    scene: [BootScene, DioramaScene, WorldScene, InteriorScene],
+    scene: [BootScene, DioramaScene, WorldScene, DioramaInteriorScene],
     callbacks: {
       postBoot: (game) => {
         game.registry.set("dpr", dpr);

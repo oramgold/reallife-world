@@ -22,6 +22,18 @@ export const DIORAMA_HEIGHT = 1080;
 export const DIORAMA_ACTORS_KEY = "diorama_actors";
 
 type BoyFacing = "boy_down" | "boy_up" | "boy_left" | "boy_right";
+type PetSpecies = "dog" | "cat";
+type NpcFrame = "npc_grandma" | "npc_baker" | "npc_chef" | "npc_craftsman";
+
+export interface DioramaNpcSpec {
+  id: string;
+  frame: NpcFrame;
+  name: string;
+  npcKey: string;
+  nx: number;
+  ny: number;
+  lines: string[];
+}
 
 export interface DioramaHotspot {
   id: string;
@@ -59,6 +71,7 @@ export interface DioramaZoneConfig {
   walkablePolygon: ReadonlyArray<readonly [number, number]>;
   hotspots: DioramaHotspot[];
   portals: DioramaPortal[];
+  npcs: DioramaNpcSpec[];
 }
 
 export const DIORAMA_ZONES: Record<OutdoorZoneId, DioramaZoneConfig> = {
@@ -170,6 +183,20 @@ export const DIORAMA_ZONES: Record<OutdoorZoneId, DioramaZoneConfig> = {
         targetSpawn: { nx: 0.34, ny: 0.80 },
       },
     ],
+    npcs: [
+      {
+        id: "alley-chef",
+        frame: "npc_chef",
+        name: "붕어빵 사장님",
+        npcKey: "npc.minjae",
+        nx: 0.67,
+        ny: 0.72,
+        lines: [
+          "따끈한 팥붕어빵 방금 나왔어요!",
+          "꼬리부터 먹을래, 머리부터 먹을래?",
+        ],
+      },
+    ],
   },
 
   "moonlight-hill-2d": {
@@ -244,6 +271,20 @@ export const DIORAMA_ZONES: Record<OutdoorZoneId, DioramaZoneConfig> = {
         radiusPx: 75,
         targetZone: "riverside-market-2d",
         targetSpawn: { nx: 0.58, ny: 0.72 },
+      },
+    ],
+    npcs: [
+      {
+        id: "res-grandma",
+        frame: "npc_grandma",
+        name: "골목 할머니",
+        npcKey: "npc.sora",
+        nx: 0.66,
+        ny: 0.70,
+        lines: [
+          "산책 나왔니? 오늘 하늘이 참 맑구나~",
+          "이웃집 대문도 한 번 들러 보렴!",
+        ],
       },
     ],
   },
@@ -332,6 +373,20 @@ export const DIORAMA_ZONES: Record<OutdoorZoneId, DioramaZoneConfig> = {
         targetSpawn: { nx: 0.52, ny: 0.76 },
       },
     ],
+    npcs: [
+      {
+        id: "mkt-chef",
+        frame: "npc_chef",
+        name: "시장 상인",
+        npcKey: "npc.minjae",
+        nx: 0.58,
+        ny: 0.66,
+        lines: [
+          "싱싱한 제철 채소 구경하고 가세요!",
+          "떡볶이 국물에 어묵 한 꼬치 어때요?",
+        ],
+      },
+    ],
   },
 
   "coastal-walk-2d": {
@@ -413,6 +468,20 @@ export const DIORAMA_ZONES: Record<OutdoorZoneId, DioramaZoneConfig> = {
         targetSpawn: { nx: 0.25, ny: 0.85 },
       },
     ],
+    npcs: [
+      {
+        id: "riv-baker",
+        frame: "npc_baker",
+        name: "강변 바리스타",
+        npcKey: "npc.yeonwoo",
+        nx: 0.65,
+        ny: 0.56,
+        lines: [
+          "개천 물소리가 참 듣기 좋죠?",
+          "산책 끝나면 카페에서 따뜻한 차 한 잔 해요!",
+        ],
+      },
+    ],
   },
 
   "pine-forest-2d": {
@@ -445,7 +514,7 @@ export const DIORAMA_ZONES: Record<OutdoorZoneId, DioramaZoneConfig> = {
         nx: 0.68,
         ny: 0.64,
         radiusPx: 180,
-        activity: "workshop",
+        interior: "interior_workshop",
       },
       {
         id: "sch-playground",
@@ -486,6 +555,20 @@ export const DIORAMA_ZONES: Record<OutdoorZoneId, DioramaZoneConfig> = {
         radiusPx: 80,
         targetZone: "coastal-walk-2d",
         targetSpawn: { nx: 0.82, ny: 0.80 },
+      },
+    ],
+    npcs: [
+      {
+        id: "sch-craftsman",
+        frame: "npc_craftsman",
+        name: "도윤 장인",
+        npcKey: "npc.doyun",
+        nx: 0.54,
+        ny: 0.64,
+        lines: [
+          "문방구 옆 공방에서 새 가구 도안을 그렸어!",
+          "나무를 모아오면 멋진 식탁을 만들어 주지.",
+        ],
       },
     ],
   },
@@ -590,7 +673,16 @@ export class DioramaScene extends Phaser.Scene {
   private dogX = DIORAMA_WIDTH * 0.60;
   private dogY = DIORAMA_HEIGHT * 0.79;
   private dogPhase = 0;
-  private dogFacing: "dog_right" | "dog_left" = "dog_left";
+  private dogFacingRight = false;
+  private petSpecies: PetSpecies = "dog";
+
+  private npcActors: Array<{
+    spec: DioramaNpcSpec;
+    sprite: Phaser.GameObjects.Image;
+    bubble: Phaser.GameObjects.Text;
+    lineIndex: number;
+  }> = [];
+  private npcChatterTimerMs = 0;
 
   private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd?: {
@@ -634,6 +726,8 @@ export class DioramaScene extends Phaser.Scene {
     this.walkTarget = null;
     this.hoveredLabel = null;
     this.puffs = [];
+    this.npcActors = [];
+    this.npcChatterTimerMs = 0;
   }
 
   preload(): void {
@@ -664,6 +758,11 @@ export class DioramaScene extends Phaser.Scene {
     if (savedAtmo) {
       this.currentTimeOfDay = savedAtmo.timeOfDay;
       this.currentWeather = savedAtmo.weather;
+    }
+
+    const savedSpecies = this.registry.get("petSpecies") as PetSpecies | undefined;
+    if (savedSpecies === "cat" || savedSpecies === "dog") {
+      this.petSpecies = savedSpecies;
     }
 
     const spawn = this.spawnOverride ?? this.zone.spawn;
@@ -722,7 +821,7 @@ export class DioramaScene extends Phaser.Scene {
       .setDepth(15)
       .setVisible(false);
 
-    // 5. Paper-cutout boy & Shiba Inu actors + contact shadows
+    // 5. Paper-cutout boy & companion pet (dog or cat) + contact shadows
     this.boyShadow = this.add
       .ellipse(this.boyX, this.boyY - 4, 88, 28, 0x4a2f1d, 0.28)
       .setDepth(this.boyY - 1);
@@ -737,9 +836,61 @@ export class DioramaScene extends Phaser.Scene {
       .setDepth(this.dogY - 1);
 
     this.dog = this.add
-      .image(this.dogX, this.dogY, DIORAMA_ACTORS_KEY, this.dogFacing)
+      .image(this.dogX, this.dogY, DIORAMA_ACTORS_KEY, this.resolvePetFrame())
       .setOrigin(0.5, 0.98)
-      .setDepth(this.dogY);
+      .setDepth(this.dogY)
+      .setInteractive({ useHandCursor: true });
+    this.dog.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      pointer.event.stopPropagation();
+      soundEngine.playClick();
+      this.bridge?.emitInteraction({
+        kind: "activity",
+        activity: "pet",
+        label: this.petSpecies === "cat" ? "반려 고양이" : "반려 강아지",
+      });
+    });
+
+    // 5b. Living paper-cutout zone NPCs with breathing sway & Korean chatter bubbles
+    const atlasTex = this.textures.exists(DIORAMA_ACTORS_KEY)
+      ? this.textures.get(DIORAMA_ACTORS_KEY)
+      : null;
+    for (const npc of this.zone.npcs) {
+      if (!atlasTex || !atlasTex.has(npc.frame)) continue;
+      const nx = npc.nx * DIORAMA_WIDTH;
+      const ny = npc.ny * DIORAMA_HEIGHT;
+      const scale = this.getPerspectiveScale(ny) * 0.9;
+      this.add
+        .ellipse(nx, ny - 4, 82 * scale, 24 * scale, 0x4a2f1d, 0.24)
+        .setDepth(ny - 1);
+      const sprite = this.add
+        .image(nx, ny, DIORAMA_ACTORS_KEY, npc.frame)
+        .setOrigin(0.5, 0.98)
+        .setScale(scale)
+        .setDepth(ny)
+        .setInteractive({ useHandCursor: true });
+      sprite.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+        pointer.event.stopPropagation();
+        soundEngine.playClick();
+        this.bridge?.emitInteraction({
+          kind: "activity",
+          activity: "npc",
+          npcKey: npc.npcKey,
+          label: npc.name,
+        });
+      });
+      const bubble = this.add
+        .text(nx, ny - 190 * scale, npc.lines[0], {
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "18px",
+          fontStyle: "bold",
+          color: "#4a2f1d",
+          backgroundColor: "#fffaf0ec",
+          padding: { x: 11, y: 5 },
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(8950);
+      this.npcActors.push({ spec: npc, sprite, bubble, lineIndex: 0 });
+    }
 
     // 6. Floating [E] prompt
     this.promptText = this.add
@@ -775,6 +926,11 @@ export class DioramaScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.WAKE, () => {
       this.isTransitioning = false;
       this.portalCooldownMs = 750;
+      const wokeSpecies = this.registry.get("petSpecies") as PetSpecies | undefined;
+      if (wokeSpecies === "cat" || wokeSpecies === "dog") {
+        this.petSpecies = wokeSpecies;
+        this.dog?.setFrame(this.resolvePetFrame());
+      }
       this.fitDioramaCamera();
       this.cameras.main.fadeIn(180, 243, 231, 211);
       this.emitTelemetry(16.67);
@@ -938,6 +1094,12 @@ export class DioramaScene extends Phaser.Scene {
       } else if (cmd.type === "setInputBlocked") {
         this.inputBlocked = cmd.blocked;
         this.registry.set("inputBlocked", cmd.blocked);
+      } else if (cmd.type === "setPetAdopted") {
+        if (cmd.species) {
+          this.petSpecies = cmd.species;
+          this.registry.set("petSpecies", cmd.species);
+          this.dog?.setFrame(this.resolvePetFrame());
+        }
       } else if (cmd.type === "triggerJump") {
         if (!this.isTransitioning && !this.inputBlocked && this.jumpZ <= 0.5) {
           this.jumpVz = 520;
@@ -1135,6 +1297,18 @@ export class DioramaScene extends Phaser.Scene {
     }
   }
 
+  private resolvePetFrame(): string {
+    const dir = this.dogFacingRight ? "right" : "left";
+    const desired = `${this.petSpecies}_${dir}`;
+    if (
+      this.textures.exists(DIORAMA_ACTORS_KEY) &&
+      this.textures.get(DIORAMA_ACTORS_KEY).has(desired)
+    ) {
+      return desired;
+    }
+    return `dog_${dir}`;
+  }
+
   private getPerspectiveScale(y: number): number {
     const ny = Phaser.Math.Clamp(y / DIORAMA_HEIGHT, 0.42, 0.96);
     return 0.75 + ((ny - 0.42) / (0.96 - 0.42)) * 0.30;
@@ -1314,7 +1488,7 @@ export class DioramaScene extends Phaser.Scene {
       this.landSquashMs = Math.max(0, this.landSquashMs - delta);
     }
 
-    // Companion Shiba Inu follow
+    // Companion pet (dog or cat) follow
     const dogDx = this.boyX - this.dogX;
     const dogDy = this.boyY - this.dogY;
     const dogDist = Math.hypot(dogDx, dogDy);
@@ -1333,15 +1507,30 @@ export class DioramaScene extends Phaser.Scene {
       );
       this.dogX = clampedDog.nx * DIORAMA_WIDTH;
       this.dogY = clampedDog.ny * DIORAMA_HEIGHT;
-      const nextDogFacing = dogDx >= 0 ? "dog_right" : "dog_left";
-      if (nextDogFacing !== this.dogFacing) {
-        this.dogFacing = nextDogFacing;
-        this.dog.setFrame(this.dogFacing);
+      const nextRight = dogDx >= 0;
+      if (nextRight !== this.dogFacingRight) {
+        this.dogFacingRight = nextRight;
+        this.dog.setFrame(this.resolvePetFrame());
       }
       this.dogPhase += 15 * dt;
       dogBobY = -Math.abs(Math.sin(this.dogPhase)) * 7;
     } else {
       this.dogPhase = 0;
+    }
+
+    // Gentle breathing sway & ambient Korean chatter for zone NPCs
+    if (this.npcActors.length > 0) {
+      this.npcChatterTimerMs += delta;
+      const rotateLine = this.npcChatterTimerMs >= 8000;
+      if (rotateLine) this.npcChatterTimerMs = 0;
+      for (let i = 0; i < this.npcActors.length; i++) {
+        const actor = this.npcActors[i];
+        actor.sprite.setRotation(Math.sin(time * 0.0026 + i * 1.4) * 0.025);
+        if (rotateLine && actor.spec.lines.length > 1) {
+          actor.lineIndex = (actor.lineIndex + 1) % actor.spec.lines.length;
+          actor.bubble.setText(actor.spec.lines[actor.lineIndex]);
+        }
+      }
     }
 
     // Lively paper-cutout stride tilt & squash/stretch

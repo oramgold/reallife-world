@@ -95,8 +95,8 @@ const INITIAL_TELEMETRY: WorldTelemetry = {
   locationKind: "outdoor",
   locationId: "haedeun-town-2d",
   zoneId: "haedeun-town-2d",
-  locationName: "해든 마을 광장",
-  locationSubtitle: "동: 솔숲 · 남: 해변 · 북: 달빛 언덕 · 서: 강변 시장 연결",
+  locationName: "우리 동네 골목 광장",
+  locationSubtitle: "북: 주거지 골목 · 서: 전통시장 · 동: 초등학교 앞 · 남: 하천 산책로",
   canDecorate: false,
   decorateMode: false,
   isTransitioning: false,
@@ -121,11 +121,11 @@ const QUICK_ZONES: Array<{ id: OutdoorZoneId; label: string }> = [
 ];
 
 const QUICK_ROOMS: Array<{ id: RoomId; label: string }> = [
-  { id: "interior_my_home", label: "마이홈" },
-  { id: "interior_workshop", label: "목공방" },
-  { id: "interior_burger_shop", label: "버거집" },
-  { id: "interior_bakery", label: "베이커리" },
-  { id: "interior_cafe", label: "카페" },
+  { id: "interior_my_home", label: "🏠 마이홈" },
+  { id: "interior_workshop", label: "🪚 목공방" },
+  { id: "interior_burger_shop", label: "🍢 분식집" },
+  { id: "interior_bakery", label: "🥐 빵집" },
+  { id: "interior_cafe", label: "☕ 카페" },
 ];
 
 function isActivityTab(kind: ActiveModalKind): kind is ActivityTab {
@@ -1015,12 +1015,12 @@ export function WorldCanvas() {
   const isInterior = telemetry.locationKind === "interior";
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-[#d7e6c8] select-none">
-      {/* Phaser 3 2D Top-Down Orthographic Canvas */}
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#f3e7d3] select-none">
+      {/* Phaser 3 Paper-Cutout Diorama Canvas */}
       <div
         ref={containerRef}
         className="h-full w-full touch-none"
-        aria-label={`${telemetry.locationName} 2D 탑다운 월드`}
+        aria-label={`${telemetry.locationName} 페이퍼 컷아웃 디오라마 월드`}
       />
 
       {/* Floating Level-Up / Quest Reward Celebration Toast */}
@@ -1039,7 +1039,7 @@ export function WorldCanvas() {
                 isInterior ? "bg-[#7f5539]" : "bg-[#529b79]"
               }`}
             >
-              {isInterior ? "IN" : "2D"}
+              {isInterior ? "🏠" : "🏘️"}
             </span>
             <div>
               <div className="text-sm font-bold leading-tight text-[#3f2818]">
