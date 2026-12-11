@@ -44,6 +44,7 @@ it("backfills legacy SIM_COIN exactly once and enrolls existing users without ch
       await apply("0011_wardrobe_and_bulletin.sql");
       await apply("0012_o2o_missions.sql");
       await apply("0013_home_living.sql");
+      await apply("0014_daily_companion.sql");
       const wardrobe = await db.query("SELECT world.wardrobe_state(c) AS state FROM world.characters c WHERE owner_id=$1", [id]);
       expect(wardrobe.rows[0].state).toMatchObject({
         unlocked_keys: ["outfit.default"], equipped: { outfit_key: "outfit.default", hat_key: null, title_badge: null },

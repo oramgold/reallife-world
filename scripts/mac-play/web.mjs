@@ -10,7 +10,7 @@ const qa = process.argv.includes('--qa');
 let sessionName;
 const account=qa ? settings(false).pair.maker : JSON.parse(readFileSync('.local/local06-account.json','utf8'));
 const sessions=new Map();
-const landing='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>해든 마을 통합 체험판</title><main style="font:18px system-ui;max-width:28em;margin:12vh auto;padding:1.5em;color:#34291c"><h1>해든 마을 체험판</h1><p>전용 테스트 캐릭터로 입장합니다. 광장에서 소라나 도윤의 첫 이야기를 고르세요.</p><p>하단의 현실미션에서 산책 체크인을 체험하세요. 보상은 테스트 캐릭터에 적립되며 현실 쿠폰은 발급되지 않아요.</p><form method="post" action="/owner-enter"><button style="font:inherit;padding:.7em 1.3em;background:#236b48;color:white;border:none;border-radius:.6em">테스트 캐릭터로 입장</button></form></main></html>';
+const landing='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>해든 마을 통합 체험판</title><main style="font:18px system-ui;max-width:28em;margin:12vh auto;padding:1.5em;color:#34291c"><h1>해든 마을 체험판</h1><p>전용 테스트 캐릭터로 입장합니다. 광장에서 소라나 도윤의 첫 이야기를 고르세요.</p><p>하단의 현실미션에서 산책 체크인을 체험하세요. 보상은 테스트 캐릭터에 적립되며 현실 쿠폰은 발급되지 않아요.</p><form method="post" action="/owner-enter"><button style="font:inherit;padding:.7em 1.3em;background:#236b48;color:white;border:none;border-radius:.6em">테스트 캐릭터로 입장</button></form><form method="post" action="/owner-enter?phone=1"><button style="font:inherit;margin-top:1em;padding:.6em">휴대폰 미션 연결</button></form></main></html>';
 const allowedRead=/^\/v1\/(?:wallet|inventory|effects|quests|action-defs|wardrobe|homes\/directory|spaces\/[0-9a-f-]{36}(?:\/living|\/guestbook)?)$/;
 const allowedWrite=/^\/v1\/actions$|^\/v1\/spaces\/[0-9a-f-]{36}\/living\/(?:rest|read|cook|theme(?:\/undo)?)$/;
 const petWrite = /^\/v1\/pets\/(?:adopt|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/care)$/;
@@ -45,6 +45,13 @@ const server = http.createServer(async(req,res)=>{
       const sid=randomBytes(32).toString('hex');
       sessions.set(sid,Date.now()+8*3600000);
       res.setHeader('Set-Cookie',sessionName+'='+sid+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800');
+      if(url.searchParams.get('phone')==='1'){
+        if(qa)return error(res,403);
+        let link;
+        try{link=readFileSync('../../phone-link','utf8')}catch{}
+        if(!/^http:\/\/[0-9.]+:\d+\/#pair=\d+$/.test(link??''))return html(res,'<meta charset="utf-8"><p>폰 미션을 준비하고 있습니다. 잠시 후 다시 시도해 주세요.</p>');
+        return html(res,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main style="max-width:32rem;margin:15vh auto;font:18px system-ui"><h1>내 폰에 캐릭터 연결</h1><p>같은 Wi-Fi에 연결한 내 폰으로 이 일회용 링크를 보내세요.</p><a href="${link}">${link}</a><p>친구에게는 폰에서 ‘친구 초대’를 눌러 별도 링크를 보내세요.</p></main>`);
+      }
       return html(res,`<!doctype html><meta charset="utf-8"><script>sessionStorage.setItem("reallife_world_auth_session_v1",JSON.stringify({accessToken:"local-preview",email:"마이홈 테스트 캐릭터"}));location.replace("/?play=1")</script>`);
     }
     const sid=(req.headers.cookie??'').match(new RegExp('(?:^|;\\s*)'+sessionName+'=([a-f0-9]{64})(?:;|$)'))?.[1];

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#173c34">
+    <meta name="referrer" content="no-referrer">
+    <title>오늘 한 걸음 · 해든 마을</title>
+    <link rel="stylesheet" href="/daily/style.css">
+  </head>
+  <body>
+    <main>
+      <header><span class="crest" aria-hidden="true">✦</span><span>해든 마을</span><span id="date"></span></header>
+      <h1>오늘 한 걸음<span>.</span></h1>
+      <div id="notice" role="status" aria-live="polite"></div>
+      <section id="welcome" hidden>
+        <h2>내 캐릭터 연결</h2>
+        <p id="welcomeText"></p>
+        <form id="pairForm"
+          hidden><label>내 연결 코드<input id="pin" inputmode="numeric" maxlength="10" required></label><button>내 캐릭터 연결</button></form>
+        <form id="loginForm"
+          hidden><label>마을 계정 이메일<input id="email" type="email" autocomplete="username" required></label>
+<label>비밀번호<input id="pass" type="password" autocomplete="current-password" required></label><button>로그인</button> <button class="minor" name="signup">새 계정 만들기</button></form>
+      </section>
+      <section id="joining"
+        hidden><h2>친구 초대장이 도착했어요</h2><p>수락하면 서로의 별명과 이번 주 실천 일수를 볼 수 있어요.</p><button id="join">초대 수락</button> <button id="dismiss" class="minor">나중에</button></section>
+      <form id="profile" class="panel"
+        hidden><h2>어떻게 불러드릴까요?</h2><label>친구에게 보일 별명<input id="nickname" maxlength="16" required></label><button>별명 저장</button></form>
+      <div id="game" hidden>
+        <div
+          class="character"><img src="/assets/characters/haedeun.png" alt=""><div><strong id="charName"></strong><p id="growth"></p><progress id="levelBar" max="100" aria-label="다음 레벨까지의 경험치"></progress></div></div>
+        <nav
+          aria-label="화면"><button id="tabToday" aria-pressed="true">오늘의 미션</button><button id="tabBoard" aria-pressed="false">친구 순위</button></nav>
+        <div id="today">
+          <form id="assign"
+            class="panel"><h2>오늘은 어떤 하루인가요?</h2><label>내 목표<select id="goal"><option value="walk">가볍게 움직이기</option><option value="learn">새로운 것 배우기</option><option value="life">생활 습관 돌보기</option></select></label>
+<label>쓸 수 있는 시간<select id="minutes"><option value="3">3분</option><option value="5" selected>5분</option><option value="10">10분</option><option value="15">15분</option></select></label><button>맞춤 미션 받기</button></form>
+          <section id="card" hidden>
+            <div class="ticket">
+              <div
+                class="meta"><span id="category"></span><span id="duration"></span></div>
+              <h2 id="title"></h2>
+              <p id="task"></p>
+              <div class="reward">캐릭터 XP +20 <span>·</span> 목재 1개</div>
+            </div>
+            <form
+              id="complete"><label>해 보니 어땠나요?<select id="feedback"><option value="right">딱 좋아요</option><option value="easy">쉬웠어요</option><option value="hard">어려웠어요</option></select></label><button>완료하고 보상 받기</button></form>
+            <p id="done"
+              hidden>✓ 오늘 미션 완료 · 캐릭터에 보상을 지급했어요.</p>
+          </section>
+          <details id="preferences" hidden>
+            <summary>다음 미션 설정</summary>
+            <p>완료 기록과 난이도 답변을 바탕으로 다음 카드를 추천해요.</p>
+            <form
+              id="prefForm"><label>다음 목표<select id="futureGoal"></select></label><label>쓸 수 있는 시간<select id="futureMinutes"></select></label><button class="minor">다음 미션에 적용</button></form>
+          </details>
+        </div>
+        <div id="board" hidden>
+          <section><div class="meta"><span id="week"></span><span>한국 시간</span></div><h2>이번 주 실천 일수</h2><p>하루 한 번, 친구와 같은 일수면 공동 순위예요.</p><ol id="ranks"></ol><p id="bonus"></p><button id="invite">친구 초대</button>
+<div id="share" hidden><label>한 사람에게 보낼 초대 링크<input id="shareUrl" readonly></label><button class="minor" id="copy">링크 복사</button></div></section>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/daily/app.js"></script>
+  </body>
+</html>

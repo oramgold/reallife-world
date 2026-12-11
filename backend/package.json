@@ -6,6 +6,7 @@
     "generate": "openapi-typescript ../docs/api-contract.yaml -o supabase/functions/_shared/contract.mts && node scripts/generate-validation.mts",
     "test": "vitest run tests/ts",
     "check": "tsc --noEmit",
+    "test:phone": "node --test tests/phone/companion.test.mjs",
     "test:live": "vitest run tests/live"
   },
   "dependencies": {

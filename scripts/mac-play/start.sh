@@ -17,7 +17,7 @@ if ! try_install_lock; then
   fi
   exit 0
 fi
-rm -f "$state/owner-ready"
+rm -f "$state/owner-ready" "$state/phone-link"
 if previous="$(legacy_runner)"; then
   echo '같은 저장 폴더를 쓰는 이전 체험판을 종료하고 새 버전을 시작합니다.'
   parent="$(ps -p "$previous" -o ppid= | tr -d ' ')" || parent=""
@@ -86,7 +86,7 @@ fi
 node "$active/scripts/mac-play/prepare.mjs" "$repo" "$revision"
 cd backend
 if [ -f "$state/stop-request" ]; then exit 0; fi
-cleanup(){ rm -f "$state/owner-ready"; node local/dev.mjs stop >/dev/null 2>&1 || true; }
+cleanup(){ rm -f "$state/owner-ready" "$state/phone-link"; node local/dev.mjs stop >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 echo '‘현실 미션 체험판 준비 완료’ 옆에 표시되는 주소를 Chrome에서 여세요. 종료는 Control-C입니다.'
 node local/dev.mjs start &

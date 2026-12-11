@@ -21,4 +21,5 @@ export async function seedHome(db, env) {
     ) insert into economy.ledger_transfers(journal_id,asset,from_account,to_account,quantity)
       select j.id,m.asset,a.id,$1,m.qty from j,missing m,economy.accounts a where a.purpose='issuance'`,[c.wallet]);
   await db.query("commit"); console.log("마이홈 전용 테스트 캐릭터 준비 완료");
+  return account.user_id;
 }
