@@ -174,6 +174,13 @@ export function O2oMissionModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
+          {process.env.NEXT_PUBLIC_LOCAL_O2O_PREVIEW === "1" ? (
+            <form method="post" action="/owner-enter?phone=1" target="_blank" className="mb-4">
+              <button className="rounded-lg bg-emerald-800 px-4 py-2 text-sm text-white">휴대폰 맞춤 미션 연결</button>
+            </form>
+          ) : (
+            <a className="mb-4 inline-block rounded-lg bg-emerald-800 px-4 py-2 text-sm text-white" href="/daily/index.html">오늘의 맞춤 미션</a>
+          )}
           {/* Village Story -> Home-Friendly Real-Life Hook (Zero cost/location/photo, non-tradeable warmth log only) */}
           {storyHook && (
             <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50/95 px-4 py-3 text-[#4a3220]">

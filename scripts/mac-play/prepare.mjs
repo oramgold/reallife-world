@@ -29,10 +29,12 @@ for(const file of ["dev.mjs","compose.yaml","settings.mjs"]){
    const end=value.indexOf('    // Vanilla PostgreSQL',start);
    if(start<0||end<start)throw Error("다른 버전의 소스입니다.");
    value=value.slice(0,start)+`    const {seedHome} = await import("./local06-seed.mjs");
-    await seedHome(db, env);
+    const owner = await seedHome(db, env);
     child(process.execPath, ["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","${gamePort}"],{cwd:".."});
     await ready("Game", async()=> (await fetch("http://127.0.0.1:${gamePort}/")).ok);
     child(process.execPath, ["local/local06-web.mjs"], {});
+    const {launchPhone} = await import("./phone/start.mjs");
+    await launchPhone(env,owner);
     if (process.env.VICA_O2O_QA === "1") child(process.execPath, ["local/local06-web.mjs","--qa"], {});
 `+value.slice(end);
  }
